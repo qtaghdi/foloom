@@ -1,5 +1,6 @@
 import { createSignal, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
+import { t } from '../i18n';
 import type { ObjectTextOperation, Paragraph, Snapshot } from './contracts';
 import { utf8Length, validChartValue } from './validation';
 import { DocumentChartForm } from './document-chart-form';
@@ -192,6 +193,9 @@ export function DocumentObjectTextToolbar(props:{
               <button type="submit" class={buttonClass} disabled={disabled()}>차트 비율 유지 크기 변경</button>
             </form>
           }</Show>
+          <Show when={run.object?.chartValueReadOnlyReason === 'internalSeriesReferences'}>
+            <p role="status" class="basis-full text-slate-600">{t('docxInternalChartSeriesReadOnly')}</p>
+          </Show>
           <Show when={run.object?.chartSeries?.[series()]?.values??run.object?.chartValues}>{values=>
             <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
               event.preventDefault();

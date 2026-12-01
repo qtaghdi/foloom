@@ -317,3 +317,8 @@
   }
   #desk-writing-tools[data-expanded="false"] { display: none; }
 }
+
+#spreadsheet [data-workspace-add-sheet]:focus-visible {
+  outline: 2px solid var(--editor-focus);
+  outline-offset: -2px;
+}

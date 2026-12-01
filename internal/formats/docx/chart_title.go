@@ -188,9 +188,10 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 	}
 	var counts map[string]int
 	type chartPreview struct {
-		title  string
-		values []string
-		series []ChartSeriesPreview
+		title          string
+		values         []string
+		series         []ChartSeriesPreview
+		readOnlyReason string
 	}
 	previews := map[string]chartPreview{}
 	for index := range blocks {
@@ -217,6 +218,7 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 					preview.title = title.text.String()
 					if editable {
 						available := p.editableChartData(title, filename, data)
+						preview.readOnlyReason = available.readOnlyReason
 						for _, entry := range available.series {
 							series := ChartSeriesPreview{Name: entry.name, Values: make([]string, len(entry.points))}
 							for i, point := range entry.points {
@@ -241,6 +243,7 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 					run.Object.ChartFrame, _ = inlineChartFrame(t.run, p.document)
 					run.Object.ChartValues = preview.values
 					run.Object.ChartSeries = preview.series
+					run.Object.ChartValueReadOnly = preview.readOnlyReason
 				}
 			}
 		}

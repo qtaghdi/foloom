@@ -62,6 +62,11 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 | 보존 | 생성 및 LibreOffice fixture에서 관련 없는 편집과 reopen | Microsoft Excel fixture와 더 넓은 corpus |
 | 데스크톱 호스트 | MCP 전송, browser-first editor, 선택적 app resource | 호스트별 모드 인증 |
 
+보호된 워크시트에서는 셀 자체에 잠금 해제가 명시된 병합되지 않은 칸의
+값과 수식만 변경할 수 있습니다. 붙여넣는 범위에 잠긴 칸이 포함되면 작업
+전체를 거부합니다. 행·열, 서식, 병합, 시트 구조와 보호 범위의 변경 및
+행·열 서식에서만 잠금이 해제된 칸은 보호가 있는 경우 지원하지 않습니다.
+
 워크시트 이름은 중복될 수 없으며 최소 한 시트가 표시되어야 합니다. 다른 시트의
 수식, 이름, 링크 등에서 참조할 가능성이 확인되거나 참조를 검사할 수 없는
 통합 문서에서는 이름 변경·삭제를 중단합니다. 구조화된 표가 있는 시트의 삭제도
@@ -72,6 +77,21 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 [작업 계약](../internal/formats/xlsx/types.go),
 [전송 테스트](../internal/transport/httpapi/server_test.go),
 [호스트 인증](host-compatibility.md)을 참고하세요.
+
+### XLSX 외부 데이터
+
+시트에 저장된 값은 읽을 수 있습니다. 데이터 연결, 쿼리 테이블, Power Query의
+DataMashup, 데이터 모델을 포함한 통합 문서는 읽기 전용으로 엽니다. 브라우저
+호환성 안내와 MCP 통합 문서 스냅샷에서 표시하며, 편집·이력 복원을 거부하고
+그대로 다운로드할 수 있습니다. Foloom은 외부 쿼리를 실행하거나 연결을 새로
+고치지 않습니다. 다른 통합 문서를 참조하는 기존 외부 수식 링크는 별도입니다.
+
+확인한 합성 표본은 표준 경로의 연결·쿼리 테이블, 이름공간으로 식별한 Custom XML
+Power Query, 콘텐츠 타입으로 선언한 데이터 모델입니다. 쓰기 거부 시 스냅샷
+리비전·이력과 전체 파일 바이트를 비교합니다. 데이터 공급자와 Excel 고급 기능의
+실행 호환성은 이 검사 범위 밖입니다.
+[Power Query Custom XML 명세](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-qdeff/41c5ab1e-6fcc-4355-9543-3125b01bed19)와
+[Excel 데이터 모델 part 명세](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2e8ec4ac-000c-46e0-a1a7-8f7cb5b4e862)를 참고했습니다.
 
 ## 변환 정책
 

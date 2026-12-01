@@ -21,6 +21,12 @@ type presentationWrite struct {
 	Operations   []pptx.Operation `json:"operations" jsonschema:"Operations include either 1-based slide/run and exact expectedText, slide/object with exact expected geometry in EMU, order as a complete 1-based permutation, or one structure append/delete operation"`
 }
 
+type presentationHistoryRequest struct {
+	DocumentID   string `json:"documentId" jsonschema:"Exact presentation ID"`
+	BaseRevision int    `json:"baseRevision" jsonschema:"Current presentation revision"`
+	Direction    string `json:"direction" jsonschema:"undo or redo"`
+}
+
 func (s *Server) registerPresentation(session *pptx.Session, cleanupDirs ...string) (*openedDocument, error) {
 	child := &Server{presentation: session, scoped: true, browserToken: s.browserToken, mcpToken: s.mcpToken, mux: http.NewServeMux()}
 	opened := &openedDocument{ID: session.ID(), Name: filepath.Base(session.Path()), Kind: "pptx"}
@@ -88,6 +94,7 @@ func (s *Server) presentationRoutes() {
 	s.mux.HandleFunc("GET /pptx", s.presentationPage)
 	s.mux.Handle("GET /api/pptx", s.requireSession(http.HandlerFunc(s.getPresentation)))
 	s.mux.Handle("POST /api/pptx/operations", s.requireSession(http.HandlerFunc(s.writePresentation)))
+	s.mux.Handle("POST /api/pptx/history", s.requireSession(http.HandlerFunc(s.restorePresentationHistory)))
 }
 
 func (s *Server) presentationPage(w http.ResponseWriter, r *http.Request) {
@@ -138,6 +145,31 @@ func (s *Server) writePresentation(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	snapshot, err := session.Apply(r.Context(), input.BaseRevision, input.Operations)
+	writePresentationResult(w, snapshot, err)
+}
+
+func (s *Server) restorePresentationHistory(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+	var input presentationHistoryRequest
+	if err := decodePresentationRequest(w, r, &input, 4<<10); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if input.DocumentID != r.URL.Query().Get("document") {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("문서 ID가 일치하지 않습니다"))
+		return
+	}
+	session, release, err := s.acquirePresentation(input.DocumentID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	defer release()
+	snapshot, err := session.RestoreHistory(r.Context(), input.BaseRevision, input.Direction)
+	writePresentationResult(w, snapshot, err)
+}
+
+func writePresentationResult(w http.ResponseWriter, snapshot pptx.Snapshot, err error) {
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, pptx.ErrConflict) {
@@ -234,7 +266,7 @@ func (s *Server) addPresentationTools(server *mcp.Server) {
 	}
 	open("open_pptx", "Open a local PPTX and inspect its supported plain text runs.", false)
 	open("create_pptx", "Create a PPTX with one slide and two editable text placeholders. The destination must not exist.", true)
-	mcp.AddTool(server, &mcp.Tool{Name: "get_pptx", Description: "Read slide order, editable text runs, object geometry and the current exact PPTX revision.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(_ context.Context, _ *mcp.CallToolRequest, input presentationTarget) (*mcp.CallToolResult, pptx.Snapshot, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "get_pptx", Description: "Read editable PPTX slides, object geometry, undo and redo availability and the current revision.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, func(_ context.Context, _ *mcp.CallToolRequest, input presentationTarget) (*mcp.CallToolResult, pptx.Snapshot, error) {
 		session, release, err := s.acquirePresentation(input.DocumentID)
 		if err != nil {
 			return nil, pptx.Snapshot{}, err
@@ -250,6 +282,15 @@ func (s *Server) addPresentationTools(server *mcp.Server) {
 		}
 		defer release()
 		result, err := session.Apply(ctx, input.BaseRevision, input.Operations)
+		return nil, result, err
+	})
+	mcp.AddTool(server, &mcp.Tool{Name: "restore_pptx_history", Description: "Undo or redo one committed PPTX batch in an open session. Inspect canUndo or canRedo and pass the exact current revision. This saves a new revision. New writes discard redo; closing the session clears history."}, func(ctx context.Context, _ *mcp.CallToolRequest, input presentationHistoryRequest) (*mcp.CallToolResult, pptx.Snapshot, error) {
+		session, release, err := s.acquirePresentation(input.DocumentID)
+		if err != nil {
+			return nil, pptx.Snapshot{}, err
+		}
+		defer release()
+		result, err := session.RestoreHistory(ctx, input.BaseRevision, input.Direction)
 		return nil, result, err
 	})
 }

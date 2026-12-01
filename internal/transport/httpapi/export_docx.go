@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -36,7 +37,11 @@ func (s *Server) exportDOCXDraft(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	content, err := target.RecoveryFile(r.Context(), input.ApplyInput)
 	if err != nil {
-		writeError(w, http.StatusConflict, err)
+		status := http.StatusConflict
+		if errors.Is(err, docx.ErrDocumentProtected) {
+			status = http.StatusForbidden
+		}
+		writeError(w, status, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")

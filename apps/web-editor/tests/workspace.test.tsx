@@ -8,13 +8,13 @@ afterEach(() => { cleanup(); document.body.replaceChildren(); vi.unstubAllGlobal
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const first = { id: 'first', path: '/tmp/a/report.docx', name: 'report.docx', kind: 'docx' };
 const second = { id: 'second', path: '/tmp/b/book.xlsx', name: 'book.xlsx', kind: 'xlsx' };
-function fixture(initial: typeof first & { uploaded?: boolean } = first) {
+function fixture(initial: typeof first & { uploaded?: boolean } = first, unvisited?: typeof second & { uploaded?: boolean }) {
   const report = console.error.bind(console);
   vi.spyOn(console, 'error').mockImplementation((...args) => {
     if (!String(args[0]).includes('Iframe page loading is disabled')) report(...args);
   });
   (window as unknown as HappyWindow).happyDOM.settings.disableIframePageLoading = true;
-  let documents = [initial];
+  let documents = unvisited ? [initial, unvisited] : [initial];
   const fetcher = vi.fn(async (_path: string, init?: RequestInit) => {
     if (init?.method === 'POST') { documents = [first, second]; return { ok: true, status: 200, json: async () => second }; }
     if (init?.method === 'DELETE') return { ok: true, status: 204 };
@@ -111,6 +111,26 @@ it('confirms closing a saved working copy so downloaded edits cannot be silently
   expect(button('저장 후 닫기')).toBeUndefined();
   button('복사본 닫기').click(); reply('2'); await settle();
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+});
+
+it('confirms closing an unvisited working copy and returns focus on Escape', async () => {
+  const fetcher = fixture(first, { ...second, uploaded: true }); await settle();
+  expect(document.querySelector('#panel-second iframe')).toBeNull();
+  const close = button('book.xlsx 닫기');
+  close.click(); await settle();
+  const prompt = document.querySelector('[aria-label="파일 닫기 확인"]');
+  expect(document.activeElement).toBe(prompt);
+  expect(fetcher.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+  expect(document.activeElement).toBe(close);
+  expect(document.querySelector('#tab-first')?.getAttribute('aria-selected')).toBe('true');
+
+  close.click();
+  button('복사본 닫기').click(); await settle();
+  expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(1);
+  expect(document.querySelector('#tab-second')).toBeNull();
+  expect(document.activeElement).toBe(document.querySelector('#tab-first'));
 });
 
 it('creates a named empty DOCX without replacing the existing editor', async () => {

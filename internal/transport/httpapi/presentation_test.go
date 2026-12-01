@@ -86,6 +86,41 @@ func TestPresentationWorkspaceAndMCP(t *testing.T) {
 	if err != nil || !bytes.Equal(disk, w.Body.Bytes()) {
 		t.Fatal("download differs from disk", err)
 	}
+	history := presentationHistoryRequest{DocumentID: opened.ID, BaseRevision: 5, Direction: "undo"}
+	historyURL := "/api/pptx/history" + scoped
+	if w := request("POST", historyURL, "", history, false); w.Code != http.StatusUnauthorized {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := request("POST", historyURL, "https://external.example", history, true); w.Code != http.StatusForbidden {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	mismatch := history
+	mismatch.DocumentID = "other"
+	if w := request("POST", historyURL, "", mismatch, true); w.Code != http.StatusBadRequest {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w = request("POST", historyURL, "", history, true)
+	var restored pptx.Snapshot
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &restored) != nil ||
+		restored.Revision != 6 || !restored.CanRedo || restored.Slides[0].Runs[1] != "내용" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := request("POST", historyURL, "", history, true); w.Code != http.StatusConflict {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	history.Direction = "redo"
+	if !call("restore_pptx_history", history).IsError {
+		t.Fatal("stale MCP restore succeeded")
+	}
+	history.BaseRevision = restored.Revision
+	if result := call("restore_pptx_history", history); result.IsError {
+		t.Fatalf("MCP redo: %+v", result)
+	}
+	w = request("GET", "/api/download"+scoped+"&session="+opened.ID+"&revision=7", "", nil, true)
+	if w.Code != http.StatusOK || !bytes.Equal(disk, w.Body.Bytes()) {
+		t.Fatal("redo download differs from original saved bytes", w.Code)
+	}
+
 	w = request("DELETE", "/api/documents/"+opened.ID, "", nil, true)
 	if w.Code != http.StatusNoContent {
 		t.Fatal(w.Code, w.Body.String())

@@ -18,6 +18,7 @@ type part struct {
 type documentPackage struct {
 	parts                   []part
 	document                []byte
+	protection              Protection
 	styles                  previewStyles
 	stylesPath              string
 	numberingPath           string
@@ -196,6 +197,8 @@ func loadPackage(content []byte) (*documentPackage, error) {
 			break
 		}
 	}
+	_, _, settings, settingsErr := p.readSettings(nil)
+	p.protection = documentProtection(settings, settingsErr)
 	return p, nil
 }
 

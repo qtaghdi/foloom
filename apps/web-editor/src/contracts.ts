@@ -1,3 +1,5 @@
+export const externalDataReadOnlyFeature = 'external data (read-only)';
+
 export interface WorkbookSnapshot {
   sequence: number;
   id: string;

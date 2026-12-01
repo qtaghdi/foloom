@@ -47,7 +47,11 @@ use the user-specified destination. Do not search unrelated directories.
    ID and exact expected geometry in EMU. For slide order, pass the full
    permutation of current 1-based positions. For slide append or delete, send
    a single structure edit and keep any other edits in a separate batch.
-3. Re-read the presentation and report the saved revision. To import a .ppt
+3. For an undo or redo request, use `get_pptx` to check `canUndo` or
+   `canRedo`, then call `restore_pptx_history` with the current document ID,
+   `baseRevision`, and `direction` set to `undo` or `redo`. It restores one
+   complete saved batch in the open document and saves a new revision.
+4. Re-read the presentation and report the saved revision. To import a .ppt
    file, use the documented Foloom CLI conversion before opening the PPTX.
 
 ## Shared workflow

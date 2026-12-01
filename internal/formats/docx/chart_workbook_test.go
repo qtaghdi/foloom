@@ -197,6 +197,35 @@ func TestEmbeddedChartValueRejectsUnsupportedOrAmbiguousNativeData(t *testing.T)
 	}
 }
 
+func TestWriterInternalChartSeriesAreExplainedAndRemainReadOnly(t *testing.T) {
+	chart, workbook := makeChartSeriesFixture(t, "bar")
+	writerRefs := strings.NewReplacer(
+		"'Q1 Data'!$B$1", "label 0",
+		"'Q1 Data'!$C$1", "label 1",
+		"'Q1 Data'!$A$2:$A$3", "categories",
+		"'Q1 Data'!$B$2:$B$3", "0",
+		"'Q1 Data'!$C$2:$C$3", "1",
+	)
+	chart = strings.Replace(writerRefs.Replace(chart), "</c:chartSpace>", "<c:extLst/></c:chartSpace>", 1)
+	session, filename := chartWorkbookFixture(t, chart, workbook, embeddedChartData, false)
+	original := fileBytes(t, filename)
+	view := mustSnapshot(t, session)
+	run := view.Blocks[0].Paragraph.Runs[1]
+	if run.Object == nil || !run.Object.Editable || run.Object.ChartValueReadOnly != chartInternalSeriesReferences ||
+		len(run.Object.ChartSeries) != 0 || len(run.Object.ChartValues) != 0 {
+		t.Fatalf("unexpected Writer chart capabilities: %+v", run.Object)
+	}
+	second := 1
+	input := ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{{
+		Type: "update_chart_value", TargetID: run.ID, ChartValue: &ChartValueEdit{
+			Series: &second, Point: &second, ExpectedValue: "14", Value: "25",
+		},
+	}}}
+	if _, err := session.Apply(context.Background(), input, "ai"); err == nil || !bytes.Equal(original, fileBytes(t, filename)) || mustSnapshot(t, session).Revision != view.Revision {
+		t.Fatal("an unmapped internal series write affected the source or revision")
+	}
+}
+
 func chartWorkbookParts(t *testing.T, data []byte) map[string][]byte {
 	t.Helper()
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))

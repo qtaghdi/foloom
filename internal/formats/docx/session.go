@@ -207,7 +207,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 			}
 		}
 	}
-	return Snapshot{Lists: listCatalog(numbering), Comments: s.pkg.projectComments(root, blocks), TrackedChanges: root.has("ins") || root.has("del") || root.has("moveFrom") || root.has("moveTo") || root.has("rPrChange") || root.has("pPrChange"), Bookmarks: bookmarks, EvenAndOddHeaders: parity, DefaultTabStop: defaultTabStop, Sections: sections, Styles: s.pkg.styleCatalog(), History: history, ID: s.id, Name: filepath.Base(s.path), Revision: s.revision, Sequence: s.sequence, Blocks: blocks, Page: pageLayout(root.child("body")), Warnings: warnings}, nil
+	return Snapshot{Protection: s.pkg.protection, Lists: listCatalog(numbering), Comments: s.pkg.projectComments(root, blocks), TrackedChanges: root.has("ins") || root.has("del") || root.has("moveFrom") || root.has("moveTo") || root.has("rPrChange") || root.has("pPrChange"), Bookmarks: bookmarks, EvenAndOddHeaders: parity, DefaultTabStop: defaultTabStop, Sections: sections, Styles: s.pkg.styleCatalog(), History: history, ID: s.id, Name: filepath.Base(s.path), Revision: s.revision, Sequence: s.sequence, Blocks: blocks, Page: pageLayout(root.child("body")), Warnings: warnings}, nil
 }
 
 type replacement struct {
@@ -295,6 +295,12 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	if len(input.Operations) == 0 || len(input.Operations) > maxOperations {
 		return nil, fmt.Errorf("DOCX batch requires 1 to 1000 operations")
 	}
+	for _, operation := range input.Operations {
+		if !s.pkg.protection.allows(operation.Type) {
+			return nil, ErrDocumentProtected
+		}
+	}
+
 	parts, styles, err := s.pkg.prepareStyles(input.Operations)
 	if err != nil {
 		return nil, err

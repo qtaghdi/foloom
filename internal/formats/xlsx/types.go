@@ -233,6 +233,7 @@ type Session struct {
 	redoHistory       [][]byte
 	historyStore      *historyStore
 	hasFormulas       bool
+	protections       map[string]protectedSheet
 	validationDisplay validationDisplayState
 	packageLimits     workbookPackageLimits
 	historyLimits     historyLimits

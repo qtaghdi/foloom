@@ -7,19 +7,7 @@ import (
 )
 
 func allowControlEditsInSettings(settings *node, err error) bool {
-	if err != nil || countChild(settings, "documentProtection") > 1 || settings.child("writeProtection") != nil {
-		return false
-	}
-	lock := settings.child("documentProtection")
-	if lock == nil {
-		return true
-	}
-	switch lock.attr("enforcement") {
-	case "0", "false", "off":
-		return true
-	default:
-		return false
-	}
+	return documentProtection(settings, err) == ""
 }
 
 func contentControlRanges(body *node) (map[*node]bool, bool) {

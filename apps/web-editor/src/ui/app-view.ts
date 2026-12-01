@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import type { FeatureWarning, WorkbookEvent, SelectionChange } from '../contracts';
+import { externalDataReadOnlyFeature, type FeatureWarning, type WorkbookEvent, type SelectionChange } from '../contracts';
 import { featureMessage, problemMessage } from './messages';
 import { createActivityModel, type ActivityEntry } from './activity';
 
@@ -8,6 +8,7 @@ export interface StatusPanelState { title: string; message: string; details?: st
 export interface WorkbookViewState {
   name: string; message: string; fileBusy?: boolean; revision: number; status: RevisionState;
   presence?: string;
+  externalDataReadOnly?: boolean;
   warning?: StatusPanelState; error?: StatusPanelState;
 }
 
@@ -37,7 +38,7 @@ export class AppView {
   clearError(): void { if (this.state().error?.dismissible) this.patch({ error: undefined }); }
   setWorkbookName(name: string): void { this.patch({ name }); }
   showWarnings(warnings: FeatureWarning[]): void {
-    this.patch({ warning: warnings.length ? { title: '호환성 안내', message: warnings.map(featureMessage).join('\n\n'), details: warnings.map(warning => `${warning.feature}: ${warning.message}`).join('\n'), dismissible: true } : undefined });
+    this.patch({ externalDataReadOnly: warnings.some(warning => warning.feature === externalDataReadOnlyFeature), warning: warnings.length ? { title: '호환성 안내', message: warnings.map(featureMessage).join('\n\n'), details: warnings.map(warning => `${warning.feature}: ${warning.message}`).join('\n'), dismissible: true } : undefined });
   }
   dismiss(kind: 'warning' | 'error'): void {
     if (this.state()[kind]?.dismissible) { this.patch({ [kind]: undefined }); this.spreadsheet.focus({ preventScroll: true }); }

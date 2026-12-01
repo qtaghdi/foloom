@@ -16,6 +16,9 @@ import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, t
 
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
+const commentOperations = new Set(['add_comment', 'reply_comment', 'resolve_comment', 'reopen_comment']);
+const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
+
 type StandaloneOperation = ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|SplitNoteParagraphOperation|CompoundListRestartOperation|DefaultTabStopOperation;
 type DraftCheckpoint = { lists:Array<[string,ListDefinition]>; standalone?:StandaloneOperation; image?:ImageOperation; boundary?: BoundaryOperation; headerParity?: boolean; sections:Array<[string,SectionFormat]>; styles: Array<[string,StyleDefinition]>; structure: string; drafts: Array<[string, TextOperation]>; selection?: TextSelection };
 export interface DocumentView {
@@ -92,7 +95,7 @@ export class DocumentController {
     }
   }
   edit(operation: TextOperation, selection?: TextSelection): void {
-    if (this.busy || this.loading || this.disposed || !this.structureDraft) return;
+    if (this.snapshot?.protection || this.busy || this.loading || this.disposed || !this.structureDraft) return;
     if ((this.structureDraft.currentText(operation.targetId) ?? this.expectedText.get(operation.targetId)) === operation.text) return;
     const now = Date.now();
     const grouped = this.lastTyping?.key === operation.targetId && now - this.lastTyping.time <= 750;
@@ -109,7 +112,7 @@ export class DocumentController {
   }
 
   canMoveBodyParagraph(direction: -1 | 1, selection: TextSelection): boolean {
-    return !this.blocked && !this.composing && !this.boundaryDraft && !this.imageDraft && !this.standaloneDraft &&
+    return !this.snapshot?.protection && !this.blocked && !this.composing && !this.boundaryDraft && !this.imageDraft && !this.standaloneDraft &&
       Boolean(this.structureDraft?.canMoveBodyParagraph(direction, selection));
   }
   moveBodyParagraph(direction: -1 | 1, selection: TextSelection): boolean {
@@ -118,7 +121,7 @@ export class DocumentController {
     return this.changeStructure(direction === -1 ? 'moveUp' : 'moveDown', runId, offset, offset, undefined, selection);
   }
   changeStructure(action: StructureAction, runId: string, start: number, end: number, insertion?: string, selection?: TextSelection): boolean {
-    if (this.busy || this.loading || this.disposed || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;
+    if (this.snapshot?.protection || this.busy || this.loading || this.disposed || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;
     const before = this.structureDraft && this.checkpoint(selection ?? {anchor:{runId,offset:start},focus:{runId,offset:end}});
     const focus = this.structureDraft?.change(action, runId, start, end, insertion);
     if (!focus || !this.structureDraft) return false;
@@ -139,7 +142,7 @@ export class DocumentController {
     }
   }
   replaceSelection(selection: TextSelection, text: string, inline = false): boolean {
-    if (this.busy || this.loading || this.disposed || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;
+    if (this.snapshot?.protection || this.busy || this.loading || this.disposed || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;
     if (!inline && text==='\n' && selection.anchor.runId===selection.focus.runId && selection.anchor.offset===selection.focus.offset) {
       const paragraphs=this.structureDraft?.selectedParagraphs(selection)??[];
       const paragraph=paragraphs.length===1?paragraphs[0]:undefined;
@@ -156,7 +159,7 @@ export class DocumentController {
     this.updateSave(); return true;
   }
   pasteRich(selection: TextSelection, paragraphs: ClipboardParagraph[]): boolean {
-    if (this.busy || this.loading || this.disposed || this.composing || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;
+    if (this.snapshot?.protection || this.busy || this.loading || this.disposed || this.composing || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;
     const before = this.structureDraft && this.checkpoint(selection);
     const focus=this.structureDraft?.replaceRich(selection,paragraphs);
     if (!focus || !this.structureDraft) return false;
@@ -202,7 +205,7 @@ export class DocumentController {
   }
   sections(){return previewSections(this.snapshot?.sections??[],this.sectionDrafts);}
   replaceSearchMatches(ranges:TextSelection[],replacement:string):boolean {
-    if(this.blocked||this.loading||this.busy||this.disposed||this.composing||this.boundaryDraft||this.imageDraft||this.standaloneDraft||
+    if(this.snapshot?.protection||this.blocked||this.loading||this.busy||this.disposed||this.composing||this.boundaryDraft||this.imageDraft||this.standaloneDraft||
       !this.structureDraft||!this.snapshot||ranges.length===0||ranges.length>200||replacement.length>200||validateRunText(replacement)) return false;
     const before=this.checkpoint();
     let focus:DraftFocus|undefined;
@@ -241,6 +244,10 @@ export class DocumentController {
     return this.editStandalone({type,targetId:run.id,expectedText:run.text,text:run.text.slice(0,offset)});
   }
   editStandalone(operation:StandaloneOperation): boolean {
+    const protection = this.snapshot?.protection;
+    if (protection === 'readOnly' || protection === 'forms') return false;
+    if (protection === 'comments' && !commentOperations.has(operation.type)) return false;
+    if (protection === 'trackedChanges' && !trackedOperations.has(operation.type)) return false;
     if(this.blocked||this.loading||this.disposed||!this.structureDraft||this.hasDrafts())return false;
     this.remember(this.checkpoint());
     this.standaloneDraft=operation;
@@ -251,7 +258,7 @@ export class DocumentController {
   }
   pendingImage(): boolean { return Boolean(this.imageDraft); }
   editImage(operation:ImageOperation): boolean {
-    if(this.blocked||this.loading||this.disposed||!this.structureDraft||this.hasDrafts())return false;
+    if(this.snapshot?.protection||this.blocked||this.loading||this.disposed||!this.structureDraft||this.hasDrafts())return false;
     this.remember(this.checkpoint());
     this.imageDraft=operation;
     this.view.render(this.preview());
@@ -261,7 +268,7 @@ export class DocumentController {
   }
   pendingBoundary(): BoundaryOperation | undefined { return this.boundaryDraft; }
   editBoundary(operation: BoundaryOperation): boolean {
-    if (this.blocked || this.busy || this.loading || this.disposed || this.composing || !this.structureDraft ||
+    if (this.snapshot?.protection || this.blocked || this.busy || this.loading || this.disposed || this.composing || !this.structureDraft ||
         this.hasDrafts()) return false;
     const before = this.checkpoint();
     this.boundaryDraft = operation;
@@ -272,7 +279,7 @@ export class DocumentController {
     return true;
   }
   editHeaderParity(enabled: boolean): boolean {
-    if (this.blocked || this.busy || this.loading || this.disposed || this.composing ||
+    if (this.snapshot?.protection || this.blocked || this.busy || this.loading || this.disposed || this.composing ||
         !this.structureDraft || this.snapshot?.evenAndOddHeaders === undefined ||
         enabled === (this.headerParityDraft ?? this.snapshot.evenAndOddHeaders)) return false;
     const before = this.checkpoint();
@@ -284,7 +291,7 @@ export class DocumentController {
     return true;
   }
   editSection(id:string,format:SectionFormat):boolean {
-   if(this.blocked||this.busy||this.loading||this.disposed||this.composing||this.boundaryDraft||this.imageDraft||this.standaloneDraft||!this.structureDraft)return false;
+   if(this.snapshot?.protection||this.blocked||this.busy||this.loading||this.disposed||this.composing||this.boundaryDraft||this.imageDraft||this.standaloneDraft||!this.structureDraft)return false;
    const original=this.snapshot?.sections?.find(section=>section.id===id);if(!original?.editable||!Object.keys(format).length||!sectionFormatSchema.safeParse(format).success)return false;
    const previous=this.sectionDrafts.get(id),merged={...previous,...format};
    if(format.headerFooters){const slots=new Map((previous?.headerFooters??[]).map(slot=>[slot.kind+':'+slot.variant,slot]));for(const slot of format.headerFooters)slots.set(slot.kind+':'+slot.variant,slot);merged.headerFooters=[...slots.values()];}
@@ -303,7 +310,7 @@ export class DocumentController {
     return [...styles.values()];
   }
   editStyle(definition:StyleDefinition):boolean {
-    if(this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
+    if(this.snapshot?.protection||this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
     const before=this.checkpoint();const previous=this.styleDrafts.get(definition.id);
     const paragraph=definition.paragraph?{...previous?.paragraph,...definition.paragraph}:previous?.paragraph;
     if(definition.paragraph?.firstLine!==undefined&&paragraph)delete paragraph.hanging;
@@ -313,13 +320,13 @@ export class DocumentController {
   }
   hasStyleDrafts():boolean {return this.styleDrafts.size>0 || this.pendingOperations().some(op=>op.type==='replace_paragraphs'&&op.paragraphs.some(p=>p.format?.styleId!==undefined||p.runs.some(r=>r.style?.styleId!==undefined)));}
   formatParagraph(selection:TextSelection,format:ParagraphFormat):boolean {
-    if(this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
+    if(this.snapshot?.protection||this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
     const before=this.checkpoint(selection),focus=this.structureDraft.formatParagraph(selection,format);
     if(!focus)return false;this.remember(before);this.view.render(this.preview(),focus);
     if(!this.blocked)this.view.status('미저장 변경','pending');this.updateSave();return true;
   }
   applyList(selection: TextSelection, list: ParagraphList | ListSetup): boolean {
-    if(this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
+    if(this.snapshot?.protection||this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
     const before=this.checkpoint(selection);
     let reference:ParagraphList;
     let definition:ListDefinition|undefined;
@@ -340,7 +347,7 @@ export class DocumentController {
     this.updateSave();return true;
   }
   changeListLevel(selection: TextSelection, delta: number): boolean {
-    if(this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
+    if(this.snapshot?.protection||this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
     const paragraphs=this.structureDraft.selectedParagraphs(selection);
     if(!paragraphs.length || paragraphs.some(p=>!p.list||!p.list.id&&!p.list.key||(p.list.level??0)+delta<0||(p.list.level??0)+delta>8))return false;
     const before=this.checkpoint(selection);
@@ -355,7 +362,7 @@ export class DocumentController {
   }
   selectedParagraphs(selection:TextSelection) {return this.structureDraft?.selectedParagraphs(selection)??[];}
   format(selection: TextSelection, style: InlineStyle): boolean {
-    if(this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
+    if(this.snapshot?.protection||this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
     const before=this.checkpoint(selection),focus=this.structureDraft.format(selection,style);
     if(!focus)return false;
     this.remember(before);this.view.render(this.preview(),focus);
@@ -426,6 +433,7 @@ export class DocumentController {
     }
     if (this.blocked || this.busy || this.composing || this.loading || this.disposed || !this.snapshot || this.draftError()) return false;
     const hasChanges = this.hasDrafts();
+    if (this.snapshot.protection && !hasChanges) return false;
     this.busy = true;
     this.disconnect();
     this.updateSave();
@@ -484,7 +492,7 @@ export class DocumentController {
       this.updateSave(); return true;
     }
     // A local draft must never cause a second undo against the saved document.
-    if (this.hasDrafts() || !this.snapshot.history?.[direction]) return false;
+    if (this.snapshot.protection || this.hasDrafts() || !this.snapshot.history?.[direction]) return false;
     this.busy = true; this.disconnect(); this.updateSave(); this.view.status('저장 중','pending');
     const activityId = `local:${++this.activitySequence}`;
     this.view.activity?.({id:activityId,actor:'human',state:'pending',title:historyTitle[direction]});
@@ -508,7 +516,8 @@ export class DocumentController {
   }
 
   async download(): Promise<DownloadedFile | undefined> {
-    if (!await this.save() || !this.snapshot || this.disposed || this.blocked || this.hasDrafts()) return;
+    if ((!this.snapshot?.protection || this.hasDrafts()) && !await this.save()) return;
+    if (!this.snapshot || this.disposed || this.blocked || this.hasDrafts()) return;
     const checkpoint = this.snapshot;
     this.busy = true;
     this.disconnect();
@@ -592,8 +601,8 @@ export class DocumentController {
     const available = !this.blocked && !this.busy && !this.loading && !this.composing && !this.disposed;
     const actor = (value?: string) => value === 'ai' ? 'AI 확정 작업' : '사람 확정 작업';
     this.view.history?.({
-      undo: available && (this.undoDraft.length > 0 || !this.hasDrafts() && Boolean(this.snapshot?.history?.undo)),
-      redo: available && (this.redoDraft.length > 0 || !this.hasDrafts() && Boolean(this.snapshot?.history?.redo)),
+      undo: available && (this.undoDraft.length > 0 || !this.snapshot?.protection && !this.hasDrafts() && Boolean(this.snapshot?.history?.undo)),
+      redo: available && (this.redoDraft.length > 0 || !this.snapshot?.protection && !this.hasDrafts() && Boolean(this.snapshot?.history?.redo)),
       undoLabel: this.undoDraft.length ? '미저장 초안' : actor(this.snapshot?.history?.undoActor),
       redoLabel: this.redoDraft.length ? '미저장 초안' : actor(this.snapshot?.history?.redoActor),
     });

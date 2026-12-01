@@ -54,17 +54,28 @@ func Open(path string) (*Session, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	warnings, hasFormulas, err := inspectFeatureWarnings(source.path)
+	warnings, hasFormulas, err := inspectFeatureWarnings(source.content)
 	if err != nil {
 		_ = f.Close()
 		return nil, err
 	}
-	validationDisplay, err := captureValidationDisplayState(source.content)
+	worksheets, err := worksheetParts(source.content)
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	validationDisplay, err := captureValidationDisplayState(worksheets)
 	if err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("capture validation display attributes: %w", err)
 	}
+	protections, err := inspectWorksheetProtections(source.content, worksheets)
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
 	return &Session{
+		protections:       protections,
 		currentHash:       hashBytes(source.content),
 		persistence:       diskPersistence(),
 		id:                randomID(),
@@ -96,14 +107,18 @@ func Inspect(path string) (Inspection, error) {
 		return Inspection{}, fmt.Errorf("open workbook: %w", err)
 	}
 	defer f.Close()
-	warnings, _, err := inspectFeatureWarnings(source.path)
+	warnings, _, err := inspectFeatureWarnings(source.content)
+	if err != nil {
+		return Inspection{}, err
+	}
+	protections, err := captureWorksheetProtections(source.content)
 	if err != nil {
 		return Inspection{}, err
 	}
 	return Inspection{
 		Name:          filepath.Base(source.path),
 		Sheets:        append([]string(nil), f.GetSheetList()...),
-		Warnings:      warnings,
+		Warnings:      appendProtectionWarning(warnings, protections),
 		FormulaPolicy: currentFormulaPolicy(),
 	}, nil
 }
@@ -163,6 +178,9 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	if len(operations) == 0 {
 		return s.snapshotLocked(), nil
 	}
+	if s.externalDataReadOnlyLocked() {
+		return Snapshot{}, ErrExternalDataReadOnly
+	}
 	if len(operations) > maxOperations {
 		return Snapshot{}, fmt.Errorf("operation count exceeds %d", maxOperations)
 	}
@@ -171,6 +189,9 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
 		if err := s.validateOperation(op); err != nil {
+			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
+		}
+		if err := s.validateProtection(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
 		}
 	}
@@ -296,7 +317,8 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	formulaWorkbook := s.hasFormulas || introducesFormula(operations)
-	if formulaWorkbook && affectsFormulaResults(operations) {
+	invalidateFormulas := formulaWorkbook && affectsFormulaResults(operations)
+	if invalidateFormulas {
 		if err := requestNativeRecalculation(s.file); err != nil {
 			return Snapshot{}, err
 		}
@@ -309,10 +331,37 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	if err != nil {
 		return Snapshot{}, err
 	}
+	if invalidateFormulas {
+		var changed bool
+		nextContent, changed, err = clearFormulaCaches(nextContent)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if changed {
+			updated, err := excelize.OpenReader(bytes.NewReader(nextContent))
+			if err != nil {
+				return Snapshot{}, fmt.Errorf("reload candidate without formula caches: %w", err)
+			}
+			_ = candidate.Close()
+			candidate, s.file = updated, updated
+		}
+	}
 	// Identical persisted bytes are not a new document state. Keeping the
 	// revision and both history stacks stable prevents false browser conflicts.
 	if hashBytes(nextContent) == s.currentHash {
 		return s.snapshotLocked(), nil
+	}
+	if len(s.protections) > 0 {
+		nextProtections, err := captureWorksheetProtections(nextContent)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		for name, protection := range s.protections {
+			replacement := nextProtections[name]
+			if replacement.cellsProtected != protection.cellsProtected || replacement.objectsProtected != protection.objectsProtected {
+				return Snapshot{}, fmt.Errorf("worksheet protection could not be preserved for %q", name)
+			}
+		}
 	}
 	nextUndo := appendBoundedHistory(append([][]byte(nil), s.undoHistory...), previous, s.historyLimits)
 	nextRedo := [][]byte(nil)
@@ -378,6 +427,9 @@ func (s *Session) RestoreHistory(baseRevision uint64, actor, direction string) (
 	if baseRevision != s.revision {
 		return Snapshot{}, fmt.Errorf("%w: expected %d, got %d", ErrRevisionConflict, s.revision, baseRevision)
 	}
+	if s.externalDataReadOnlyLocked() {
+		return Snapshot{}, ErrExternalDataReadOnly
+	}
 	var source *[][]byte
 	var destination *[][]byte
 	switch direction {
@@ -408,9 +460,20 @@ func (s *Session) RestoreHistory(baseRevision uint64, actor, direction string) (
 	if err := validateWorkbookBytes(target, s.packageLimits); err != nil {
 		return Snapshot{}, fmt.Errorf("validate history restore: %w", err)
 	}
-	validationDisplay, err := captureValidationDisplayState(target)
+	if err := checkExternalDataHistoryTarget(target); err != nil {
+		return Snapshot{}, err
+	}
+	worksheets, err := worksheetParts(target)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	validationDisplay, err := captureValidationDisplayState(worksheets)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("capture history validation display attributes: %w", err)
+	}
+	protections, err := inspectWorksheetProtections(target, worksheets)
+	if err != nil {
+		return Snapshot{}, err
 	}
 	candidate, err := excelize.OpenReader(bytes.NewReader(target))
 	if err != nil {
@@ -451,6 +514,17 @@ func (s *Session) RestoreHistory(baseRevision uint64, actor, direction string) (
 	s.undoHistory = nextUndo
 	s.redoHistory = nextRedo
 	s.validationDisplay = validationDisplay
+	s.protections = protections
+	s.hasFormulas = false
+	for _, worksheet := range worksheets {
+		if worksheetFormulaElement.Match(worksheet) {
+			s.hasFormulas = true
+			break
+		}
+	}
+	if s.hasFormulas {
+		s.ensureFormulaWarningLocked()
+	}
 	s.revision = nextRevision
 	if historyCommitErr != nil {
 		s.addHistoryWarningLocked(historyCommitErr)
@@ -535,9 +609,9 @@ func (s *Session) snapshotLocked() Snapshot {
 		Name:            filepath.Base(s.path),
 		Sheets:          append([]string(nil), s.file.GetSheetList()...),
 		SheetDimensions: s.sheetDimensionsLocked(),
-		Warnings:        append([]FeatureWarning(nil), s.warnings...),
-		CanUndo:         len(s.undoHistory) > 0,
-		CanRedo:         len(s.redoHistory) > 0,
+		Warnings:        appendProtectionWarning(append([]FeatureWarning(nil), s.warnings...), s.protections),
+		CanUndo:         !s.externalDataReadOnlyLocked() && len(s.undoHistory) > 0,
+		CanRedo:         !s.externalDataReadOnlyLocked() && len(s.redoHistory) > 0,
 		Revision:        s.revision,
 		FormulaPolicy:   currentFormulaPolicy(),
 	}
@@ -571,7 +645,7 @@ func introducesFormula(operations []Operation) bool {
 func affectsFormulaResults(operations []Operation) bool {
 	for _, operation := range operations {
 		switch operation.Type {
-		case "set_cell", "set_formula", "paste_range", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet":
+		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet":
 			return true
 		}
 	}
@@ -579,11 +653,12 @@ func affectsFormulaResults(operations []Operation) bool {
 }
 
 func requestNativeRecalculation(file *excelize.File) error {
-	yes := true
+	yes, no := true, false
 	if err := file.SetCalcProps(&excelize.CalcPropsOptions{
 		FullCalcOnLoad: &yes,
 		CalcOnSave:     &yes,
 		ForceFullCalc:  &yes,
+		CalcCompleted:  &no,
 	}); err != nil {
 		return fmt.Errorf("request native formula recalculation: %w", err)
 	}
@@ -598,7 +673,7 @@ func (s *Session) ensureFormulaWarningLocked() {
 	}
 	s.warnings = append([]FeatureWarning{{
 		Feature: "formula calculation",
-		Message: "formula expressions are stored, but server values are cached or unavailable; browser results are previews until a native spreadsheet application recalculates the workbook",
+		Message: "formula expressions are stored; potentially stale formula values are removed after edits, and browser results are previews until native recalculation",
 	}}, s.warnings...)
 }
 
