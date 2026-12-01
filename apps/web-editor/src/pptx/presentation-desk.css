@@ -69,3 +69,34 @@
   .presentation-slides { flex-direction: column; }
   .presentation-slide-link { width: 100%; }
 }
+
+.presentation-object-move {
+  display: flex;
+  align-items: flex-start;
+  width: 100%;
+  height: 100%;
+  text-align: start;
+}
+.presentation-object-move:not(:disabled) { cursor: grab; touch-action: none; }
+.presentation-object-move:not(:disabled):active { cursor: grabbing; }
+.presentation-object-resize {
+  position: absolute;
+  inset: auto 0 0 auto;
+  width: min(1.5rem, 100%);
+  height: min(1.5rem, 100%);
+  color: white;
+  background: var(--color-teal-800);
+}
+.presentation-object-resize:not(:disabled) { cursor: nwse-resize; touch-action: none; }
+.presentation-object-resize::before {
+  position: absolute;
+  inset: 33% 33% 24% 24%;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  content: "";
+}
+.presentation-object .editor-action:focus-visible {
+  outline: 2px solid var(--color-teal-900);
+  outline-offset: -3px;
+}
+.presentation-object-resize:focus-visible::before { border-color: var(--color-teal-100); }

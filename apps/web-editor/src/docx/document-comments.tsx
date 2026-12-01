@@ -14,6 +14,8 @@ export function DocumentComments(props:{
   const [useRange,setUseRange]=createSignal(false);
   const targetText=()=>props.target?.structureEditable?props.target.runs.map(run=>run.text).join('').trim():'';
   const disabled=()=>props.disabled||props.pending;
+  const canComment=()=>!props.snapshot?.protection||props.snapshot.protection==='comments';
+  const canTrack=()=>!props.snapshot?.protection||props.snapshot.protection==='trackedChanges';
   const changes=()=>props.snapshot?.blocks.flatMap(block=>{
     if(block.type!=='paragraph')return [];
     const paragraph=block.paragraph;
@@ -48,7 +50,7 @@ export function DocumentComments(props:{
     <Show when={open()}><section id="docx-comments" aria-label="문서 주석"
       class="fixed right-3 top-16 z-50 max-h-[min(70dvh,34rem)] w-[min(24rem,calc(100vw-1.5rem))] overflow-y-auto rounded-lg border border-slate-300 bg-white p-3 text-slate-900 shadow-lg">
       <div class="flex items-center justify-between"><strong>문서 주석</strong><button type="button" class={quietButtonClass} onClick={()=>setOpen(false)}>닫기</button></div>
-      <Show when={availableRuns().length}>
+      <Show when={canTrack() && availableRuns().length}>
         <details class="my-2 border-b border-slate-200 pb-2">
           <summary class="min-h-11 cursor-pointer content-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-teal-700">텍스트·서식 변경 추적</summary>
           <select aria-label="추적할 텍스트" value={trackRun()?.id??''} disabled={disabled()}
@@ -82,7 +84,7 @@ export function DocumentComments(props:{
           }</Show>
         </details>
       </Show>
-      <Show when={props.target?.runs.some(run=>run.breakTrackable)}>
+      <Show when={canTrack() && props.target?.runs.some(run=>run.breakTrackable)}>
         <div class="my-2 flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
           <button type="button" class={buttonClass} disabled={disabled()||!props.breakReady} onClick={()=>{
             if(props.onTrackBreak()){setError('');setOpen(false);}
@@ -91,13 +93,13 @@ export function DocumentComments(props:{
           <Show when={!props.breakReady}><p class="text-xs text-slate-600">본문 글자 사이에 커서를 놓으세요.</p></Show>
         </div>
       </Show>
-      <Show when={props.target?.mergeTrackable&&props.target} keyed>{paragraph=>
+      <Show when={canTrack() && props.target?.mergeTrackable && props.target} keyed>{paragraph=>
         <div class="my-2 border-b border-slate-200 pb-2">
           <button type="button" class={buttonClass} disabled={disabled()} onClick={()=>
             applyReview({type:'track_paragraph_merge',targetId:paragraph.id})}>다음 문단과 병합 기록</button>
         </div>
       }</Show>
-      <Show when={props.target?.alignmentTrackable&&props.target} keyed>{paragraph=>
+      <Show when={canTrack() && props.target?.alignmentTrackable && props.target} keyed>{paragraph=>
         <form class="my-2 flex flex-wrap items-end gap-2 border-b border-slate-200 pb-2" onSubmit={event=>{
           event.preventDefault();
           if(alignment()!==currentAlignment()){
@@ -125,7 +127,7 @@ export function DocumentComments(props:{
                   <Show when={change.object?.date}>{date=><time dateTime={date()}> · {new Date(date()).toLocaleString()}</time>}</Show>
                 </p>
                 <p class="whitespace-pre-wrap break-words text-sm">{change.object?.text}</p>
-                <Show when={change.object?.editable} fallback={<p class="text-xs text-slate-600">읽기 전용</p>}>
+                <Show when={!props.snapshot?.protection && change.object?.editable} fallback={<p class="text-xs text-slate-600">읽기 전용</p>}>
                   <div class="mt-1 flex flex-wrap gap-2">
                     <button type="button" class={quietButtonClass} disabled={disabled()} onClick={()=>applyReview({type:'accept_revision',targetId:change.id})}>수락</button>
                     <button type="button" class={quietButtonClass} disabled={disabled()} onClick={()=>applyReview({type:'reject_revision',targetId:change.id})}>거절</button>
@@ -136,6 +138,7 @@ export function DocumentComments(props:{
           </Show>
         </section>
       </Show>
+      <Show when={canComment()}>
       <p class="py-2 text-xs text-slate-600">{props.pending?'적용한 작업을 저장하거나 실행 취소하세요.':targetText()
         ? `주석 대상 문단: ${targetText().slice(0,80)}`:'내용이 있는 편집 가능한 본문 문단에 커서를 놓으세요.'}</p>
       <label class="mb-2 flex min-h-11 items-center gap-2 text-sm">
@@ -146,12 +149,13 @@ export function DocumentComments(props:{
       <textarea aria-label="새 주석" rows="3" maxlength="1000" class="w-full rounded border border-slate-300 p-2 text-sm"
         disabled={disabled()} value={text()} onInput={event=>setText(event.currentTarget.value)}/>
       <button type="button" class={buttonClass} disabled={disabled()||!targetText()||!text().trim()||useRange()&&!props.range} onClick={add}>주석 적용</button>
+      </Show>
       <Show when={error()}><p role="alert" class="py-2 text-sm text-red-700">{error()}</p></Show>
       <ul class="mt-3 space-y-2" aria-label="저장된 주석">
         <For each={threads()}>{comment=><li class="rounded border border-slate-200 p-2">
           <p class="text-xs font-semibold">{comment.author||'작성자 미상'} <Show when={comment.date}>{date=><time dateTime={date()}>{date()}</time>}</Show></p>
           <p class="whitespace-pre-wrap break-words text-sm">{comment.text}</p>
-          <Show when={comment.resolutionEditable}>
+          <Show when={canComment() && comment.resolutionEditable}>
             <p class="text-xs text-slate-600">{comment.resolved?'해결됨':'열려 있음'}</p>
             <button type="button" class={quietButtonClass} disabled={disabled()} onClick={()=>
               applyReview({type:comment.resolved?'reopen_comment':'resolve_comment',targetId:comment.id})}>
@@ -159,10 +163,10 @@ export function DocumentComments(props:{
             </button>
           </Show>
           <Show when={comment.paragraphId}>{id=><button type="button" class={quietButtonClass} onClick={()=>props.onLocate(id())}>주석 위치로 이동</button>}</Show>
-          <Show when={comment.resolutionEditable}>
+          <Show when={canComment() && comment.resolutionEditable}>
             <button type="button" class={quietButtonClass} disabled={disabled()} onClick={()=>setReplyTo(id=>id===comment.id?'':comment.id)}>답글 쓰기</button>
           </Show>
-          <Show when={replyTo()===comment.id}>
+          <Show when={canComment() && replyTo() === comment.id}>
             <form class="mt-2 grid gap-2" onSubmit={event=>{
               event.preventDefault();
               if(disabled())return;

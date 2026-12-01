@@ -32,6 +32,8 @@ type Snapshot struct {
 	Slides    []Slide    `json:"slides"`
 	ReadOnly  bool       `json:"readOnly"`
 	SlideSize *SlideSize `json:"slideSize,omitempty"`
+	CanUndo   bool       `json:"canUndo"`
+	CanRedo   bool       `json:"canRedo"`
 }
 
 type SlideSize struct {
@@ -64,6 +66,7 @@ type Session struct {
 	signed       bool
 	size         SlideSize
 	closed       bool
+	history      presentationHistory
 }
 
 func Open(ctx context.Context, filename string) (*Session, error) {
@@ -135,6 +138,7 @@ func (s *Session) Close() {
 	s.closed = true
 	s.data = nil
 	s.slides = nil
+	s.history = presentationHistory{}
 }
 
 func (s *Session) snapshot() Snapshot {
@@ -150,7 +154,8 @@ func (s *Session) snapshot() Snapshot {
 		}
 		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects}
 	}
-	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed}
+	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed,
+		CanUndo: s.history.canUndo(), CanRedo: s.history.canRedo()}
 	if s.size.WidthEMU > 0 {
 		size := s.size
 		snapshot.SlideSize = &size
@@ -286,9 +291,18 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 }
 
 func (s *Session) saveCandidate(ctx context.Context, candidate []byte) (Snapshot, error) {
-	_, slides, _, err := readPackage(candidate)
-	if err != nil {
+	previous := s.data
+	if err := s.replaceCandidate(ctx, candidate); err != nil {
 		return Snapshot{}, err
+	}
+	s.history.record(previous, candidate)
+	return s.snapshot(), nil
+}
+
+func (s *Session) replaceCandidate(ctx context.Context, candidate []byte) error {
+	_, slides, metadata, err := readPackage(candidate)
+	if err != nil {
+		return err
 	}
 	err = publish(ctx, s.filename, candidate, func(temp string) error {
 		if err := s.checkSource(); err != nil {
@@ -297,11 +311,12 @@ func (s *Session) saveCandidate(ctx context.Context, candidate []byte) (Snapshot
 		return os.Rename(temp, s.filename)
 	})
 	if err != nil {
-		return Snapshot{}, err
+		return err
 	}
 	s.data, s.checksum, s.slides = candidate, sha256.Sum256(candidate), slides
+	s.signed, s.size = metadata.signed, metadata.size
 	s.revision++
-	return s.snapshot(), nil
+	return nil
 }
 
 func validText(value string) bool {

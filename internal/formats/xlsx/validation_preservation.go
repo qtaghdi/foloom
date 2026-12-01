@@ -41,11 +41,7 @@ type validationXMLFields struct {
 	sqref    string
 }
 
-func captureValidationDisplayState(content []byte) (validationDisplayState, error) {
-	worksheets, err := worksheetParts(content)
-	if err != nil {
-		return nil, err
-	}
+func captureValidationDisplayState(worksheets map[string][]byte) (validationDisplayState, error) {
 	state := make(validationDisplayState)
 	for name, worksheet := range worksheets {
 		nodes, parseErr := validationNodes(worksheet)

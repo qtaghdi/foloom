@@ -65,6 +65,14 @@ export function WorkspaceApp() {
       if (fromTools && !fromTools.getClientRects().length) focusActiveTab();
     });
   };
+  const finishOpening = (startedEmpty: boolean) => {
+    if (disposed) return;
+    setOpening(false);
+    if (startedEmpty && active() && document.activeElement === document.body &&
+      !document.getElementById('workspace-file-tools')?.getClientRects().length) {
+      focusActiveTab();
+    }
+  };
   const remember = (path: string) => {
     const next = [path, ...recent().filter(item => item !== path)].slice(0, 10);
     setRecent(next);
@@ -89,6 +97,7 @@ export function WorkspaceApp() {
   };
   const openFiles = async (input = paths()) => {
     if (opening()) return;
+    const startedEmpty = !documents().length;
     setOpening(true); mutationVersion++; setError('');
     const entries = input.split('\n').map(path => path.trim()).filter(Boolean);
     try {
@@ -100,12 +109,13 @@ export function WorkspaceApp() {
       }
       setPaths('');
     } catch (problem) { if (!disposed) setError(problem instanceof Error ? problem.message : t('theFileCouldNotBeOpened')); }
-    finally { if (!disposed) setOpening(false); }
+    finally { finishOpening(startedEmpty); }
   };
   const uploadFiles = async (files: File[]) => {
     if (opening() || !files.length) return;
     if (files.length + documents().length > 8) { setError(t('openLimit')); return; }
     if (files.some(file => !/\.(xlsx|docx|pptx)$/i.test(file.name) || !file.size || file.size > (/\.(docx|pptx)$/i.test(file.name) ? 32 : 100) * 1024 * 1024)) { setError(t('fileSelectionInvalid')); return; }
+    const startedEmpty = !documents().length;
     setOpening(true); mutationVersion++; setError('');
     try {
       for (const file of files) {
@@ -115,7 +125,7 @@ export function WorkspaceApp() {
         setDocuments(previous => [...previous, opened]); select(opened.id);
       }
     } catch (problem) { if (!disposed) setError(problem instanceof Error ? problem.message : t('theFileCouldNotBeOpened')); }
-    finally { if (!disposed) setOpening(false); }
+    finally { finishOpening(startedEmpty); }
   };
   const activeDOCX = () => documents().find(item => item.id === active() && item.kind === 'docx');
   const createDocument=async(name:string, kind:CreatedDocumentKind, copySource?:OpenDocument):Promise<boolean>=>{
@@ -163,10 +173,18 @@ export function WorkspaceApp() {
     } catch (problem) { if (!disposed) setError(problem instanceof Error ? problem.message : t('theFileCouldNotBeClosed')); }
     finally { if (!disposed) setClosing(''); }
   };
+  const promptForClose = (item: OpenDocument) => {
+    setConfirmClose(item);
+    queueMicrotask(() => document.getElementById('workspace-close')?.focus());
+  };
   const checkClose = (item: OpenDocument, save = false, discard = false) => {
-    if (pending) return;
+    if (pending || closing()) return;
     const frame = frames.get(item.id);
-    if (!frame) { void close(item); return; }
+    if (!frame) {
+      if (item.uploaded && !discard) promptForClose(item);
+      else void close(item);
+      return;
+    }
     const requestID = String(++sequence);
     setChecking(item.id); setError('');
     pending = { id: item.id, request: requestID, discard, timer: setTimeout(() => { clearPending(); setError(t('theEditorStateCouldNotBeCheckedCheck')); }, 15000) };
@@ -186,13 +204,17 @@ export function WorkspaceApp() {
     const item = documents().find(item => item.id === value.id);
     if (!item) return;
     if (value.busy) { setError(t('theFileIsSavingOrLoadingWaitUntil')); return; }
-    if ((value.dirty || item.uploaded) && !discard) { setConfirmClose(item); queueMicrotask(() => document.getElementById('workspace-close')?.focus()); return; }
+    if ((value.dirty || item.uploaded) && !discard) { promptForClose(item); return; }
     void close(item);
   };
   const beforeUnload = (event: BeforeUnloadEvent) => {
     if (Object.values(states()).some(state => state.dirty || state.busy)) { event.preventDefault(); event.returnValue = ''; }
   };
-  const cancelClose = () => { const id = confirmClose()?.id; setConfirmClose(undefined); if (id) document.getElementById(`tab-${id}`)?.focus(); };
+  const cancelClose = () => {
+    const id = confirmClose()?.id;
+    setConfirmClose(undefined);
+    if (id) document.getElementById(`close-tab-${id}`)?.focus({ preventScroll: true });
+  };
   const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape' && confirmClose()) { event.preventDefault(); cancelClose(); } };
   const tabKey = (event: KeyboardEvent, index: number) => {
     const length = documents().length;
@@ -251,7 +273,7 @@ export function WorkspaceApp() {
       </aside>
       <div class="workspace-pane">
       <Show when={error()}><StatusPanel id="workspace-error" danger panel={{ title: t('operationFailed'), message: problemMessage(error()), details: error(), dismissible: true }} onDismiss={() => setError('')}/></Show>
-      <Show when={confirmClose()}>{item => <section id="workspace-close" tabindex={-1} role="region" aria-label={t('confirmClosingFile')} class="shrink-0 border-b border-amber-200 bg-amber-50 p-4 text-sm"><p>{item().uploaded ? t('closeWorkingCopyWarning', { name: item().name }) : t('closeWarning', { name: item().name })}</p><div class="mt-2 flex flex-wrap gap-2"><Show when={item().kind !== 'xlsx' && !item().uploaded}><button class={primaryButtonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), true)}>{t('saveAndClose')}</button></Show><button class={buttonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), false, true)}>{item().uploaded ? t('closeWorkingCopy') : t('discardInputAndClose')}</button><button class={buttonClass} onClick={() => { select(item().id); cancelClose(); }}>{t('returnToDocument')}</button><button class={quietButtonClass} onClick={cancelClose}>{t('cancel')}</button></div></section>}</Show>
+      <Show when={confirmClose()}>{item => <section id="workspace-close" tabindex={-1} role="region" aria-label={t('confirmClosingFile')} class="shrink-0 border-b border-amber-200 bg-amber-50 p-4 text-sm"><p>{item().uploaded ? t('closeWorkingCopyWarning', { name: item().name }) : t('closeWarning', { name: item().name })}</p><div class="mt-2 flex flex-wrap gap-2"><Show when={item().kind !== 'xlsx' && !item().uploaded}><button class={primaryButtonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), true)}>{t('saveAndClose')}</button></Show><button class={buttonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), false, true)}>{item().uploaded ? t('closeWorkingCopy') : t('discardInputAndClose')}</button><button class={buttonClass} onClick={() => { select(item().id); setConfirmClose(undefined); focusActiveTab(); }}>{t('returnToDocument')}</button><button class={quietButtonClass} onClick={cancelClose}>{t('cancel')}</button></div></section>}</Show>
         <Show when={documents().length}>
           <div role="tablist" aria-label={t('openDocuments')} class="workspace-tabs">
             <For each={documents()}>{(item, index) =>
@@ -260,7 +282,7 @@ export function WorkspaceApp() {
                   <strong>{item.name}</strong>
                   <small>{item.origin === 'new' ? t('newDocumentCopy') : item.uploaded ? t('workingCopy') : item.path.split('/').at(-2)}<Show when={active() !== item.id && (states()[item.id]?.dirty || states()[item.id]?.busy)}> · {localizeMessage(states()[item.id]?.message ?? '')}</Show></small>
                 </button>
-                <button aria-label={t('closeNamed', { name: item.name })} class="editor-action workspace-tab-close" disabled={Boolean(checking() || closing())} onClick={() => checkClose(item)}>×</button>
+                <button id={`close-tab-${item.id}`} aria-label={t('closeNamed', { name: item.name })} class="editor-action workspace-tab-close" disabled={Boolean(checking() || closing())} onClick={() => checkClose(item)}>×</button>
               </div>
             }</For>
           </div>

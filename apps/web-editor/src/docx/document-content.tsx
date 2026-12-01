@@ -40,8 +40,9 @@ export function layoutPreviewPages(pages:PageGroup[], sections:SectionInfo[]|und
   return previewPageLayout(pages.map(page=>page.sectionId===undefined?undefined:byId.get(page.sectionId)),evenAndOddHeaders);
 }
 
-export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onSplitNote: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, ActivityEntry>; selected?: ActivityEntry; onChangeSelect: (entry: ActivityEntry) => void; onFocusRun: (run: Run) => void }) {
+export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onSplitNote: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, ActivityEntry>; selected?: ActivityEntry; onChangeSelect: (entry: ActivityEntry) => void; onFocusRun: (run: Run) => void }) {
   let editor!: HTMLDivElement;
+  const inputLocked = () => props.saving || Boolean(props.readOnly);
   const [notice, setNotice] = createSignal('');
   let frame=0;
   const scheduleTabs=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>{if(editor&&!editor.matches(':active'))layoutTabCharacters(editor, props.snapshot.defaultTabStop);});};
@@ -49,7 +50,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
   onMount(()=>{if(typeof ResizeObserver==='undefined')return;const observer=new ResizeObserver(scheduleTabs);observer.observe(editor);onCleanup(()=>observer.disconnect());});
   onCleanup(()=>cancelAnimationFrame(frame));
   const input = continuousInput(() => editor, {
-    history: direction => props.onHistory(direction), snapshot: () => props.snapshot, saving: () => props.saving, edit: (operation, selection) => props.onEdit(operation, selection),
+    history: direction => props.onHistory(direction), snapshot: () => props.snapshot, saving: inputLocked, edit: (operation, selection) => props.onEdit(operation, selection),
     listLevel:(selection,delta)=>props.onListLevel?.(selection,delta)??false,
     replace: (...args) => props.onRange(...args), delete: (...args) => props.onDelete(...args), structure: (...args) => props.onStructure(...args),
     composition: active => props.onComposition(active), refresh: selection => props.onRefresh(selection), text: selection => props.selectionText(selection),
@@ -126,9 +127,9 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
           <Show when={run.picture}>{picture=><PicturePreview picture={picture()} id={run.id}/>}</Show>
         </Show>}>
           <Show when={p.structureEditable} fallback={<><span aria-hidden="true" data-docx-print-text class="hidden whitespace-pre-wrap break-words" style={runStyle(run)}>{run.text}</span><RunField run={run} fullWidth={p.runs.length === 1} align={p.layout?.align}
-            label={t('runLabel', { kind: kind === 'replace_cell_text' ? t('table') : t('body'), count: positions().get(run.id)! })} saving={props.saving}
+            label={t('runLabel', { kind: kind === 'replace_cell_text' ? t('table') : t('body'), count: positions().get(run.id)! })} saving={inputLocked()}
             onFocus={() => props.onFocusRun(run)} onComposition={props.onComposition} onHistory={props.onHistory}
-            onSplitNote={run.splitNoteParagraph ? offset => props.onSplitNote(run,offset) : undefined}
+            onSplitNote={run.splitNoteParagraph && !props.readOnly ? offset => props.onSplitNote(run,offset) : undefined}
             onStructure={p.structureEditable ? (action, start, end, insertion) => props.onStructure(action, run.id, start, end, insertion) : undefined}
             onEdit={(text) => props.onEdit({ type: kind, targetId: run.id, expectedText: run.text, text })}/></> }>
             <span data-docx-run={run.id} class="cursor-text whitespace-pre-wrap break-words" style={runStyle(run)}>{run.text ? <RunText run={run}/> : (p.runs.every(r => !r.text) && p.runs[0] === run ? <br data-docx-empty/> : '')}</span>
@@ -148,8 +149,8 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
   </section>;
   return <>
     <Show when={notice()}><p class="text-sm text-red-800" role="status">{localizeMessage(notice())}</p></Show>
-    <div ref={editor} data-continuous-editor role="textbox" aria-multiline="true" aria-readonly={props.saving} aria-label={t('docxBodyAndTableEditor')}
-      contentEditable={!props.saving} tabindex={0} class="space-y-5 cursor-text outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
+    <div ref={editor} data-continuous-editor role="textbox" aria-multiline="true" aria-readonly={inputLocked()} aria-label={t('docxBodyAndTableEditor')}
+      contentEditable={!inputLocked()} tabindex={0} class="space-y-5 cursor-text outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
       onKeyDown={input.keydown} onKeyUp={()=>{input.endPasteShortcut();input.focus();}}
       onPointerUp={input.focus} onFocusIn={input.focus} onFocusOut={input.endPasteShortcut}
       onBeforeInput={input.beforeinput} onInput={event=>{input.input(event);scheduleTabs();}} onCompositionStart={input.compositionstart} onCompositionEnd={input.compositionend}

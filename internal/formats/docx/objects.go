@@ -29,6 +29,7 @@ type ObjectInfo struct {
 	MoveShapeDown           bool                  `json:"moveShapeDown,omitempty"`
 	MoveChartUp             bool                  `json:"moveChartUp,omitempty"`
 	MoveChartDown           bool                  `json:"moveChartDown,omitempty"`
+	ChartValueReadOnly      string                `json:"chartValueReadOnlyReason,omitempty"`
 	ChartSeries             []ChartSeriesPreview  `json:"chartSeries,omitempty"`
 	ChartValues             []string              `json:"chartValues,omitempty"`
 	DeleteEditable          bool                  `json:"deleteEditable,omitempty"`

@@ -275,6 +275,9 @@ func (s *Session) RestoreHistory(ctx context.Context, input HistoryInput, actor 
 	if input.Direction != "undo" && input.Direction != "redo" {
 		return Snapshot{}, fmt.Errorf("DOCX history direction must be undo or redo")
 	}
+	if s.pkg.protection != "" {
+		return Snapshot{}, ErrDocumentProtected
+	}
 	m := s.history.manifest
 	m.Undo = append([]historyEntry(nil), m.Undo...)
 	m.Redo = append([]historyEntry(nil), m.Redo...)

@@ -134,7 +134,7 @@ func (s *Server) docxLaunchURL(id string) (string, error) {
 }
 func (s *Server) addDOCXTools(server *mcp.Server) {
 	closedWorld, destructive, nonDestructive := false, true, false
-	mcp.AddTool(server, &mcp.Tool{Name: "open_docx", Title: "DOCX 열기", Description: "Open an absolute local DOCX path. Open browserUrl for direct editing. Read warnings and inspect run IDs before editing.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input docxOpenInput) (*mcp.CallToolResult, docxOpenResponse, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "open_docx", Title: "DOCX 열기", Description: "Open an absolute local DOCX path. Open browserUrl for direct editing. Read the document protection mode and warnings before using editable run IDs.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input docxOpenInput) (*mcp.CallToolResult, docxOpenResponse, error) {
 		snapshot, err := s.OpenDOCX(ctx, input.Path)
 		if err != nil {
 			return nil, docxOpenResponse{}, err
@@ -150,7 +150,7 @@ func (s *Server) addDOCXTools(server *mcp.Server) {
 		url, err := s.docxLaunchURL(snapshot.ID)
 		return nil, docxOpenResponse{Document: snapshot, BrowserURL: url}, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "get_docx", Title: "DOCX 확인", Description: "Inspect the active DOCX revision, session ID, ordered body paragraphs, tables, editable run IDs and compatibility warnings.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, docx.Snapshot, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "get_docx", Title: "DOCX 확인", Description: "Inspect the active DOCX revision, session ID, ordered body paragraphs, tables, document protection, editable run IDs and compatibility warnings.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, docx.Snapshot, error) {
 		snapshot, err := s.docxSnapshot(ctx)
 		return nil, snapshot, err
 	})
@@ -167,7 +167,7 @@ func (s *Server) addDOCXTools(server *mcp.Server) {
 		"Use insert_line with an editable body paragraph ID and lineSize {widthEmu, heightEmu} to append an inline diagonal line. Use resize_line with a supported line run ID and lineSize to update both dimensions. Use delete_line with a supported line run ID marked deleteEditable. Use insert_rectangle for a basic inline shape, update_rectangle_colors to set its fill and outline, resize_rectangle to set both dimensions, and delete_rectangle to remove a supported rectangle. Use move_shape_up or move_shape_down alone with a line or rectangle run ID marked moveShapeUp or moveShapeDown to move its dedicated body paragraph across an eligible adjacent paragraph. Use insert_textbox for an inline text box. Use insert_control_text to append a plain text control to an editable body paragraph. Use insert_control_date with an editable body paragraph ID and text for a valid YYYY-MM-DD date. Use update_control_date alone with a run ID marked dateControl, expectedText for the current date, and text for the new YYYY-MM-DD date. Use insert_control_choice with an editable paragraph ID, choiceOptions [{label, value}], and text for the initial display label. Use update_control_choice alone with a run ID marked choiceControl, expectedText for its current display value and text for a different listed option. Use unwrap_control alone with a control run ID marked unwrapEditable to remove a plain text control while keeping its runs. Use update_control_text or update_textbox_text to edit supported object text, and update_chart_title or resize_chart for supported local charts. Use insert_chart with an editable body paragraph ID and chartInsert {kind, title, points: [{label, value}]} for a self-contained pie, bar, or line chart. Omit kind for a pie chart. Use update_chart_value with chartValue {series, point, expectedValue, value} for a chart exposing chartSeries, with zero-based series and point indices. For legacy chartValues, omit series. Use delete_chart with a chart run ID to remove one supported inline placement while retaining its package parts. Use move_chart_up or move_chart_down alone with a chart run ID and the corresponding moveChartUp or moveChartDown capability to move a dedicated chart paragraph across an eligible neighboring paragraph. " +
 		"Use add_comment to annotate text, or resolve_comment and reopen_comment with an eligible imported comment ID. " +
 		"Use track_run_text to record a simple text replacement or deletion, or track_paragraph_alignment with a body paragraph ID and alignment (start, center, end, justify). Use track_paragraph_break with the active body run, exact current text, and text before the split. Use track_paragraph_merge with the first paragraph ID to record deletion of the boundary to the next paragraph. Use accept_revision or reject_revision on supported tracked changes. " +
-		"Keep edits within the editable targets returned by get_docx. Do not overlap operations. Refresh the document after a conflict.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input docx.ApplyInput) (*mcp.CallToolResult, docx.Snapshot, error) {
+		"Respect the protection mode from get_docx. A comments-only document accepts comment operations. A tracked-only document accepts explicit tracked edits. Keep edits within the editable targets returned by get_docx. Do not overlap operations. Refresh the document after a conflict.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input docx.ApplyInput) (*mcp.CallToolResult, docx.Snapshot, error) {
 		snapshot, err := s.applyDOCX(ctx, input, "ai")
 		return nil, snapshot, err
 	})
@@ -222,6 +222,8 @@ func (s *Server) docxRoutes() {
 			status := http.StatusBadRequest
 			if errors.Is(err, docx.ErrRevisionConflict) || errors.Is(err, docx.ErrExternalChange) || errors.Is(err, docx.ErrWriterBusy) {
 				status = http.StatusConflict
+			} else if errors.Is(err, docx.ErrDocumentProtected) {
+				status = http.StatusForbidden
 			}
 			writeError(w, status, err)
 			return
@@ -246,6 +248,8 @@ func (s *Server) docxRoutes() {
 			status := http.StatusBadRequest
 			if errors.Is(err, docx.ErrRevisionConflict) || errors.Is(err, docx.ErrExternalChange) || errors.Is(err, docx.ErrWriterBusy) {
 				status = http.StatusConflict
+			} else if errors.Is(err, docx.ErrDocumentProtected) {
+				status = http.StatusForbidden
 			}
 			writeError(w, status, err)
 			return

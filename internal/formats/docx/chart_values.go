@@ -13,6 +13,8 @@ const (
 	maxChartSeries = 8
 )
 
+const chartInternalSeriesReferences = "internalSeriesReferences"
+
 var chartDecimal = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,3})?$`)
 
 type ChartValueEdit struct {
@@ -35,8 +37,9 @@ type chartSeries struct {
 }
 
 type chartData struct {
-	series   []chartSeries
-	workbook *chartWorkbook
+	series         []chartSeries
+	workbook       *chartWorkbook
+	readOnlyReason string
 }
 
 func validChartValue(value string) bool {
@@ -154,11 +157,16 @@ func (p *documentPackage) editableChartData(title *node, filename string, data [
 	if len(series) == 0 {
 		return chartData{}
 	}
+	external := onlyChartChild(root, "externalData")
+	if external != nil && internalChartSeriesReferences(series, data) {
+		// Writer may retain the XLSX but replace the formulas with internal
+		// series indices. The indices cannot identify source worksheet cells.
+		return chartData{readOnlyReason: chartInternalSeriesReferences}
+	}
 	refs, valid := chartFormulaRefs(root)
 	if !valid {
 		return chartData{}
 	}
-	external := onlyChartChild(root, "externalData")
 	if external == nil {
 		if len(refs) == 0 {
 			return chartData{series: series}
@@ -173,6 +181,15 @@ func (p *documentPackage) editableChartData(title *node, filename string, data [
 		return chartData{}
 	}
 	return chartData{series: series, workbook: workbook}
+}
+
+func internalChartSeriesReferences(series []chartSeries, data []byte) bool {
+	for _, entry := range series {
+		if _, err := strconv.ParseUint(chartLeafText(entry.ref, data), 10, 32); err != nil {
+			return false
+		}
+	}
+	return true
 }
 
 // Only simple category, series-title and value formulas can be mapped to a
@@ -221,6 +238,9 @@ func (p *documentPackage) updateChartValue(t target, counts map[string]int, edit
 		return fmt.Errorf("unsupported DOCX chart data")
 	}
 	available := p.editableChartData(title, filename, data)
+	if available.readOnlyReason == chartInternalSeriesReferences {
+		return fmt.Errorf("DOCX chart internal series references do not identify source cells")
+	}
 	index := 0
 	if edit.Series != nil {
 		index = *edit.Series
