@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/qtaghdi/foloom/internal/formats/docx"
+	"github.com/qtaghdi/foloom/internal/formats/pptx"
 	"github.com/qtaghdi/foloom/internal/formats/xlsx"
 )
 
@@ -33,6 +34,7 @@ type Server struct {
 	sessionMu      sync.RWMutex
 	session        *xlsx.Session
 	docxSession    *docx.Session
+	presentation   *pptx.Session
 	browserToken   string
 	mcpToken       string
 	mux            *http.ServeMux
@@ -93,11 +95,13 @@ func (s *Server) Close() error {
 	defer s.openMu.Unlock()
 	s.sessionMu.Lock()
 	previous := s.session
+	presentation := s.presentation
 	documents := s.documents
 	s.documents = nil
 	s.closed = true
 	s.session = nil
 	s.docxSession = nil
+	s.presentation = nil
 	s.sessionMu.Unlock()
 	if len(documents) > 0 {
 		for _, document := range documents {
@@ -107,6 +111,9 @@ func (s *Server) Close() error {
 			}
 		}
 		return nil
+	}
+	if presentation != nil {
+		presentation.Close()
 	}
 	if previous != nil {
 		return previous.Close()
@@ -127,6 +134,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /{$}", s.index)
 	s.mux.HandleFunc("GET /about", serveLanding)
 	s.docxRoutes()
+	s.presentationRoutes()
 	s.workspaceRoutes()
 	s.fileRoutes()
 	s.mux.Handle("GET /assets/", s.requireSession(http.FileServer(http.FS(assets))))

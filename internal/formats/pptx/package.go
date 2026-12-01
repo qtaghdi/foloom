@@ -1,0 +1,334 @@
+package pptx
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"path"
+	"slices"
+	"strings"
+)
+
+const (
+	MaxFileSize    = 32 << 20
+	presentationNS = "http://schemas.openxmlformats.org/presentationml/2006/main"
+	drawingNS      = "http://schemas.openxmlformats.org/drawingml/2006/main"
+	officeRelNS    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	partType       = "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"
+)
+
+type Slide struct {
+	Number  int      `json:"number"`
+	Runs    []string `json:"runs"`
+	Objects []Object `json:"objects"`
+}
+type textRun struct {
+	start, end int
+	text       string
+	raw        bool
+}
+type slidePart struct {
+	name    string
+	runs    []textRun
+	objects []objectPart
+}
+
+func readPackage(data []byte) (*zip.Reader, []slidePart, bool, error) {
+	if len(data) > MaxFileSize {
+		return nil, nil, false, fmt.Errorf("PPTX 파일 한도를 초과했습니다")
+	}
+	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, nil, false, fmt.Errorf("PPTX 패키지를 열 수 없습니다: %w", err)
+	}
+	if len(reader.File) > 4000 {
+		return nil, nil, false, fmt.Errorf("PPTX 구성 파일 수 한도를 초과했습니다")
+	}
+	parts := make(map[string]*zip.File, len(reader.File))
+	var total uint64
+	var signed bool
+	for _, file := range reader.File {
+		name := strings.TrimSuffix(file.Name, "/")
+		if name == "." || !validName(name) || parts[file.Name] != nil || file.Flags&1 != 0 ||
+			(file.Mode().Type() != 0 && !file.FileInfo().IsDir()) {
+			return nil, nil, false, fmt.Errorf("지원하지 않는 PPTX 구성 파일입니다")
+		}
+		if file.UncompressedSize64 > 32<<20 {
+			return nil, nil, false, fmt.Errorf("PPTX 구성 파일 크기 한도를 초과했습니다")
+		}
+		total += file.UncompressedSize64
+		if total > 128<<20 {
+			return nil, nil, false, fmt.Errorf("PPTX 압축 해제 한도를 초과했습니다")
+		}
+		parts[file.Name] = file
+		signed = signed || strings.HasPrefix(strings.ToLower(name), "_xmlsignatures/")
+	}
+	rels, err := readRelationships(parts["_rels/.rels"])
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for _, rel := range rels {
+		signed = signed || rel.Type == "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin"
+	}
+	main, err := presentationPart(parts, rels)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	names, err := resolveSlides(parts, main)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	slides := make([]slidePart, 0, len(names))
+	var count, textSize int
+	for _, name := range names {
+		data, err := readPart(parts[name], 4<<20)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		runs, err := scanSlide(data)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		count += len(runs)
+		for _, run := range runs {
+			textSize += len(run.text)
+		}
+		if count > 12000 || textSize > 2<<20 {
+			return nil, nil, false, fmt.Errorf("PPTX 텍스트 한도를 초과했습니다")
+		}
+		objects, err := scanSlideObjects(data)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		count += len(objects)
+		if count > 12000 {
+			return nil, nil, false, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
+		}
+		slides = append(slides, slidePart{name: name, runs: runs, objects: objects})
+	}
+	return reader, slides, signed, nil
+}
+
+func validName(name string) bool {
+	return name != "" && !strings.HasPrefix(name, "/") && name != ".." && !strings.HasPrefix(name, "../") &&
+		path.Clean(name) == name && !strings.ContainsAny(name, "\\:\x00")
+}
+
+func readPart(file *zip.File, limit int64) ([]byte, error) {
+	if file == nil || file.FileInfo().IsDir() || file.UncompressedSize64 > uint64(limit) {
+		return nil, fmt.Errorf("필요한 PPTX 구성 파일이 없거나 크기 한도를 초과했습니다")
+	}
+	stream, err := file.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	data, err := io.ReadAll(io.LimitReader(stream, limit+1))
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("PPTX 구성 파일 크기 한도를 초과했습니다")
+	}
+	return data, err
+}
+
+type relationship struct {
+	ID     string `xml:"Id,attr"`
+	Type   string `xml:"Type,attr"`
+	Target string `xml:"Target,attr"`
+	Mode   string `xml:"TargetMode,attr"`
+}
+type relationships struct {
+	XMLName xml.Name       `xml:"http://schemas.openxmlformats.org/package/2006/relationships Relationships"`
+	Items   []relationship `xml:"http://schemas.openxmlformats.org/package/2006/relationships Relationship"`
+}
+
+func relationshipTarget(base string, rel relationship) (string, error) {
+	if (rel.Mode != "" && rel.Mode != "Internal") || rel.Target == "" || strings.ContainsAny(rel.Target, "\\:%?#\x00") {
+		return "", fmt.Errorf("지원하지 않는 PPTX 구성 파일 관계입니다")
+	}
+	var name string
+	if strings.HasPrefix(rel.Target, "/") {
+		name = path.Clean(strings.TrimPrefix(rel.Target, "/"))
+	} else {
+		name = path.Join(base, rel.Target)
+	}
+	if !validName(name) {
+		return "", fmt.Errorf("잘못된 PPTX 구성 파일 경로입니다")
+	}
+	return name, nil
+}
+
+func readRelationships(file *zip.File) ([]relationship, error) {
+	data, err := readPart(file, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	var parsed relationships
+	if err := xml.Unmarshal(data, &parsed); err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool)
+	for _, rel := range parsed.Items {
+		if rel.ID == "" || seen[rel.ID] {
+			return nil, fmt.Errorf("잘못된 PPTX 구성 파일 관계 ID입니다")
+		}
+		seen[rel.ID] = true
+	}
+	return parsed.Items, nil
+}
+
+func presentationPart(parts map[string]*zip.File, rels []relationship) (string, error) {
+	var err error
+	var name string
+	for _, rel := range rels {
+		if rel.Type != officeRelNS+"/officeDocument" {
+			continue
+		}
+		if name != "" {
+			return "", fmt.Errorf("프레젠테이션 구성 파일이 여러 개입니다")
+		}
+		name, err = relationshipTarget("", rel)
+		if err != nil {
+			return "", err
+		}
+	}
+	data, err := readPart(parts["[Content_Types].xml"], 1<<20)
+	if err != nil {
+		return "", err
+	}
+	var types struct {
+		XMLName   xml.Name `xml:"http://schemas.openxmlformats.org/package/2006/content-types Types"`
+		Overrides []struct {
+			Name string `xml:"PartName,attr"`
+			Type string `xml:"ContentType,attr"`
+		} `xml:"http://schemas.openxmlformats.org/package/2006/content-types Override"`
+	}
+	if err := xml.Unmarshal(data, &types); err != nil {
+		return "", err
+	}
+	for _, item := range types.Overrides {
+		if name != "" && item.Name == "/"+name && item.Type == partType {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("일반 PPTX 프레젠테이션만 열 수 있습니다")
+}
+
+func resolveSlides(parts map[string]*zip.File, main string) ([]string, error) {
+	data, err := readPart(parts[main], 2<<20)
+	if err != nil {
+		return nil, err
+	}
+	var presentation struct {
+		XMLName    xml.Name `xml:"http://schemas.openxmlformats.org/presentationml/2006/main presentation"`
+		SlideLists []struct {
+			Slides []struct {
+				Rel string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
+			} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldId"`
+		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldIdLst"`
+	}
+	if err := xml.Unmarshal(data, &presentation); err != nil {
+		return nil, err
+	}
+	if len(presentation.SlideLists) == 0 {
+		return nil, nil
+	}
+	if len(presentation.SlideLists) != 1 || len(presentation.SlideLists[0].Slides) > 300 {
+		return nil, fmt.Errorf("지원하는 슬라이드 목록 한도를 초과했습니다")
+	}
+	rels, err := readRelationships(parts[path.Join(path.Dir(main), "_rels", path.Base(main)+".rels")])
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string)
+	for _, rel := range rels {
+		if rel.Type != officeRelNS+"/slide" {
+			continue
+		}
+		name, err := relationshipTarget(path.Dir(main), rel)
+		if err != nil {
+			return nil, err
+		}
+		names[rel.ID] = name
+	}
+	seen := make(map[string]bool)
+	slides := make([]string, 0, len(presentation.SlideLists[0].Slides))
+	for _, entry := range presentation.SlideLists[0].Slides {
+		name := names[entry.Rel]
+		if name == "" || seen[name] || parts[name] == nil {
+			return nil, fmt.Errorf("슬라이드 관계를 확인할 수 없습니다")
+		}
+		seen[name] = true
+		slides = append(slides, name)
+	}
+	return slides, nil
+}
+
+func scanSlide(data []byte) ([]textRun, error) {
+	expected := []xml.Name{
+		{Space: presentationNS, Local: "sp"}, {Space: presentationNS, Local: "txBody"},
+		{Space: drawingNS, Local: "p"}, {Space: drawingNS, Local: "r"}, {Space: drawingNS, Local: "t"},
+	}
+	decoder := xml.NewDecoder(bytes.NewReader(data))
+	var stack []xml.Name
+	var runs []textRun
+	var current *textRun
+	var skipText bool
+	var value strings.Builder
+	var rootSeen bool
+	for {
+		start := int(decoder.InputOffset())
+		token, err := decoder.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch item := token.(type) {
+		case xml.StartElement:
+			if len(stack) == 0 {
+				if rootSeen || item.Name != (xml.Name{Space: presentationNS, Local: "sld"}) {
+					return nil, fmt.Errorf("잘못된 PPTX 슬라이드입니다")
+				}
+				rootSeen = true
+			}
+			if current != nil || len(stack) >= 128 {
+				return nil, fmt.Errorf("지원하지 않는 슬라이드 텍스트 구조입니다")
+			}
+			stack = append(stack, item.Name)
+			if len(stack) > len(expected) &&
+				slices.Equal(stack[len(stack)-len(expected):], expected) &&
+				slices.Contains(stack, xml.Name{Space: presentationNS, Local: "spTree"}) &&
+				!slices.Contains(stack, xml.Name{Space: "http://schemas.openxmlformats.org/markup-compatibility/2006", Local: "AlternateContent"}) {
+				end := int(decoder.InputOffset())
+				// Empty self-closing items have no inner range to replace.
+				if end-start > 2 && data[end-2] != '/' {
+					current = &textRun{start: end}
+					skipText = false
+					value.Reset()
+				}
+			}
+		case xml.CharData:
+			if current != nil {
+				value.Write(item)
+			}
+		case xml.Comment, xml.ProcInst, xml.Directive:
+			skipText = skipText || current != nil
+		case xml.EndElement:
+			if current != nil {
+				current.end, current.text = start, value.String()
+				if !skipText {
+					runs = append(runs, *current)
+				}
+				current = nil
+			}
+			stack = stack[:len(stack)-1]
+		}
+	}
+	if !rootSeen {
+		return nil, fmt.Errorf("슬라이드 XML이 비어 있습니다")
+	}
+	return runs, nil
+}

@@ -17,21 +17,20 @@ editor의 진입점도 따로 기록합니다.
 
 ## 현재 제품 지원
 
-현재 프로세스는 활성 XLSX 하나와 별도 실험 DOCX 하나를 관리합니다. DOCX는 생성과
-제한된 text run 편집을 제공하며, 나머지 형식은 아직 제품에서 사용할 수 없습니다.
+작업 공간에서 XLSX, DOCX와 PPTX를 열어 각 형식이 지원하는 범위를 편집합니다.
 
 | 형식 | 열기와 검사 | 새로 만들기 | 렌더링 | 편집 및 native 저장 | 관련 없는 내용 보존 | 변환 및 export |
 | --- | --- | --- | --- | --- | --- | --- |
 | XLSX | 일부 구현 | 기본 시트가 있는 빈 통합 문서 구현 | 일부 구현 | 일부 구현 | corpus 범위 일부 구현 | 계획 |
-| DOCX | 일부 구현 | 단순 문단·표 구현 | 텍스트 입력 surface | 일반 run text 교체 | 합성 corpus 범위 일부 구현 | 계획 |
-| PPTX | 계획 | 계획 | 계획 | 계획 | 계획 | 계획 |
+| DOCX | 일부 구현 | 기본 문단·표 | 본문과 페이지 미리보기 | 본문·표·기본 서식·지원 개체 편집 | 호환성 corpus 범위 일부 구현 | 지원 본문의 PDF 출력 |
+| PPTX | 슬라이드·텍스트 검사 | 한 장의 기본 프레젠테이션 | 텍스트 편집 화면 | 도형 텍스트·기본 개체 위치와 크기·슬라이드 순서 편집 | 관련 없는 XML과 다른 part 유지 | 계획 |
+| PPT | 로컬 LibreOffice 가져오기 | 계획 | 변환한 PPTX에서 지원 | 변환한 PPTX로 저장 | 원본 PPT 보존 | PPTX로 새 출력 |
 | HWPX | 계획 | 계획 | 계획 | 계획 | 계획 | 연구 |
 | binary HWP | 연구 | 연기 | 연구 | 연구 | 연구 | 연구 |
 | PDF | 계획 | export pipeline으로 계획 | 계획 | 제한 작업 계획 | 계획 | 연구 |
 
-PDF export engine은 선택되지 않았습니다. PDF 생성은 새 출력을 만드는 것이며 word
-processor형 빈 PDF editor를 약속하지 않습니다. DOC, XLS, PPT, macro 형식, ODF,
-CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
+PDF는 DOCX의 지원 본문을 새 파일로 출력할 수 있습니다. DOC, XLS, 매크로 형식,
+ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 
 ## 형식별 첫 범위
 
@@ -70,7 +69,7 @@ CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
 
 ## 변환 정책
 
-일반 변환 경로는 아직 구현하거나 인증하지 않았습니다. 각 방향마다 원본, 대상,
+기존 PPT 가져오기는 [로컬 명령줄](ppt-import.md)에서 제공합니다. 다른 변환은 표의 인수 기준을 따릅니다. 각 방향마다 원본, 대상,
 engine, license, 예상 손실, 검증 증거를 기록한 뒤 노출합니다. 외부 service를 쓰면
 별도의 데이터 처리 결정이 필요합니다.
 
@@ -103,12 +102,13 @@ fixture별 시각 tolerance를 결과 확인 전에 정합니다.
 
 ## DOCX 상세 기준
 
-MCP `create_docx`, `open_docx`, `get_docx`, `apply_docx_operations`와 `/docx`
-브라우저가 동일한 DOCX 세션을 사용합니다. 새 문단과 직사각형 표 생성, 일반 본문·표
-run의 text 교체를 지원합니다. 기존 문단·행·열의 추가·삭제, 새 서식 적용, 병합·중첩
-표, field, 변경 추적, server undo/redo는 지원하지 않습니다.
+MCP `create_docx`, `open_docx`, `get_docx`, `apply_docx_operations`,
+`restore_docx_history`와 브라우저가 같은 DOCX 세션을 사용합니다. 문단과
+텍스트 구간, 단순 표, 기본 서식, 목록, 구역과 지원 개체를 리비전 단위로
+편집하고 확정 이력으로 실행 취소와 다시 실행을 할 수 있습니다. 저장 가능
+대상과 보존 조건, 각 기능의 예외는 [DOCX 편집 계약](docx-editing.md)에
+기록합니다.
 
-대상 밖 XML byte와 다른 part의 payload 보존은 합성 corpus로 검사합니다. Word와
-LibreOffice fixture, native reopen 및 시각 증거는 미확인이며 lossless 호환성을
-주장하지 않습니다. [사용 계약](docx-editing.md), [ADR 0002](adr/0002-docx-targeted-text-editing.md),
-[합성 corpus](../testdata/docx/compatibility/README.md)를 참고하세요.
+변경 범위 바깥의 XML과 관련 없는 part는 합성·외부 편집기 corpus로 비교합니다.
+LibreOffice 호환성 증거와 Microsoft Word 직접 저장 상태는
+[DOCX 품질 기록](docx-quality.md)에서 확인할 수 있습니다.

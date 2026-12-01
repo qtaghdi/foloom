@@ -11,7 +11,7 @@
 제공합니다. 리비전, 현재 위치 표시, 충돌 감지, 실행 취소, 안전한 저장을
 지원합니다. XLSX가 첫 프로덕션 형식 어댑터이며, 편집 방식과 원본 보존 조건이
 서로 다른 형식은 별도 어댑터로 개발합니다. DOCX는 생성과 본문·단순 표 텍스트
-편집을 실험 기능으로 제공합니다. PPTX, HWPX, PDF는 계획 단계입니다.
+편집을 실험 기능으로 제공합니다. PPTX는 기본 슬라이드 텍스트 편집을 지원합니다. HWPX와 PDF는 계획 단계입니다.
 
 상태: 공개 소스, 로컬 XLSX 알파 및 실험 DOCX 편집기. 소스는
 [Apache-2.0](LICENSE)으로 공개합니다. 공식 바이너리의 공개 배포는 아직 제공하지
@@ -152,7 +152,7 @@ make build
 
 ## 여러 문서 열기
 
-브라우저의 작업 공간에서 XLSX와 DOCX 절대 경로를 입력하면 최대 8개 문서를
+브라우저의 작업 공간에서 XLSX, DOCX, PPTX 절대 경로를 입력하면 최대 8개 문서를
 탭으로 오갈 수 있습니다. 여러 경로는 한 줄에 하나씩 입력합니다. 전환해도
 각 문서의 초안, 선택 위치, 스크롤과 저장 상태를 유지합니다. 처음 선택한
 탭의 편집기만 불러옵니다. 같은 파일은 기존 탭으로 이동합니다.
@@ -202,6 +202,8 @@ assets와 독립 실행형 `app.html`은 커밋하지 않습니다.
 
 - [공통 제품 명세](docs/product-spec.md)
 - [비공개 XLSX 알파 시작 안내](docs/getting-started.md)
+- [PPTX 편집 안내](docs/pptx-editing.md)
+- [기존 PPT 가져오기](docs/ppt-import.md)
 - [형식별 지원표](docs/format-support.md)
 - [XLSX 안정 릴리스 체크리스트](docs/xlsx-release-checklist.md)
 - [XLSX 복구 절차](docs/xlsx-recovery.md)

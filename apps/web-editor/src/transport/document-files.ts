@@ -22,13 +22,17 @@ export async function confirmSavedDocument(checkpoint: DocumentCheckpoint): Prom
   await requireOK(response);
   matches(savedReceiptSchema.parse(await response.json()), checkpoint);
 }
-export async function downloadSavedDocument(checkpoint: DocumentCheckpoint, format: 'xlsx' | 'docx'): Promise<DownloadedFile> {
+const mimeTypes = {
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+} as const;
+export async function downloadSavedDocument(checkpoint: DocumentCheckpoint, format: keyof typeof mimeTypes): Promise<DownloadedFile> {
   const query = new URLSearchParams({ document: checkpoint.id, session: checkpoint.id, revision: String(checkpoint.revision) });
   const response = await fetch(`/api/download?${query}`, { credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
   await requireOK(response);
-  const mimeType = format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   if (response.headers.get('X-Document-ID') !== checkpoint.id || response.headers.get('X-Document-Revision') !== String(checkpoint.revision)) throw new DocumentFileError('document revision conflict during download', 409);
-  if (response.headers.get('Content-Type')?.split(';')[0] !== mimeType) throw new DocumentFileError('unexpected document download content type', 502);
+  if (response.headers.get('Content-Type')?.split(';')[0] !== mimeTypes[format]) throw new DocumentFileError('unexpected document download content type', 502);
   const blob = await response.blob();
   if (!blob.size || blob.size > (format === 'xlsx' ? 100 : 32) * 1024 * 1024) throw new DocumentFileError('document download exceeds file size limits', 413);
   return { blob, name: checkpoint.name };

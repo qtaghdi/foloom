@@ -31,7 +31,7 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	part, err := reader.NextPart()
 	if err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("select an XLSX or DOCX file"))
+		writeError(w, http.StatusBadRequest, fmt.Errorf("select an XLSX, DOCX or PPTX file"))
 		return
 	}
 	name := part.FileName()
@@ -42,10 +42,10 @@ func (s *Server) uploadDocument(w http.ResponseWriter, r *http.Request) {
 	limit := maxUploadBytes
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".xlsx":
-	case ".docx":
+	case ".docx", ".pptx":
 		limit = 32 << 20
 	default:
-		writeError(w, http.StatusBadRequest, fmt.Errorf("XLSX 또는 DOCX 파일을 선택하세요"))
+		writeError(w, http.StatusBadRequest, fmt.Errorf("XLSX, DOCX 또는 PPTX 파일을 선택하세요"))
 		return
 	}
 	dir, err := os.MkdirTemp("", "document-workspace-upload-*")

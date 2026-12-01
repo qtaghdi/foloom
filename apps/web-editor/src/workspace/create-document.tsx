@@ -17,6 +17,7 @@ type Props = {
 const labels = {
   docx: { title: 'newDOCX', hint: 'newDOCXHint', defaultName: 'untitledDOCX' },
   xlsx: { title: 'newXLSX', hint: 'newXLSXHint', defaultName: 'untitledXLSX' },
+  pptx: { title: 'newPPTX', hint: 'newPPTXHint', defaultName: 'untitledPPTX' },
   copy: { title: 'copySavedDOCX', hint: 'copySavedDOCXHint', defaultName: 'untitledDOCXCopy' },
 } satisfies Record<CreatedDocumentKind | 'copy', Record<'title' | 'hint' | 'defaultName', MessageKey>>;
 

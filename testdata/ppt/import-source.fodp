@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+  xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+  xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+  office:mimetype="application/vnd.oasis.opendocument.presentation" office:version="1.3">
+  <office:body>
+    <office:presentation>
+      <draw:page draw:name="Foloom QA">
+        <draw:frame svg:x="2cm" svg:y="2cm" svg:width="10cm" svg:height="3cm">
+          <draw:text-box>
+            <text:p>Foloom 기존 슬라이드</text:p>
+          </draw:text-box>
+        </draw:frame>
+      </draw:page>
+    </office:presentation>
+  </office:body>
+</office:document>
