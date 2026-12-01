@@ -1,6 +1,6 @@
 ---
 name: document-workspace-architecture
-description: Refactor or extend document-workspace across its format adapters, document service, MCP and HTTP transports, realtime events, and browser editors. Use for structural or cross-boundary changes, not isolated documentation or styling edits.
+description: Refactor or extend Foloom across its format adapters, document service, MCP and HTTP transports, realtime events, and browser editors. Use for structural or cross-boundary changes, not isolated documentation or styling edits.
 ---
 
 # Document Workspace Architecture
@@ -34,12 +34,12 @@ Ownership rules:
 - Shared abstractions require at least two real consumers or a demonstrated
   dependency problem. Do not add placeholder format packages.
 
-## Current XLSX Adapter
+## Format Sessions
 
-The XLSX adapter is the first production format. Preserve one revision advance
+For XLSX, DOCX and PPTX, preserve one revision advance
 and one atomic persistence boundary per accepted batch. Keep formula content
 untrusted, preserve unsupported OOXML when possible, and validate complete
-operation batches before mutation.
+operation batches before mutation. Keep the legacy PPT import separate from edit sessions. Use [OOXML preservation](../foloom-ooxml-preservation/SKILL.md) when changing owned package parts or references.
 
 Keep public workbook tool names, schemas, HTTP routes, event ordering, revision
 semantics, and XLSX output stable during behavior-preserving refactors.
