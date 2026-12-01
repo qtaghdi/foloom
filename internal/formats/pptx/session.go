@@ -33,12 +33,13 @@ type Snapshot struct {
 	ReadOnly bool    `json:"readOnly"`
 }
 type Operation struct {
-	Slide        int         `json:"slide,omitempty"`
-	Run          int         `json:"run,omitempty"`
-	ExpectedText string      `json:"expectedText,omitempty"`
-	Text         string      `json:"text,omitempty"`
-	Object       *ObjectEdit `json:"object,omitempty"`
-	Order        []int       `json:"order,omitempty"`
+	Slide        int                 `json:"slide,omitempty"`
+	Run          int                 `json:"run,omitempty"`
+	ExpectedText string              `json:"expectedText,omitempty"`
+	Text         string              `json:"text,omitempty"`
+	Object       *ObjectEdit         `json:"object,omitempty"`
+	Order        []int               `json:"order,omitempty"`
+	Structure    *SlideStructureEdit `json:"structure,omitempty"`
 }
 
 type ObjectEdit struct {
@@ -178,11 +179,28 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	if len(operations) == 0 || len(operations) > 256 {
 		return Snapshot{}, fmt.Errorf("PPTX 변경 개수 한도를 확인하세요")
 	}
+	if len(operations) == 1 && operations[0].Structure != nil {
+		op := operations[0]
+		if op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil {
+			return Snapshot{}, fmt.Errorf("슬라이드 추가·삭제는 독립적으로 저장해야 합니다")
+		}
+		if err := s.checkSource(); err != nil {
+			return Snapshot{}, err
+		}
+		candidate, err := slideStructureCandidate(s.data, *op.Structure)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		return s.saveCandidate(ctx, candidate)
+	}
 	patches := make(map[string][]textRun)
 	seen := make(map[[2]int]bool)
 	seenObjects := make(map[[2]uint32]bool)
 	var reorderSeen bool
 	for _, op := range operations {
+		if op.Structure != nil {
+			return Snapshot{}, fmt.Errorf("슬라이드 추가·삭제는 독립적으로 저장해야 합니다")
+		}
 		if op.Order != nil {
 			if reorderSeen || op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil {
 				return Snapshot{}, fmt.Errorf("슬라이드 순서 요청을 확인하세요")
@@ -252,6 +270,10 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	if err != nil {
 		return Snapshot{}, err
 	}
+	return s.saveCandidate(ctx, candidate)
+}
+
+func (s *Session) saveCandidate(ctx context.Context, candidate []byte) (Snapshot, error) {
 	_, slides, _, err := readPackage(candidate)
 	if err != nil {
 		return Snapshot{}, err

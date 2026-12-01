@@ -51,19 +51,33 @@ func TestPresentationWorkspaceAndMCP(t *testing.T) {
 	if result := call("get_pptx", presentationTarget{DocumentID: opened.ID}); result.IsError {
 		t.Fatalf("MCP read: %+v", result)
 	}
-	edit := presentationWrite{DocumentID: opened.ID, BaseRevision: 1, Operations: []pptx.Operation{{Slide: 1, Run: 1, ExpectedText: "제목", Text: "회의 안건"}}}
+	structure := presentationWrite{DocumentID: opened.ID, BaseRevision: 1, Operations: []pptx.Operation{{Structure: &pptx.SlideStructureEdit{Append: true}}}}
+	if result := call("apply_pptx_operations", structure); result.IsError {
+		t.Fatalf("MCP append: %+v", result)
+	}
+	structure.BaseRevision = 2
+	structure.Operations[0].Structure = &pptx.SlideStructureEdit{Delete: 2}
+	if w := request("POST", "/api/pptx/operations"+scoped, "", structure, true); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	structure.BaseRevision = 3
+	structure.Operations[0].Structure = &pptx.SlideStructureEdit{Delete: 1}
+	if w := request("POST", "/api/pptx/operations"+scoped, "", structure, true); w.Code != http.StatusBadRequest {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	edit := presentationWrite{DocumentID: opened.ID, BaseRevision: 3, Operations: []pptx.Operation{{Slide: 1, Run: 1, ExpectedText: "제목", Text: "회의 안건"}}}
 	if w := request("POST", "/api/pptx/operations"+scoped, "", edit, true); w.Code != http.StatusOK {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if result := call("apply_pptx_operations", edit); !result.IsError {
 		t.Fatal("stale MCP write succeeded")
 	}
-	edit.BaseRevision = 2
+	edit.BaseRevision = 4
 	edit.Operations = []pptx.Operation{{Slide: 1, Run: 2, ExpectedText: "내용", Text: "공유 저장"}}
 	if result := call("apply_pptx_operations", edit); result.IsError {
 		t.Fatalf("MCP write: %+v", result)
 	}
-	w = request("GET", "/api/download"+scoped+"&session="+opened.ID+"&revision=3", "", nil, true)
+	w = request("GET", "/api/download"+scoped+"&session="+opened.ID+"&revision=5", "", nil, true)
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/vnd.openxmlformats-officedocument.presentationml.presentation" {
 		t.Fatal(w.Code, w.Body.String())
 	}

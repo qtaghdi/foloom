@@ -45,7 +45,8 @@ use the user-specified destination. Do not search unrelated directories.
    batch to `apply_pptx_operations`. For text, use 1-based slide and run
    positions with `expectedText`. For basic object placement, use the object
    ID and exact expected geometry in EMU. For slide order, pass the full
-   permutation of current 1-based positions.
+   permutation of current 1-based positions. For slide append or delete, send
+   a single structure edit and keep any other edits in a separate batch.
 3. Re-read the presentation and report the saved revision. To import a .ppt
    file, use the documented Foloom CLI conversion before opening the PPTX.
 
