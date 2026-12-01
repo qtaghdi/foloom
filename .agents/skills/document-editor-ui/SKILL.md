@@ -1,6 +1,6 @@
 ---
 name: document-editor-ui
-description: Refine and verify document-workspace editor interaction, visual fidelity, keyboard focus, pointer states, motion, and activity navigation in the XLSX and DOCX browser surfaces.
+description: Refine and verify document-workspace editor interaction, visual fidelity, keyboard focus, pointer states, motion, and activity navigation in the Foloom XLSX, DOCX and PPTX browser surfaces.
 ---
 
 # Document editor UI
@@ -14,7 +14,7 @@ affected surface, the current branch, and a disposable sample document. Read
 - Keep one clear editing surface per format. XLSX uses the engine ribbon,
   formula bar, grid, and sheet tabs. Use shared application controls for
   file status, activity, and recovery. DOCX keeps writing and its AI markers
-  in the paper surface.
+  in the paper surface. PPTX uses slide order, text runs and object controls. Keep the selected slide and pending edits stable.
 - Reuse `editor-action` for application buttons. Check rest, hover, pressed,
   keyboard focus, and disabled states. Keep transitions short and local.
   Leave layout, selection, and the caret stable. Allow equivalent feedback
@@ -42,6 +42,6 @@ after reload instead of relying on the engine's local history.
 
 Run `make web-test` and the relevant build or package smoke check. Use the
 architecture skill for changed persistence or transport boundaries, and
-the compatibility skill for changes that can affect XLSX round trips.
+[document QA](../foloom-document-qa/SKILL.md) for format-specific round trips.
 Record the observed interactions, viewport sizes, relevant checks, and any
 untested environment. Keep test files and screenshots out of commits.
