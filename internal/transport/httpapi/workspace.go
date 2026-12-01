@@ -41,10 +41,14 @@ func (s *Server) findDocument(path string) *openedDocument {
 	if err != nil {
 		return nil
 	}
+	return s.documentAtPath(canonical)
+}
+
+func (s *Server) documentAtPath(path string) *openedDocument {
 	s.sessionMu.RLock()
 	defer s.sessionMu.RUnlock()
 	for _, document := range s.documents {
-		if document.Path == canonical {
+		if document.Path == path {
 			return document
 		}
 	}
@@ -148,6 +152,7 @@ func (s *Server) workspaceRoutes() {
 			MaxOpen   int               `json:"maxOpen"`
 		}{documents, maxOpenDocuments})
 	})))
+	s.mux.Handle("POST /api/documents/new-xlsx", s.requireSession(http.HandlerFunc(s.newXLSX)))
 	s.mux.Handle("POST /api/documents/new-docx", s.requireSession(http.HandlerFunc(s.newDOCX)))
 	s.mux.Handle("POST /api/documents/copy-docx", s.requireSession(http.HandlerFunc(s.copyDOCX)))
 	s.mux.Handle("POST /api/documents/upload", s.requireSession(http.HandlerFunc(s.uploadDocument)))

@@ -141,6 +141,32 @@ it('creates a named empty DOCX without replacing the existing editor', async () 
   expect(localStorage.getItem('document-workspace:recent:v1')).toBeNull();
 });
 
+it('creates a separate XLSX working copy from the workspace', async () => {
+  const fetcher = fixture(); await settle();
+  const existing = document.querySelector('iframe');
+  button('새 XLSX 통합 문서').click(); await settle();
+  const dialog = document.querySelector('dialog')!;
+  const name = dialog.querySelector('input')!;
+  expect(name.value).toBe('새 통합 문서.xlsx');
+  name.value = '회의록.docx';
+  name.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(button('문서 만들기').disabled).toBe(true);
+  name.value = ' 예산 ';
+  name.dispatchEvent(new Event('input', { bubbles: true }));
+  const opened = { id: 'blank-xlsx', name: '예산.xlsx', path: '', kind: 'xlsx', origin: 'new', uploaded: true };
+  fetcher.mockResolvedValueOnce({ ok: true, status: 201, json: async () => opened });
+  dialog.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await settle();
+  expect(fetcher).toHaveBeenCalledWith('/api/documents/new-xlsx', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ name: '예산.xlsx' }),
+  }));
+  expect(document.querySelector('dialog')).toBeNull();
+  expect(document.querySelector('iframe')).toBe(existing);
+  expect(document.querySelector('#panel-blank-xlsx iframe')?.getAttribute('src')).toBe('/?document=blank-xlsx&embedded=1');
+  expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('예산.xlsx');
+  expect(localStorage.getItem('document-workspace:recent:v1')).toBeNull();
+});
+
 it('opens a recovered copy as a separate tab without replacing the source', async () => {
   const fetcher = fixture(); await settle();
   const existing = document.querySelector('iframe');

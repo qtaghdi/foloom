@@ -28,18 +28,22 @@ type historyManifest struct {
 	Redo        []string `json:"redo,omitempty"`
 }
 
-// loadHistoryStore restores revision history only when the sidecar manifest
-// matches the current workbook bytes. An externally replaced workbook starts a
-// fresh history instead of applying snapshots from a different file version.
-func loadHistoryStore(workbookPath string, current []byte) (*historyStore, uint64, [][]byte, [][]byte, error) {
+func newHistoryStore(workbookPath string) *historyStore {
 	key := sha256.Sum256([]byte(workbookPath))
 	// Keep the original sidecar namespace so product upgrades retain undo history.
 	dir := filepath.Join(filepath.Dir(workbookPath), ".xlsx-viewer-history", hex.EncodeToString(key[:8]))
-	store := &historyStore{
+	return &historyStore{
 		dir:          dir,
 		manifestPath: filepath.Join(dir, "manifest.json"),
 		pendingPath:  filepath.Join(dir, "manifest.pending.json"),
 	}
+}
+
+// loadHistoryStore restores revision history only when the sidecar manifest
+// matches the current workbook bytes. An externally replaced workbook starts a
+// fresh history instead of applying snapshots from a different file version.
+func loadHistoryStore(workbookPath string, current []byte) (*historyStore, uint64, [][]byte, [][]byte, error) {
+	store := newHistoryStore(workbookPath)
 	guard := &Session{historyStore: store}
 	unlock, lockErr := guard.acquireWriteLock()
 	if lockErr != nil {
