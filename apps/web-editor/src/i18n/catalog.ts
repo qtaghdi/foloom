@@ -1066,6 +1066,7 @@ export const catalog = {
   "workbenchDOCX": {"ko": "본문을 작성하고 문단과 표를 편집합니다.", "en": "Write and edit paragraphs and tables.", "ja": "本文を作成し、段落や表を編集できます。", "zh-CN": "撰写正文，编辑段落和表格。"},
   "workbenchXLSX": {"ko": "셀과 수식을 편집하고 시트를 관리합니다.", "en": "Edit cells and formulas and manage sheets.", "ja": "セルや数式を編集し、シートを管理できます。", "zh-CN": "编辑单元格和公式，管理工作表。"},
   "workbenchPPTX": {"ko": "슬라이드 텍스트, 순서와 개체 위치를 편집합니다.", "en": "Edit slide text, order, and object placement.", "ja": "スライドのテキスト、順序、オブジェクトの配置を編集できます。", "zh-CN": "编辑幻灯片文字、顺序和对象位置。"},
+  "docxInternalChartSeriesReadOnly": {"ko": "차트 값은 읽기 전용입니다. 내부 계열 참조로는 내장 통합 문서의 원본 셀을 확인할 수 없습니다.", "en": "Chart values are read-only. The internal series references do not identify cells in the embedded workbook.", "ja": "グラフの値は読み取り専用です。内部の系列参照では埋め込みブックのセルを特定できません。", "zh-CN": "图表值为只读。内部系列引用无法确定嵌入工作簿中的源单元格。"},
   "docxProtectionReadOnly": {"ko": "읽기 전용 문서입니다.", "en": "This document is read-only.", "ja": "この文書は読み取り専用です。", "zh-CN": "此文档为只读。"},
   "docxProtectionForms": {"ko": "양식 입력만 허용된 문서입니다. 폴룸에서는 읽기 전용으로 열립니다.", "en": "This document allows form filling only. Foloom opens this document read-only.", "ja": "この文書ではフォーム入力のみ可能です。Foloomでは読み取り専用で開きます。", "zh-CN": "此文档仅允许填写表单，Foloom 以只读方式打开。"},
   "docxProtectionComments": {"ko": "주석만 편집할 수 있습니다. 검토에서 작업하세요.", "en": "Only comments can be edited. Use Review to make changes.", "ja": "コメントのみ編集できます。検討パネルを使用してください。", "zh-CN": "仅可编辑批注。请使用审阅面板。"},
