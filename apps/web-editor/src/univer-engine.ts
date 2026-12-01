@@ -131,7 +131,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
         UniverSheetsConditionalFormattingPlugin,
       ],
     });
-    this.subscriptions.push({ dispose: bindToolbarAccessibility(container) });
+    this.subscriptions.push({ dispose: bindToolbarAccessibility(container, () => Boolean(this.workbook?.isCellEditing())) });
     this.univer = univer;
     this.univerAPI = univerAPI;
   }
