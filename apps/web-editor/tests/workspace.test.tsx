@@ -117,7 +117,7 @@ it('creates a named empty DOCX without replacing the existing editor', async () 
   const fetcher = fixture(); await settle();
   const existing = document.querySelector('iframe');
   const opener = button('새 DOCX 문서');
-  vi.spyOn(opener, 'getClientRects').mockReturnValue(document.createElement('button').getClientRects());
+  vi.spyOn(opener, 'getClientRects').mockReturnValue(Object.assign([], { item: () => null }));
   opener.focus();
   opener.click(); await settle();
   const dialog = document.querySelector('dialog')!;
