@@ -53,6 +53,7 @@ export function WorkspaceApp() {
   const syncVisibility = () => {
     for (const [id, frame] of frames) { frame.contentWindow?.postMessage({ type: 'workspace:visibility', active: active() === id }, window.location.origin); frame.contentWindow?.postMessage({ type: 'workspace:locale', locale: locale() }, window.location.origin); }
   };
+  const focusActiveTab = () => document.getElementById(`tab-${active()}`)?.focus({ preventScroll: true });
   const select = (id: string) => {
     const fromTools = document.activeElement?.closest('#workspace-file-tools');
     setVisited(previous => new Set([...previous, id]));
@@ -61,7 +62,7 @@ export function WorkspaceApp() {
       syncVisibility();
       const tab = document.getElementById(`tab-${id}`);
       tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      if (fromTools && !fromTools.getClientRects().length) tab?.focus();
+      if (fromTools && !fromTools.getClientRects().length) focusActiveTab();
     });
   };
   const remember = (path: string) => {
@@ -221,10 +222,10 @@ export function WorkspaceApp() {
         <button id="workspace-file-picker" type="button" class={`${primaryButtonClass} workspace-open-file`} disabled={opening() || documents().length >= 8} onClick={() => fileInput?.click()}>{opening() ? t('opening') : t('chooseLocalFiles')}</button>
         <p class="workspace-rail-hint">{t('workingCopyHint')}</p>
         <div class="workspace-create">
-          <CreateDocument onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx')}/>
-          <CreateDocument kind="xlsx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'xlsx')}/>
-          <CreateDocument kind="pptx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'pptx')}/>
-          <Show when={activeDOCX()} keyed>{source=><CreateDocument copy onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx',source)}/>}</Show>
+          <CreateDocument onHiddenOpener={focusActiveTab} onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx')}/>
+          <CreateDocument kind="xlsx" onHiddenOpener={focusActiveTab} onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'xlsx')}/>
+          <CreateDocument kind="pptx" onHiddenOpener={focusActiveTab} onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'pptx')}/>
+          <Show when={activeDOCX()} keyed>{source=><CreateDocument copy onHiddenOpener={focusActiveTab} onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx',source)}/>}</Show>
         </div>
         <div class="workspace-file-options">
           <details>

@@ -116,7 +116,10 @@ it('confirms closing a saved working copy so downloaded edits cannot be silently
 it('creates a named empty DOCX without replacing the existing editor', async () => {
   const fetcher = fixture(); await settle();
   const existing = document.querySelector('iframe');
-  button('새 DOCX 문서').click(); await settle();
+  const opener = button('새 DOCX 문서');
+  vi.spyOn(opener, 'getClientRects').mockReturnValue(document.createElement('button').getClientRects());
+  opener.focus();
+  opener.click(); await settle();
   const dialog = document.querySelector('dialog')!;
   const name = dialog.querySelector('input')!;
   const enterName = (value: string) => {
@@ -137,7 +140,9 @@ it('creates a named empty DOCX without replacing the existing editor', async () 
   }));
   expect(document.querySelector('dialog')).toBeNull();
   expect(document.querySelector('iframe')).toBe(existing);
-  expect(document.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('회의록.docx');
+  const createdTab = document.querySelector('[role="tab"][aria-selected="true"]');
+  expect(createdTab?.textContent).toContain('회의록.docx');
+  expect(document.activeElement).toBe(createdTab);
   expect(localStorage.getItem('document-workspace:recent:v1')).toBeNull();
 });
 
