@@ -1381,6 +1381,13 @@ EMU 단위의 `rectangleSize: { widthEmu, heightEmu }`를 받습니다. 색상�
 선택 개체만 제거할 수 있습니다. MCP에서는 `deleteEditable`인 선 run ID에
 `delete_line`을 사용합니다. 화살표,
 다른 도형에 연결된 선, 부동 배치는 Word에서 수정합니다.
+
+기본 인라인 선이나 사각형 하나만 있는 본문 문단은 `위로 이동`이나 `아래로
+이동`을 선택한 뒤 저장할 수 있습니다. 이동은 인접한 일반 본문 문단 한 개와
+순서를 바꾸며 도형 크기·색상·고유 ID와 문단 서식을 유지합니다. 페이지·구역
+경계, 목록·캡션·추적된 내용 및 보호 범위를 넘는 이동은 제공하지 않습니다.
+HTTP·MCP는 `moveShapeUp` 또는 `moveShapeDown`이 있는 도형 run ID에
+`move_shape_up` 또는 `move_shape_down` 한 건을 보냅니다.
 [DrawingML 사전 정의 도형](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.presetgeometry)을 사용합니다.
 
 수식의 `제곱근 삽입`에서 단순한 피제곱근을 입력해 Word 수식을 만듭니다.
