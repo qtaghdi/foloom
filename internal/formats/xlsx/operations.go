@@ -9,6 +9,9 @@ import (
 )
 
 func (s *Session) validateOperation(op Operation) error {
+	if isWorksheetOperation(op.Type) {
+		return s.validateWorksheetOperation(op)
+	}
 	if op.Type != "set_cell" && op.Type != "set_formula" && op.Type != "paste_range" && op.Type != "set_format" && op.Type != "merge_cells" && op.Type != "unmerge_cells" && !isStructuralOperation(op.Type) && !isObjectOperation(op.Type) {
 		return fmt.Errorf("unsupported type %q", op.Type)
 	}

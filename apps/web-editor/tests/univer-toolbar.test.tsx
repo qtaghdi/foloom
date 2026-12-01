@@ -54,3 +54,24 @@ it('styles history commands as labeled icons without replacing command handlers 
   redo.click(); expect(action).toHaveBeenCalledOnce();
   dispose(); container.remove();
 });
+
+it('labels the existing worksheet add control and transfers the keyboard action to it', () => {
+  const container = document.createElement('div');
+  container.innerHTML = '<button class="univer-mr-2"><svg class="univerjs-icon-increase-icon"/></button>';
+  document.body.append(container);
+  const button = container.querySelector('button')!;
+  const activate = vi.fn();
+  button.addEventListener('click', activate);
+  const dispose = bindToolbarAccessibility(container);
+  try {
+    expect(button.getAttribute('aria-label')).toBe('워크시트 추가');
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(activate).toHaveBeenCalledOnce();
+    button.disabled = true;
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+    expect(activate).toHaveBeenCalledOnce();
+  } finally {
+    dispose();
+    container.remove();
+  }
+});

@@ -9,6 +9,10 @@ import type {
   SheetObjects,
 } from '../contracts';
 
+export class WorkbookRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
 export interface ApplyResponse {
   workbook: WorkbookSnapshot;
   applied: number;
