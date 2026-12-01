@@ -49,6 +49,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "mcp" {
 		return runMCPCommand(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "convert-ppt" {
+		return runPPTConversion(args[1:], stdout, stderr)
+	}
 	options, err := parseOptions(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
@@ -196,6 +199,7 @@ func parseOptions(args []string, stderr io.Writer) (options, error) {
 		fmt.Fprintln(stderr, "       foloom -file <document.xlsx|document.docx|document.pptx> [options]")
 		fmt.Fprintln(stderr, "       foloom -workspace")
 		fmt.Fprintln(stderr, "       foloom mcp <install|status|uninstall>")
+		fmt.Fprintln(stderr, "       "+pptConversionUsage)
 		fmt.Fprintln(stderr)
 		fmt.Fprintln(stderr, "Options:")
 		flags.PrintDefaults()
