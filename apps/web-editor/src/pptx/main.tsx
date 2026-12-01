@@ -15,6 +15,8 @@ const snapshotSchema = z.object({
   name: z.string(),
   revision: z.number().int().positive(),
   readOnly: z.boolean(),
+  canUndo: z.boolean().default(false),
+  canRedo: z.boolean().default(false),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
   slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema) })),
 });
@@ -25,6 +27,8 @@ type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geo
 type OrderEdit = { order: number[] };
 type StructureEdit = { structure: { append: true } | { delete: number } };
 type Edit = TextEdit | ObjectEdit | OrderEdit;
+type HistoryDirection = 'undo' | 'redo';
+type Commit = { operations: (Edit | StructureEdit)[] } | { direction: HistoryDirection };
 const geometryFields = [
   { key: 'x', label: 'slideObjectX' },
   { key: 'y', label: 'slideObjectY' },
@@ -157,21 +161,22 @@ function PresentationEditor() {
     stageGeometry(object, { ...old, [axis]: value });
   };
 
-  const commit = async (base: Snapshot, operations: (Edit | StructureEdit)[], position: number) => {
+  const commit = async (base: Snapshot, change: Commit, position: number) => {
+    const history = 'direction' in change;
     setBusy(true);
     setError('');
     publish();
     try {
-      const next = await request('/api/pptx/operations', {
+      const next = await request(history ? '/api/pptx/history' : '/api/pptx/operations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ documentId: documentID, baseRevision: base.revision, operations }),
+        body: JSON.stringify({ documentId: documentID, baseRevision: base.revision, ...change }),
       });
       setSnapshot(next);
-      navigateSlide(position);
-      if (operations.some(operation => 'structure' in operation)) setSelectedObject(undefined);
+      navigateSlide(Math.max(1, Math.min(position, next.slides.length)));
+      if (history || change.operations.some(operation => 'structure' in operation)) setSelectedObject(undefined);
       setDraft({});
-      setMessage(source('presentationSaved'));
+      setMessage(source(history ? change.direction === 'undo' ? 'presentationUndoSaved' : 'presentationRedoSaved' : 'presentationSaved'));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : '변경 사항을 저장할 수 없습니다.');
     } finally {
@@ -183,16 +188,23 @@ function PresentationEditor() {
   const save = async () => {
     const base = snapshot();
     if (!base || base.readOnly || busy() || !dirty()) return;
-    await commit(base, Object.values(draft()), shownSlideNumber() || 1);
+    await commit(base, { operations: Object.values(draft()) }, shownSlideNumber() || 1);
+  };
+
+  const restoreHistory = async (direction: HistoryDirection) => {
+    const base = snapshot();
+    const available = direction === 'undo' ? base?.canUndo : base?.canRedo;
+    if (!base || base.readOnly || busy() || dirty() || !available) return;
+    await commit(base, { direction }, currentSlide());
   };
 
   const changeStructure = async (action: 'append' | 'delete') => {
     const base = snapshot();
     if (!base || base.readOnly || busy() || dirty()) return;
     const count = base.slides.length;
-    if (action === 'append') await commit(base, [{ structure: { append: true } }], count + 1);
+    if (action === 'append') await commit(base, { operations: [{ structure: { append: true } }] }, count + 1);
     else if (count > 1 && window.confirm(`슬라이드 ${currentSlide()} 삭제를 저장할까요?`)) {
-      await commit(base, [{ structure: { delete: currentSlide() } }], Math.min(currentSlide(), count - 1));
+      await commit(base, { operations: [{ structure: { delete: currentSlide() } }] }, Math.min(currentSlide(), count - 1));
     }
   };
 
@@ -230,6 +242,10 @@ function PresentationEditor() {
       <EditorHeader name={snapshot()?.name ?? t('presentationName')} kind="PPTX" nameId="presentation-name" statusId="presentation-status"
         message={busy() ? t('presentationBusy') : message()} status={error() ? 'error' : busy() ? 'pending' : dirty() ? 'dirty' : snapshot() ? 'committed' : 'idle'}
         actions={<>
+          <Show when={snapshot() && !snapshot()?.readOnly}>
+            <button type="button" class={button} disabled={busy() || dirty() || !snapshot()?.canUndo} onClick={() => void restoreHistory('undo')}>{t('presentationUndo')}</button>
+            <button type="button" class={button} disabled={busy() || dirty() || !snapshot()?.canRedo} onClick={() => void restoreHistory('redo')}>{t('presentationRedo')}</button>
+          </Show>
           <button type="button" class={button} disabled={busy() || !documentID} onClick={() => void refresh()}>{t('presentationRefresh')}</button>
           <button type="button" class={primary} disabled={!dirty() || busy() || snapshot()?.readOnly} onClick={() => void save()}>{t('presentationSave')}</button>
           <button type="button" class={button} disabled={!snapshot() || dirty() || busy()} onClick={() => void download()}>{t('presentationDownload')}</button>
