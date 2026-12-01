@@ -19,16 +19,20 @@ import (
 var reservedDocumentName = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)`)
 
 func docxName(input string) (string, error) {
+	return documentName(input, ".docx")
+}
+
+func documentName(input, extension string) (string, error) {
 	name := norm.NFC.String(strings.TrimSpace(input))
 	if name == "" || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\:*?"<>|`) || strings.ContainsFunc(name, unicode.IsControl) || !utf8.ValidString(name) || reservedDocumentName.MatchString(name) {
 		return "", fmt.Errorf("파일 이름에 사용할 수 없는 문자가 있습니다. 이름만 입력하세요")
 	}
-	if !strings.EqualFold(filepath.Ext(name), ".docx") {
+	if !strings.EqualFold(filepath.Ext(name), extension) {
 		switch strings.ToLower(filepath.Ext(name)) {
-		case ".xlsx", ".xls", ".pdf", ".pptx", ".doc", ".txt":
-			return "", fmt.Errorf("새 문서는 DOCX 형식입니다. 파일 이름의 다른 확장자를 제거하세요")
+		case ".xlsx", ".xls", ".pdf", ".pptx", ".ppt", ".docx", ".doc", ".txt":
+			return "", fmt.Errorf("새 문서는 %s 형식입니다. 파일 이름의 다른 확장자를 제거하세요", strings.ToUpper(strings.TrimPrefix(extension, ".")))
 		}
-		name += ".docx"
+		name += extension
 	}
 	if len(name) > 240 || strings.HasSuffix(strings.TrimSuffix(name, filepath.Ext(name)), ".") {
 		return "", fmt.Errorf("파일 이름을 줄이고 끝의 마침표를 제거하세요")
@@ -45,26 +49,33 @@ func (s *Server) checkDocumentName(name string) error {
 	}
 	return nil
 }
-func (s *Server) newDOCX(w http.ResponseWriter, r *http.Request) {
+func readNewDocumentName(w http.ResponseWriter, r *http.Request) (string, error) {
 	defer r.Body.Close()
-	if s.scoped {
-		http.NotFound(w, r)
-		return
-	}
 	var input struct {
 		Name string `json:"name"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&input); err != nil {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("문서 이름을 확인하세요"))
-		return
+		return "", fmt.Errorf("문서 이름을 확인하세요")
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("한 개의 문서 생성 요청만 보낼 수 있습니다"))
+		return "", fmt.Errorf("한 개의 문서 생성 요청만 보낼 수 있습니다")
+	}
+	return input.Name, nil
+}
+
+func (s *Server) newDOCX(w http.ResponseWriter, r *http.Request) {
+	if s.scoped {
+		http.NotFound(w, r)
 		return
 	}
-	name, err := docxName(input.Name)
+	input, err := readNewDocumentName(w, r)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	name, err := docxName(input)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return

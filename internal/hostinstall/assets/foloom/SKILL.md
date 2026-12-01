@@ -1,6 +1,6 @@
 ---
 name: foloom
-description: Inspect, create DOCX, or edit local XLSX and DOCX files through the Foloom MCP server when the user gives a file path or names an open workspace document.
+description: Inspect, create, or edit local XLSX and DOCX files through the Foloom MCP server when the user gives a file path or names an open workspace document.
 ---
 
 # Foloom
@@ -12,8 +12,9 @@ use the user-specified destination. Do not search unrelated directories.
 
 ## XLSX
 
-1. Open an existing file with `open_workbook`. Call `get_workbook` to check the
-   active workbook and revision, then use `read_range` for the affected cells.
+1. Open an existing file with `open_workbook` or call `create_workbook` with a
+   new absolute path to create a blank workbook. Call `get_workbook` with the
+   returned document ID, then use `read_range` for the affected cells.
 2. Use one coherent `apply_operations` batch with the current `baseRevision`.
    Use `restore_history` with the current revision when the user requests
    undo or redo. A batch is one history step.

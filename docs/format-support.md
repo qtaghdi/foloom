@@ -22,7 +22,7 @@ editor의 진입점도 따로 기록합니다.
 
 | 형식 | 열기와 검사 | 새로 만들기 | 렌더링 | 편집 및 native 저장 | 관련 없는 내용 보존 | 변환 및 export |
 | --- | --- | --- | --- | --- | --- | --- |
-| XLSX | 일부 구현 | 계획 | 일부 구현 | 일부 구현 | corpus 범위 일부 구현 | 계획 |
+| XLSX | 일부 구현 | 기본 시트가 있는 빈 통합 문서 구현 | 일부 구현 | 일부 구현 | corpus 범위 일부 구현 | 계획 |
 | DOCX | 일부 구현 | 단순 문단·표 구현 | 텍스트 입력 surface | 일반 run text 교체 | 합성 corpus 범위 일부 구현 | 계획 |
 | PPTX | 계획 | 계획 | 계획 | 계획 | 계획 | 계획 |
 | HWPX | 계획 | 계획 | 계획 | 계획 | 계획 | 연구 |
@@ -37,7 +37,7 @@ CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
 
 | 형식 | 첫 유용한 제공 | 보존하거나 경고할 내용 | 연기 또는 미결정 |
 | --- | --- | --- | --- |
-| XLSX | 기존 통합 문서의 셀, 수식, 기본 서식, 범위, 시트 크기, 기존 drawing | 손대지 않은 수식, 서식, validation, conditional formatting, chart, image, link, name, comment | 이미지 삽입, 고급 차트, 전체 수식 계산, macro, 암호화 |
+| XLSX | 빈 통합 문서 생성, 기존 통합 문서의 셀, 수식, 기본 서식, 범위, 시트 크기, 기존 drawing | 손대지 않은 수식, 서식, validation, conditional formatting, chart, image, link, name, comment | 이미지 삽입, 고급 차트, 전체 수식 계산, macro, 암호화 |
 | DOCX | 단순 문서 생성, paragraph/run/table 검사와 편집, native 저장 | section, header/footer, comment, note, media, relationship, unknown part | 정확한 pagination, 변경 추적 작성, 복잡한 field와 floating layout, 문단·표 구조 편집 |
 | PPTX | 기본 deck 생성, slide 검사, text와 단순 shape, image 이동 및 크기, slide 순서 | theme, master, note, relationship, 미지원 animation metadata | animation 작성, embedded application object, 전체 재생 fidelity |
 | HWPX | 기본 문서 생성, section, text, 단순 table, native 저장 | paragraph 및 문자 속성, control, media, untouched package | 복잡한 layout과 control, engine, proprietary extension |
@@ -52,6 +52,7 @@ CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
 
 | 기능 | 현재 동작 | 남은 증거 또는 작업 |
 | --- | --- | --- |
+| 새 통합 문서 | 작업 공간에서 기본 시트가 있는 작업 복사본 생성 및 다운로드, MCP `create_workbook`으로 새 절대 경로 생성 | 템플릿과 여러 시트 관리 |
 | 셀, 수식, 범위, 기본 서식 | 사람 및 AI 작업 저장, cached value와 browser preview 구분, native 재계산 요청 | Excel fixture와 native 재계산 증거 |
 | 행과 열 삽입 및 삭제 | 사람 editor와 AI 작업 경로 | 구조 편집 fixture 확대 |
 | 이미지 | 기존 이미지 표시, 이동, 크기, 삭제 저장 | 이미지 삽입 |

@@ -72,6 +72,7 @@ MCP App resource, loopback 브라우저 대체 화면을 제공합니다. workbo
 현재 안정 MCP 도구:
 
 - `open_workbook`
+- `create_workbook`
 - `get_workbook`
 - `search_workbook`
 - `read_range`
@@ -85,6 +86,12 @@ MCP App resource, loopback 브라우저 대체 화면을 제공합니다. workbo
 inline preview 대신 이 URL을 browser surface에 엽니다. 다른 도구는 문서가 열리기
 전 명확한 오류를 반환합니다. MCP `document-xlsx` prompt와 host별 skill은 전체
 workbook 대신 metadata와 필요한 범위만 읽는 workflow를 제공합니다.
+
+`create_workbook`은 기본 시트 하나가 있는 새 XLSX를 지정된 절대 경로에
+원자적으로 생성하고 활성 세션 및 브라우저 주소를 반환합니다. 기존 경로와
+symbolic link는 덮어쓰지 않습니다. 브라우저의 `POST /api/documents/new-xlsx`는
+이름만 받아 임시 작업 복사본을 별도 탭으로 등록합니다. 이 작업 복사본은
+`/api/download`로 보관할 수 있고 닫으면 삭제합니다.
 
 DOCX는 `create_docx`, `open_docx`, `get_docx`, `apply_docx_operations`,
 `restore_docx_history` 전용 도구, `/api/docx`, `/api/docx/operations`,

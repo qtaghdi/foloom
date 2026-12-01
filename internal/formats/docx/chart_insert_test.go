@@ -43,7 +43,7 @@ func TestInsertPieChartsAllocatePartsAndStayEditable(t *testing.T) {
 	for _, file := range []string{"word/charts/foloom-chart.xml", "word/charts/foloom-chart-1.xml"} {
 		raw := reopened.pkg.partData(file, nil)
 		root, err := parseXML(raw)
-		if err != nil || hasChartDataSource(root) || reopened.pkg.chartContentTypes[file] != 1 || reopened.pkg.chartReferences[file] != 1 {
+		if err != nil || !selfContainedChart(root) || reopened.pkg.chartContentTypes[file] != 1 || reopened.pkg.chartReferences[file] != 1 {
 			t.Fatalf("invalid self-contained chart part %s: %v", file, err)
 		}
 	}
@@ -143,7 +143,7 @@ func TestInsertBarAndLineChartsWithLinkedNativeAxes(t *testing.T) {
 		}
 		raw := reopened.pkg.partData(chart.filename, nil)
 		root, err := parseXML(raw)
-		if err != nil || hasChartDataSource(root) {
+		if err != nil || !selfContainedChart(root) {
 			t.Fatalf("%s has an invalid or externally sourced part: %v", chart.family, err)
 		}
 		plot := onlyChartChild(onlyChartChild(root, "chart"), "plotArea")
@@ -207,4 +207,9 @@ func TestInsertChartRejectsUnknownKindAndOnePointLine(t *testing.T) {
 			t.Fatalf("%s changed the source despite invalid chart options", kind)
 		}
 	}
+}
+
+func selfContainedChart(root *node) bool {
+	refs, valid := chartFormulaRefs(root)
+	return valid && len(refs) == 0 && onlyChartChild(root, "externalData") == nil
 }
