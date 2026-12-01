@@ -2,6 +2,7 @@ package hostinstall
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,15 @@ const (
 
 //go:embed assets/foloom/SKILL.md
 var foloomSkill []byte
+
+// The exact preceding template can be upgraded. A changed template still
+// belongs to the user, even if its instructions resemble our previous version.
+const priorFoloomSkillDigest = "455737a3e7cc9501b2057f8c29b9864e370d49b2c47e259e69f1ac3f947165fd"
+
+func canInstallFoloomSkill(current []byte) bool {
+	return len(current) == 0 || bytes.Equal(current, foloomSkill) ||
+		fmt.Sprintf("%x", sha256.Sum256(current)) == priorFoloomSkillDigest
+}
 
 // The original bytes identify an unmodified managed skill. Never delete a
 // similarly named user-authored skill during a brand migration.
@@ -93,7 +103,7 @@ func (i *Installer) Install() (Status, error) {
 		if err != nil {
 			return Status{}, err
 		}
-		if len(current) != 0 && !bytes.Equal(current, foloomSkill) {
+		if !canInstallFoloomSkill(current) {
 			return Status{}, fmt.Errorf("사용자가 수정한 foloom 스킬을 보존하기 위해 설치를 중단했습니다: %s", path)
 		}
 	}
@@ -111,6 +121,9 @@ func (i *Installer) Install() (Status, error) {
 		current, err := readOptionalFile(path)
 		if err != nil {
 			return Status{}, fmt.Errorf("기존 foloom 스킬 읽기: %w", err)
+		}
+		if !canInstallFoloomSkill(current) {
+			return Status{}, fmt.Errorf("사용자가 수정한 foloom 스킬을 보존하기 위해 설치를 중단했습니다: %s", path)
 		}
 		if err := writeChangedConfig(path, current, foloomSkill); err != nil {
 			return Status{}, fmt.Errorf("foloom 스킬 설치: %w", err)

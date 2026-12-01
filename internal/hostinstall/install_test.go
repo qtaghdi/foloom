@@ -275,3 +275,29 @@ func TestFoloomInstallDoesNotOverwriteCustomCanonicalSkill(t *testing.T) {
 		t.Fatal("binary was installed before validation")
 	}
 }
+
+func TestFoloomInstallUpgradesExactPriorManagedSkill(t *testing.T) {
+	// Keep the previous released template independent of changes to the active skill.
+	previous := readTestFile(t, "testdata/prior-foloom-skill.md")
+	if bytes.Equal(previous, foloomSkill) || !canInstallFoloomSkill(previous) {
+		t.Fatal("prior release template is not recognized")
+	}
+	source := filepath.Join(t.TempDir(), "foloom")
+	writeTestFile(t, source, []byte("executable"))
+	i := &Installer{Home: t.TempDir(), SourceExecutable: source, GOOS: "darwin"}
+	if err := os.Chmod(source, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{i.claudeSkillPath(), i.codexSkillPath()} {
+		writeTestFile(t, path, previous)
+	}
+	status, err := i.Install()
+	if err != nil || !status.ClaudeSkill || !status.CodexSkill {
+		t.Fatalf("prior managed skill did not migrate: %+v, %v", status, err)
+	}
+	for _, path := range []string{i.claudeSkillPath(), i.codexSkillPath()} {
+		if !bytes.Equal(readTestFile(t, path), foloomSkill) || !bytes.Equal(readTestFile(t, path+".document-workspace.bak"), previous) {
+			t.Fatal("migrated skill or backup has incorrect bytes")
+		}
+	}
+}

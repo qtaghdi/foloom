@@ -29,8 +29,12 @@ use the user-specified destination. Do not search unrelated directories.
 2. For existing text, use `apply_docx_operations` with the current
    `sessionId`, `baseRevision`, target ID, and `expectedText`. Choose
    `replace_run_text` for body text and `replace_cell_text` for table text.
-   Preserve unsupported content. Server undo and redo are unavailable for DOCX.
-3. Re-read with `get_docx` and report the saved revision and any relevant
+   Preserve unsupported content. A committed batch is one history step.
+3. For undo or redo, read `get_docx` for the current `sessionId`, revision, and
+   history availability, then call `restore_docx_history` with that `sessionId`,
+   its revision as `baseRevision`, and `direction` set to `undo` or `redo`.
+   The server restores the complete latest committed batch in that direction.
+4. Re-read with `get_docx` and report the saved revision and any relevant
    compatibility warnings.
 
 ## Shared workflow
