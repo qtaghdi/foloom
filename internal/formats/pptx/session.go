@@ -33,11 +33,20 @@ type Snapshot struct {
 	ReadOnly bool    `json:"readOnly"`
 }
 type Operation struct {
-	Slide        int    `json:"slide"`
-	Run          int    `json:"run"`
-	ExpectedText string `json:"expectedText"`
-	Text         string `json:"text"`
+	Slide        int         `json:"slide,omitempty"`
+	Run          int         `json:"run,omitempty"`
+	ExpectedText string      `json:"expectedText,omitempty"`
+	Text         string      `json:"text,omitempty"`
+	Object       *ObjectEdit `json:"object,omitempty"`
+	Order        []int       `json:"order,omitempty"`
 }
+
+type ObjectEdit struct {
+	ID       uint32   `json:"id"`
+	Expected Geometry `json:"expected"`
+	Geometry Geometry `json:"geometry"`
+}
+
 type Session struct {
 	mu           sync.Mutex
 	id, filename string
@@ -127,7 +136,11 @@ func (s *Session) snapshot() Snapshot {
 		for j, run := range slide.runs {
 			runs[j] = run.text
 		}
-		slides[i] = Slide{Number: i + 1, Runs: runs}
+		objects := make([]Object, len(slide.objects))
+		for j, object := range slide.objects {
+			objects[j] = object.Object
+		}
+		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects}
 	}
 	return Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed}
 }
@@ -167,13 +180,55 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	}
 	patches := make(map[string][]textRun)
 	seen := make(map[[2]int]bool)
+	seenObjects := make(map[[2]uint32]bool)
+	var reorderSeen bool
 	for _, op := range operations {
+		if op.Order != nil {
+			if reorderSeen || op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil {
+				return Snapshot{}, fmt.Errorf("슬라이드 순서 요청을 확인하세요")
+			}
+			reorderSeen = true
+			part, edits, err := slideOrderPatch(s.data, op.Order)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			if len(edits) > 0 {
+				patches[part] = edits
+			}
+			continue
+		}
+		if op.Slide < 1 || op.Slide > len(s.slides) {
+			return Snapshot{}, fmt.Errorf("슬라이드 위치를 찾을 수 없습니다")
+		}
+		slide := s.slides[op.Slide-1]
+		if op.Object != nil {
+			key := [2]uint32{uint32(op.Slide), op.Object.ID}
+			if seenObjects[key] || op.Run != 0 || op.ExpectedText != "" || op.Text != "" {
+				return Snapshot{}, fmt.Errorf("개체 위치 변경 요청을 확인하세요")
+			}
+			seenObjects[key] = true
+			index := slices.IndexFunc(slide.objects, func(object objectPart) bool { return object.ID == op.Object.ID })
+			if index == -1 {
+				return Snapshot{}, fmt.Errorf("편집할 수 있는 개체를 찾을 수 없습니다")
+			}
+			object := slide.objects[index]
+			if object.Geometry != op.Object.Expected {
+				return Snapshot{}, ErrConflict
+			}
+			edits, err := geometryEdits(object, op.Object.Geometry)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			if len(edits) > 0 {
+				patches[slide.name] = append(patches[slide.name], edits...)
+			}
+			continue
+		}
 		key := [2]int{op.Slide, op.Run}
-		if seen[key] || op.Slide < 1 || op.Slide > len(s.slides) || !validText(op.Text) {
+		if seen[key] || !validText(op.Text) {
 			return Snapshot{}, fmt.Errorf("지원하지 않는 슬라이드 텍스트 변경입니다")
 		}
 		seen[key] = true
-		slide := s.slides[op.Slide-1]
 		if op.Run < 1 || op.Run > len(slide.runs) {
 			return Snapshot{}, fmt.Errorf("텍스트 위치를 찾을 수 없습니다")
 		}
@@ -260,7 +315,12 @@ func rewrite(data []byte, patches map[string][]textRun) ([]byte, error) {
 			if _, err := target.Write(source[position:edit.start]); err != nil {
 				return nil, err
 			}
-			if err := xml.EscapeText(target, []byte(edit.text)); err != nil {
+			if edit.raw {
+				// Slide order changes move validated, existing XML ranges only.
+				if _, err := io.WriteString(target, edit.text); err != nil {
+					return nil, err
+				}
+			} else if err := xml.EscapeText(target, []byte(edit.text)); err != nil {
 				return nil, err
 			}
 			position = edit.end

@@ -20,16 +20,19 @@ const (
 )
 
 type Slide struct {
-	Number int      `json:"number"`
-	Runs   []string `json:"runs"`
+	Number  int      `json:"number"`
+	Runs    []string `json:"runs"`
+	Objects []Object `json:"objects"`
 }
 type textRun struct {
 	start, end int
 	text       string
+	raw        bool
 }
 type slidePart struct {
-	name string
-	runs []textRun
+	name    string
+	runs    []textRun
+	objects []objectPart
 }
 
 func readPackage(data []byte) (*zip.Reader, []slidePart, bool, error) {
@@ -62,7 +65,14 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, bool, error) {
 		parts[file.Name] = file
 		signed = signed || strings.HasPrefix(strings.ToLower(name), "_xmlsignatures/")
 	}
-	main, err := presentationPart(parts)
+	rels, err := readRelationships(parts["_rels/.rels"])
+	if err != nil {
+		return nil, nil, false, err
+	}
+	for _, rel := range rels {
+		signed = signed || rel.Type == "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin"
+	}
+	main, err := presentationPart(parts, rels)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -88,7 +98,15 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, bool, error) {
 		if count > 12000 || textSize > 2<<20 {
 			return nil, nil, false, fmt.Errorf("PPTX 텍스트 한도를 초과했습니다")
 		}
-		slides = append(slides, slidePart{name: name, runs: runs})
+		objects, err := scanSlideObjects(data)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		count += len(objects)
+		if count > 12000 {
+			return nil, nil, false, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
+		}
+		slides = append(slides, slidePart{name: name, runs: runs, objects: objects})
 	}
 	return reader, slides, signed, nil
 }
@@ -160,11 +178,8 @@ func readRelationships(file *zip.File) ([]relationship, error) {
 	return parsed.Items, nil
 }
 
-func presentationPart(parts map[string]*zip.File) (string, error) {
-	rels, err := readRelationships(parts["_rels/.rels"])
-	if err != nil {
-		return "", err
-	}
+func presentationPart(parts map[string]*zip.File, rels []relationship) (string, error) {
+	var err error
 	var name string
 	for _, rel := range rels {
 		if rel.Type != officeRelNS+"/officeDocument" {
@@ -259,6 +274,7 @@ func scanSlide(data []byte) ([]textRun, error) {
 	var stack []xml.Name
 	var runs []textRun
 	var current *textRun
+	var skipText bool
 	var value strings.Builder
 	var rootSeen bool
 	for {
@@ -290,6 +306,7 @@ func scanSlide(data []byte) ([]textRun, error) {
 				// Empty self-closing items have no inner range to replace.
 				if end-start > 2 && data[end-2] != '/' {
 					current = &textRun{start: end}
+					skipText = false
 					value.Reset()
 				}
 			}
@@ -297,10 +314,14 @@ func scanSlide(data []byte) ([]textRun, error) {
 			if current != nil {
 				value.Write(item)
 			}
+		case xml.Comment, xml.ProcInst, xml.Directive:
+			skipText = skipText || current != nil
 		case xml.EndElement:
 			if current != nil {
 				current.end, current.text = start, value.String()
-				runs = append(runs, *current)
+				if !skipText {
+					runs = append(runs, *current)
+				}
 				current = nil
 			}
 			stack = stack[:len(stack)-1]

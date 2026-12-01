@@ -23,19 +23,19 @@ const readRequired = (path, label, marker = 'Workbook editor') => {
 };
 
 const app = readRequired(appEntry, 'MCP App entry');
-function checkBrowserAssets(entry, label, marker) {
+function checkBrowserAssets(entry, label, marker, assetLabel) {
   const html = readRequired(entry, label, marker);
   const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1]);
   if (assets.length < 2) fail(`${label} does not reference both JavaScript and CSS assets`);
   for (const asset of assets) {
     const path = resolve(staticDirectory, asset.slice(1));
-    if (!existsSync(path) || !statSync(path).isFile() || statSync(path).size === 0) fail(`${label} asset ${asset} is missing or empty`);
+    if (!existsSync(path) || !statSync(path).isFile() || statSync(path).size === 0) fail(`${assetLabel} asset ${asset} is missing or empty`);
   }
   return assets.length;
 }
-const referencedAssets = checkBrowserAssets(browserEntry, 'browser entry')
-  + checkBrowserAssets(resolve(staticDirectory, 'docx.html'), 'DOCX entry', 'DOCX')
-  + checkBrowserAssets(resolve(staticDirectory, 'pptx.html'), 'PPTX entry', 'PPTX');
+const referencedAssets = checkBrowserAssets(browserEntry, 'browser entry', undefined, 'browser')
+  + checkBrowserAssets(resolve(staticDirectory, 'docx.html'), 'DOCX browser entry', 'DOCX', 'DOCX')
+  + checkBrowserAssets(resolve(staticDirectory, 'pptx.html'), 'PPTX browser entry', 'PPTX', 'PPTX');
 if (/(?:src|href)="\/assets\//.test(app)) {
   fail('MCP App entry is not self-contained');
 }
