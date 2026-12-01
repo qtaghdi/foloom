@@ -321,35 +321,25 @@ export class WorkbookController {
         const response = await this.client.applyOperations(this.revision, [operation]);
         writeAccepted = true;
         if (this.disposed || this.recoveryRequired) return;
-        const snapshot = response.workbook;
-        const { ranges, objects, confirmed } = await this.readWorkbookPreview(snapshot);
-        if (this.disposed || this.recoveryRequired) return;
-        if (confirmed?.id !== snapshot.id || confirmed.revision !== snapshot.revision) {
-          throw new Error('The workbook changed while loading.');
-        }
-        this.revision = snapshot.revision;
-        this.snapshot = snapshot;
-        this.loadedRanges.clear();
-        for (const range of ranges) this.recordLoadedRange(range.sheet, range.ref);
-        this.engine?.replaceWorkbook(snapshot, ranges, objects);
-        if (operation.type !== 'delete_sheet') {
-          const sheet = operation.type === 'rename_sheet' ? operation.newName : operation.sheet;
-          this.engine?.locateRange?.({ sheet, range: 'A1', state: 'selecting' });
-        }
-        this.subscribeToWorkbook(snapshot);
+        const sheet = operation.type === 'rename_sheet' ? operation.newName : operation.sheet;
+        if (!await this.refreshWorksheetPreview(response.workbook, operation.type === 'delete_sheet' ? undefined : sheet)) return;
         this.view.showRevision('Saved', this.revision, 'success');
       } catch (error) {
         if (!writeAccepted && error instanceof WorkbookRequestError && error.status === 400) {
-          // A confirmed rejection leaves the current revision unchanged. Check
-          // for remote writes before resuming from events skipped during the request.
-          const checkpoint = await this.client.getWorkbook().catch(() => undefined);
-          if (this.disposed || this.recoveryRequired) return;
-          if (!checkpoint || checkpoint.id !== this.snapshot?.id || checkpoint.revision !== this.revision) {
-            this.requireRecovery(new Error('The workbook changed while loading.'));
-            return;
+          try {
+            const checkpoint = await this.client.getWorkbook();
+            if (this.disposed || this.recoveryRequired) return;
+            if (checkpoint.id !== this.snapshot?.id || checkpoint.revision !== this.revision) {
+              throw new Error('The workbook changed while loading.');
+            }
+            // The engine's inline rename can leave its typed label in the DOM
+            // even when the model mutation was canceled. Restore the saved preview.
+            if (await this.refreshWorksheetPreview(checkpoint)) {
+              this.view.showError(new Error(error.message.replace(/^operation \d+: /, '')), this.revision);
+            }
+          } catch (refreshError) {
+            this.requireRecovery(refreshError);
           }
-          this.subscribeToWorkbook(checkpoint);
-          this.view.showError(new Error(error.message.replace(/^operation \d+: /, '')), this.revision);
         } else {
           this.requireRecovery(error);
         }
@@ -360,6 +350,22 @@ export class WorkbookController {
         if (this.pendingViewport && !this.recoveryRequired) this.queueViewportLoad(this.pendingViewport);
       }
     });
+  }
+
+  private async refreshWorksheetPreview(snapshot: WorkbookSnapshot, selectedSheet?: string): Promise<boolean> {
+    const { ranges, objects, confirmed } = await this.readWorkbookPreview(snapshot);
+    if (this.disposed || this.recoveryRequired) return false;
+    if (confirmed?.id !== snapshot.id || confirmed.revision !== snapshot.revision) {
+      throw new Error('The workbook changed while loading.');
+    }
+    this.revision = snapshot.revision;
+    this.snapshot = snapshot;
+    this.loadedRanges.clear();
+    for (const range of ranges) this.recordLoadedRange(range.sheet, range.ref);
+    this.engine?.replaceWorkbook(snapshot, ranges, objects);
+    if (selectedSheet) this.engine?.locateRange?.({ sheet: selectedSheet, range: 'A1', state: 'selecting' });
+    this.subscribeToWorkbook(confirmed);
+    return true;
   }
 
   private queueViewportLoad(viewport: ViewportChange): void {
