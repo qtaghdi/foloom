@@ -35,6 +35,7 @@ export function WorkspaceApp() {
   const [active, setActive] = createSignal('');
   const [visited, setVisited] = createSignal(new Set<string>());
   const [states, setStates] = createSignal<Record<string, EditorState>>({});
+  const [toolsOpen, setToolsOpen] = createSignal(false);
   const [paths, setPaths] = createSignal('');
   const [recent, setRecent] = createSignal<string[]>([]);
   const [opening, setOpening] = createSignal(false);
@@ -52,7 +53,17 @@ export function WorkspaceApp() {
   const syncVisibility = () => {
     for (const [id, frame] of frames) { frame.contentWindow?.postMessage({ type: 'workspace:visibility', active: active() === id }, window.location.origin); frame.contentWindow?.postMessage({ type: 'workspace:locale', locale: locale() }, window.location.origin); }
   };
-  const select = (id: string) => { setVisited(previous => new Set([...previous, id])); setActive(id); queueMicrotask(() => { syncVisibility(); document.getElementById(`tab-${id}`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }); };
+  const select = (id: string) => {
+    const fromTools = document.activeElement?.closest('#workspace-file-tools');
+    setVisited(previous => new Set([...previous, id]));
+    setActive(id);
+    queueMicrotask(() => {
+      syncVisibility();
+      const tab = document.getElementById(`tab-${id}`);
+      tab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      if (fromTools && !fromTools.getClientRects().length) tab?.focus();
+    });
+  };
   const remember = (path: string) => {
     const next = [path, ...recent().filter(item => item !== path)].slice(0, 10);
     setRecent(next);
@@ -195,32 +206,81 @@ export function WorkspaceApp() {
   });
   const timer = setInterval(() => { void refresh(); }, 4000);
   onCleanup(() => { disposed = true; clearPending(); clearInterval(timer); window.removeEventListener('message', message); window.removeEventListener('beforeunload', beforeUnload); window.removeEventListener('keydown', keydown); });
-  return <div class="flex h-dvh min-h-0 flex-col bg-slate-100 text-slate-900">
-    <header class="relative shrink-0 border-b border-slate-200 bg-white px-4 py-3">
-      <div class="flex flex-wrap items-center justify-between gap-3"><div class="flex items-center gap-4"><h1><FoloomBrand/></h1><span class="hidden h-5 w-px bg-slate-200 sm:block" aria-hidden="true"/><p class="text-xs text-slate-500"><span class="sr-only">{t('workspace')} · </span>{t('openCount', { count: documents().length })}</p></div><div class="ml-auto flex items-center gap-2"><LocaleSelect/><RecoveryPanel full={opening() || documents().length >= 8} onOpen={openRecovery}/><details class="relative"><summary class={`${quietButtonClass} flex items-center`}>{t('recent')}</summary><div class="absolute right-0 top-full z-50 mt-2 max-h-72 w-[min(28rem,calc(100vw-2rem))] overflow-auto rounded-lg border border-slate-200 bg-white p-3 shadow-lg"><Show when={recent().length} fallback={<p class="p-2 text-sm text-slate-500">{t('noRecent')}</p>}><For each={recent()}>{path => <button class="editor-action block w-full truncate rounded p-2 text-left text-xs" title={path} disabled={opening()} onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void openFiles(path); }}>{path}</button>}</For><button class={quietButtonClass} onClick={() => { setRecent([]); try { localStorage.removeItem(recentKey); } catch {} }}>{t('clearHistory')}</button></Show></div></details></div></div>
-      <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <input ref={fileInput} id="workspace-file-input" type="file" accept=".xlsx,.docx,.pptx" multiple class="hidden" disabled={opening() || documents().length >= 8} onChange={event => { const files = [...event.currentTarget.files ?? []]; event.currentTarget.value = ''; void uploadFiles(files); }}/>
-        <button id="workspace-file-picker" type="button" class={primaryButtonClass} disabled={opening() || documents().length >= 8} onClick={() => fileInput?.click()}>{opening() ? t('opening') : t('chooseLocalFiles')}</button>
-        <CreateDocument onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx')}/>
-        <CreateDocument kind="xlsx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'xlsx')}/>
-        <CreateDocument kind="pptx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'pptx')}/>
-        <Show when={activeDOCX()} keyed>{source=><CreateDocument copy onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx',source)}/>}</Show>
-        <p class="max-w-2xl text-xs leading-5 text-slate-500">{t('workingCopyHint')}</p>
+  return <div class="workspace-shell" data-has-documents={Boolean(documents().length)} data-tools-open={toolsOpen()}>
+    <header class="workspace-masthead">
+      <h1 class="workspace-brand"><FoloomBrand/><span>{t('workspace')}</span></h1>
+      <div class="flex min-w-0 items-center gap-2">
+        <button type="button" class={`workspace-tools-toggle ${buttonClass}`} aria-expanded={toolsOpen()} aria-controls="workspace-file-tools" onClick={() => setToolsOpen(!toolsOpen())}>{t('fileTools')}</button>
+        <LocaleSelect/>
       </div>
-      <details class="mt-2"><summary class="editor-action w-fit cursor-pointer rounded text-xs text-slate-600 focus-visible:outline-2 focus-visible:outline-teal-700">{t('openByPath')}</summary>
-      <form class="mt-2 flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); void openFiles(); }}>
+    </header>
+    <div class="workspace-frame">
+      <aside id="workspace-file-tools" class="workspace-file-tools" aria-labelledby="file-tools-heading">
+        <h2 id="file-tools-heading">{t('fileTools')}</h2>
+        <input ref={fileInput} id="workspace-file-input" type="file" accept=".xlsx,.docx,.pptx" multiple class="hidden" disabled={opening() || documents().length >= 8} onChange={event => { const files = [...event.currentTarget.files ?? []]; event.currentTarget.value = ''; void uploadFiles(files); }}/>
+        <button id="workspace-file-picker" type="button" class={`${primaryButtonClass} workspace-open-file`} disabled={opening() || documents().length >= 8} onClick={() => fileInput?.click()}>{opening() ? t('opening') : t('chooseLocalFiles')}</button>
+        <p class="workspace-rail-hint">{t('workingCopyHint')}</p>
+        <div class="workspace-create">
+          <CreateDocument onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx')}/>
+          <CreateDocument kind="xlsx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'xlsx')}/>
+          <CreateDocument kind="pptx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'pptx')}/>
+          <Show when={activeDOCX()} keyed>{source=><CreateDocument copy onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx',source)}/>}</Show>
+        </div>
+        <div class="workspace-file-options">
+          <details>
+            <summary class={quietButtonClass}>{t('openByPath')}</summary>
+            <form class="mt-2 grid gap-2 pb-2" onSubmit={event => { event.preventDefault(); void openFiles(); }}>
         <label class="min-w-0 flex-1 text-xs text-slate-600" for="workspace-paths">{t('paths')} <span class="text-slate-400">{t('pathsHint')}</span><textarea id="workspace-paths" rows={1} value={paths()} onInput={event => setPaths(event.currentTarget.value)} placeholder="/absolute/path/document.xlsx" class="mt-1 block min-h-11 w-full resize-y rounded-md border border-slate-300 px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-teal-700"/></label>
         <button type="submit" class={primaryButtonClass} disabled={opening() || !paths().trim()}>{opening() ? t('opening') : t('openFiles')}</button>
       </form></details>
-    </header>
-    <Show when={error()}><StatusPanel id="workspace-error" danger panel={{ title: t('operationFailed'), message: problemMessage(error()), details: error(), dismissible: true }} onDismiss={() => setError('')}/></Show>
-    <Show when={confirmClose()}>{item => <section id="workspace-close" tabindex={-1} role="region" aria-label={t('confirmClosingFile')} class="shrink-0 border-b border-amber-200 bg-amber-50 p-4 text-sm"><p>{item().uploaded ? t('closeWorkingCopyWarning', { name: item().name }) : t('closeWarning', { name: item().name })}</p><div class="mt-2 flex flex-wrap gap-2"><Show when={item().kind !== 'xlsx' && !item().uploaded}><button class={primaryButtonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), true)}>{t('saveAndClose')}</button></Show><button class={buttonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), false, true)}>{item().uploaded ? t('closeWorkingCopy') : t('discardInputAndClose')}</button><button class={buttonClass} onClick={() => { select(item().id); cancelClose(); }}>{t('returnToDocument')}</button><button class={quietButtonClass} onClick={cancelClose}>{t('cancel')}</button></div></section>}</Show>
-    <div role="tablist" aria-label={t('openDocuments')} class="flex shrink-0 gap-1 overflow-x-auto border-b border-slate-300 bg-slate-50 p-2"><For each={documents()}>{(item, index) => <div class="flex shrink-0 items-center rounded-md border" classList={{ 'border-teal-600 bg-white': active() === item.id, 'border-transparent': active() !== item.id }}>
-      <button id={`tab-${item.id}`} role="tab" aria-selected={active() === item.id} aria-controls={`panel-${item.id}`} tabindex={active() === item.id ? 0 : -1} class="editor-action max-w-64 rounded-md px-3 py-2 text-left" title={item.path} onClick={() => select(item.id)} onKeyDown={event => tabKey(event, index())}><span class="block truncate text-sm font-medium">{item.name}</span><span class="block truncate text-xs text-slate-500">{item.kind.toUpperCase()} · {localizeMessage(states()[item.id]?.message ?? t('readyToOpen'))} · {item.origin==='new'?t('newDocumentCopy'):item.uploaded ? t('workingCopy') : item.path.split('/').at(-2)}</span></button>
-      <button aria-label={t('closeNamed', { name: item.name })} class={`${quietButtonClass} px-2`} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item)}>×</button>
-    </div>}</For></div>
-    <main class="relative min-h-0 flex-1"><Show when={!documents().length}><div class="mx-auto flex h-full max-w-xl flex-col items-center justify-center px-6 py-10 text-center"><div class="mb-7 rounded-3xl border border-slate-200 bg-white p-5"><FoloomBrand symbolOnly large/></div><p class="mb-3 text-xs font-semibold tracking-widest text-teal-700">{t('brandName')}</p><h2 class="text-2xl font-semibold tracking-tight text-teal-900 sm:text-3xl">{t('brandTagline')}</h2><p class="mt-4 text-sm leading-7 text-slate-600">{t('brandDescription')}</p><p class="mt-7 max-w-sm text-xs leading-6 text-slate-500">{t('chooseFilesHint')}</p><div class="mt-7 flex items-center gap-2 text-xs text-slate-500"><span class="rounded-md border border-slate-200 bg-white px-3 py-1.5">XLSX</span><span class="rounded-md border border-slate-200 bg-white px-3 py-1.5">DOCX · {t('experimental')}</span></div></div></Show>
-      <For each={documents()}>{item => <section id={`panel-${item.id}`} role="tabpanel" aria-labelledby={`tab-${item.id}`} aria-hidden={active() !== item.id} class="absolute inset-0" style={{ visibility: active() === item.id ? 'visible' : 'hidden', 'pointer-events': active() === item.id ? 'auto' : 'none' }}><Show when={visited().has(item.id)}><iframe data-document-editor ref={frame => frames.set(item.id, frame)} onLoad={syncVisibility} title={t('editNamed', { name: item.name })} class="h-full w-full border-0 bg-white" src={`${item.kind === 'xlsx' ? '/' : `/${item.kind}`}?document=${encodeURIComponent(item.id)}&embedded=1`}/></Show></section>}</For>
-    </main>
+          <RecoveryPanel full={opening() || documents().length >= 8} onOpen={openRecovery}/>
+        </div>
+        <section class="workspace-recent" aria-labelledby="recent-heading">
+          <h2 id="recent-heading">{t('recent')}</h2>
+          <Show when={recent().length} fallback={<p class="workspace-rail-hint">{t('noRecent')}</p>}>
+            <ul><For each={recent()}>{path => <li><button type="button" class="editor-action" title={path} disabled={opening()} onClick={() => void openFiles(path)}>
+              <span>{path.split('/').at(-1)}</span><small>{path}</small>
+            </button></li>}</For></ul>
+            <button type="button" class={quietButtonClass} onClick={() => {
+              setRecent([]);
+              try { localStorage.removeItem(recentKey); } catch { /* History remains cleared for this session. */ }
+            }}>{t('clearHistory')}</button>
+          </Show>
+        </section>
+      </aside>
+      <div class="workspace-pane">
+      <Show when={error()}><StatusPanel id="workspace-error" danger panel={{ title: t('operationFailed'), message: problemMessage(error()), details: error(), dismissible: true }} onDismiss={() => setError('')}/></Show>
+      <Show when={confirmClose()}>{item => <section id="workspace-close" tabindex={-1} role="region" aria-label={t('confirmClosingFile')} class="shrink-0 border-b border-amber-200 bg-amber-50 p-4 text-sm"><p>{item().uploaded ? t('closeWorkingCopyWarning', { name: item().name }) : t('closeWarning', { name: item().name })}</p><div class="mt-2 flex flex-wrap gap-2"><Show when={item().kind !== 'xlsx' && !item().uploaded}><button class={primaryButtonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), true)}>{t('saveAndClose')}</button></Show><button class={buttonClass} disabled={Boolean(checking() || closing())} onClick={() => checkClose(item(), false, true)}>{item().uploaded ? t('closeWorkingCopy') : t('discardInputAndClose')}</button><button class={buttonClass} onClick={() => { select(item().id); cancelClose(); }}>{t('returnToDocument')}</button><button class={quietButtonClass} onClick={cancelClose}>{t('cancel')}</button></div></section>}</Show>
+        <Show when={documents().length}>
+          <div role="tablist" aria-label={t('openDocuments')} class="workspace-tabs">
+            <For each={documents()}>{(item, index) =>
+              <div class="workspace-tab" data-selected={active() === item.id}>
+                <button id={`tab-${item.id}`} role="tab" aria-selected={active() === item.id} aria-controls={`panel-${item.id}`} tabindex={active() === item.id ? 0 : -1} class="editor-action workspace-tab-label" title={item.path} onClick={() => select(item.id)} onKeyDown={event => tabKey(event, index())}>
+                  <strong>{item.name}</strong>
+                  <small>{item.origin === 'new' ? t('newDocumentCopy') : item.uploaded ? t('workingCopy') : item.path.split('/').at(-2)}<Show when={active() !== item.id && (states()[item.id]?.dirty || states()[item.id]?.busy)}> · {localizeMessage(states()[item.id]?.message ?? '')}</Show></small>
+                </button>
+                <button aria-label={t('closeNamed', { name: item.name })} class="editor-action workspace-tab-close" disabled={Boolean(checking() || closing())} onClick={() => checkClose(item)}>×</button>
+              </div>
+            }</For>
+          </div>
+        </Show>
+        <main class="workspace-main">
+          <Show when={!documents().length}>
+            <div class="workspace-welcome">
+              <div class="workspace-welcome-copy">
+                <h2>{t('workbenchWelcome')}</h2>
+                <p>{t('workbenchStart')}</p>
+              </div>
+              <dl class="workspace-formats">
+                <div><dt>DOCX</dt><dd>{t('workbenchDOCX')}</dd></div>
+                <div><dt>XLSX</dt><dd>{t('workbenchXLSX')}</dd></div>
+                <div><dt>PPTX</dt><dd>{t('workbenchPPTX')}</dd></div>
+              </dl>
+            </div>
+          </Show>
+        <For each={documents()}>{item => <section id={`panel-${item.id}`} role="tabpanel" aria-labelledby={`tab-${item.id}`} aria-hidden={active() !== item.id} class="absolute inset-0" style={{ visibility: active() === item.id ? 'visible' : 'hidden', 'pointer-events': active() === item.id ? 'auto' : 'none' }}><Show when={visited().has(item.id)}><iframe data-document-editor ref={frame => frames.set(item.id, frame)} onLoad={syncVisibility} title={t('editNamed', { name: item.name })} class="h-full w-full border-0 bg-white" src={`${item.kind === 'xlsx' ? '/' : `/${item.kind}`}?document=${encodeURIComponent(item.id)}&embedded=1`}/></Show></section>}</For>
+        </main>
+      </div>
+    </div>
   </div>;
 }

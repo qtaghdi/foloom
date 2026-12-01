@@ -25,7 +25,7 @@ export function RecoveryPanel(props: { full: boolean; onOpen: (id: string) => Pr
   };
   return <details onToggle={event => { if (event.currentTarget.open) void load(); }}>
     <summary class={quietButtonClass}>{t('docxRecoveryCopies')}</summary>
-    <div class="absolute right-4 top-full z-50 mt-2 max-h-[65vh] w-[min(30rem,calc(100vw-2rem))] overflow-auto rounded-lg border border-slate-200 bg-white p-3 text-xs shadow-lg">
+    <div class="grid gap-2 rounded-md border border-slate-200 bg-white p-3 text-xs">
       <p class="leading-5">{t('docxRecoveryListHint')}</p>
       <Show when={error()}><p role="alert" class="py-2 text-red-700">{t('docxRecoveryFailed')}</p></Show>
       <button type="button" class={quietButtonClass} disabled={busy()} onClick={() => void load()}>{t('docxRecoveryRefresh')}</button>
