@@ -10,6 +10,7 @@ Foloom 자체 소스는 Apache-2.0으로 제공합니다. 제3자 구성 요소�
 | MCP ext-apps, Solid, Zod | MIT |
 | MCP Go SDK | 패키지의 LICENSE에 Apache-2.0, MIT 전환 및 문서 CC-BY-4.0 조건 명시 |
 | Excelize 및 Go 간접 의존성 | `go.mod`, `go.sum`에 고정된 각 모듈의 LICENSE |
+| 가져온 Oddmash-AI 스킬 문서 | [MIT와 저작권 고지](licenses/oddmash-ai-mit.txt), [출처와 수정 내역](skills.md) |
 | 기존 Python 검증 의존성 | `legacy/xlsx-python/requirements.txt`에 고정된 패키지의 LICENSE |
 
 직접 및 간접 의존성의 전체 목록은 manifest와 lockfile에 기록합니다. 의존성

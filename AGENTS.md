@@ -240,18 +240,11 @@ when at least one of these conditions is true:
 Do not create speculative skills for one-off tasks. For a one-off workflow,
 follow this guide and record durable decisions in `docs` instead.
 
-Current repository skills include:
-
-- `document-workspace-architecture` for changes spanning format adapters, Go,
-  MCP, realtime, and browser editor boundaries.
-- `foloom` for revision-safe XLSX and DOCX work through the
-  installed MCP server.
-- `xlsx-compatibility-qa` for workbook corpus verification.
-- `document-editor-ui` for editor interaction and visual verification.
-
-Likely future skills include:
-
-- `mcp-app-release` for capability, packaging, and release checks.
+The [skill catalog](docs/skills.md) records all available skills, the intended
+tasks, and the pinned Oddmash-AI source. Use `foloom` for MCP document work.
+Use the format, transport, preservation, QA, release, or brand skill for
+repository changes where its workflow applies. Repository policies take
+precedence over organization examples in imported guidance.
 
 Use the installed skill creator when adding or changing a skill. A skill must
 state its triggers, required inputs, workflow, safety constraints, verification,

@@ -3,7 +3,7 @@ GO_TOOLCHAIN ?= go1.25.0
 GO_CACHE ?= /tmp/foloom-go-cache
 XLSX_PERFORMANCE_PROFILE ?= ci
 
-.PHONY: audit build compatibility-test dev docx-compatibility-test docx-verify go-build go-test package-check package-smoke package-test package-verify release-build release-package-test release-verify test verify web-build web-install web-test xlsx-performance-verify xlsx-pre-excel-verify xlsx-safety-verify
+.PHONY: audit build content-check compatibility-test dev docx-compatibility-test docx-verify go-build go-test package-check package-smoke package-test package-verify release-build release-package-test release-verify test verify web-build web-install web-test xlsx-performance-verify xlsx-pre-excel-verify xlsx-safety-verify
 
 VERSION ?= 0.1.0-alpha.local
 HOST_OS := $(shell $(GO) env GOOS)
@@ -42,7 +42,11 @@ compatibility-test:
 go-build:
 	GOTOOLCHAIN=$(GO_TOOLCHAIN) GOCACHE=$(GO_CACHE) $(GO) build -o bin/foloom ./cmd/foloom
 
-package-check:
+content-check:
+	node scripts/check-skill-catalog.mjs
+	node scripts/sync-brand.mjs --check
+
+package-check: content-check
 	node scripts/check-embedded-assets.mjs
 	node scripts/check-private-alpha-policy.mjs
 
@@ -77,7 +81,7 @@ xlsx-pre-excel-verify:
 
 test: web-test go-test
 
-verify: web-build
+verify: content-check web-build
 	CI=true pnpm --dir apps/web-editor run test
 	GOTOOLCHAIN=$(GO_TOOLCHAIN) GOCACHE=$(GO_CACHE) $(GO) test ./...
 	GOTOOLCHAIN=$(GO_TOOLCHAIN) GOCACHE=$(GO_CACHE) $(GO) test -race ./...

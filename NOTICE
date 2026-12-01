@@ -4,3 +4,8 @@ Copyright 2026 Foloom contributors
 This project includes independently licensed dependencies identified in go.mod,
 go.sum, pnpm-lock.yaml, and legacy/xlsx-python/requirements.txt. See
 docs/third-party-notices.md for the source distribution policy.
+
+The Oddmash-AI catalog material under .agents/skills/oddmash-* is adapted from
+Oddmash contributors (Copyright 2026), under the MIT License. Its full notice,
+pinned source, and local adaptation details are in docs/skills.md and
+docs/licenses/oddmash-ai-mit.txt.
