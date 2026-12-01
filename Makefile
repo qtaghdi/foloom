@@ -44,6 +44,7 @@ go-build:
 
 content-check:
 	node scripts/check-skill-catalog.mjs
+	node scripts/sync-brand.mjs --check
 
 package-check: content-check
 	node scripts/check-embedded-assets.mjs
