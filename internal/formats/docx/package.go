@@ -16,14 +16,15 @@ type part struct {
 }
 
 type documentPackage struct {
-	parts              []part
-	document           []byte
-	styles             previewStyles
-	stylesPath         string
-	numberingPath      string
-	chartContentTypes  map[string]int
-	chartRelationships map[string]string
-	chartReferences    map[string]int
+	parts                   []part
+	document                []byte
+	styles                  previewStyles
+	stylesPath              string
+	numberingPath           string
+	chartContentTypes       map[string]int
+	chartRelationships      map[string]string
+	chartReferences         map[string]int
+	chartWorkbookReferences map[string]int
 }
 
 func loadPackage(content []byte) (*documentPackage, error) {
@@ -38,9 +39,10 @@ func loadPackage(content []byte) (*documentPackage, error) {
 		return nil, fmt.Errorf("DOCX part count exceeds 2048")
 	}
 	p := &documentPackage{
-		chartContentTypes:  map[string]int{},
-		chartRelationships: map[string]string{},
-		chartReferences:    map[string]int{},
+		chartContentTypes:       map[string]int{},
+		chartRelationships:      map[string]string{},
+		chartReferences:         map[string]int{},
+		chartWorkbookReferences: map[string]int{},
 	}
 	names := map[string]bool{}
 	total := 0
@@ -159,6 +161,9 @@ func loadPackage(content []byte) (*documentPackage, error) {
 			}
 			if !names[resolved] {
 				return nil, fmt.Errorf("missing internal relationship target")
+			}
+			if embeddedChartWorkbookPath(resolved) {
+				p.chartWorkbookReferences[resolved]++
 			}
 			if chartPartPath(resolved) {
 				p.chartReferences[resolved]++

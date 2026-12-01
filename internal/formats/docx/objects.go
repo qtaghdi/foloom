@@ -27,6 +27,7 @@ type ObjectInfo struct {
 	UnwrapEditable          bool                  `json:"unwrapEditable,omitempty"`
 	MoveChartUp             bool                  `json:"moveChartUp,omitempty"`
 	MoveChartDown           bool                  `json:"moveChartDown,omitempty"`
+	ChartSeries             []ChartSeriesPreview  `json:"chartSeries,omitempty"`
 	ChartValues             []string              `json:"chartValues,omitempty"`
 	DeleteEditable          bool                  `json:"deleteEditable,omitempty"`
 	DateControl             *ControlDatePreview   `json:"dateControl,omitempty"`
