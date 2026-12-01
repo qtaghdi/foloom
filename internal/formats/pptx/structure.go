@@ -105,11 +105,11 @@ func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, erro
 }
 
 func openSlideStructure(data []byte) (*slideStructure, error) {
-	archive, slides, signed, err := readPackage(data)
+	archive, slides, metadata, err := readPackage(data)
 	if err != nil {
 		return nil, err
 	}
-	if signed || len(slides) == 0 {
+	if metadata.signed || len(slides) == 0 {
 		return nil, fmt.Errorf("서명되었거나 슬라이드가 없는 PPTX의 구성을 변경할 수 없습니다")
 	}
 	parts := make(map[string]*zip.File, len(archive.File))

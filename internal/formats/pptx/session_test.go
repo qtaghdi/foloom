@@ -23,6 +23,10 @@ func TestCreateAndSavePresentation(t *testing.T) {
 	if err != nil || len(before.Slides) != 1 || !reflect.DeepEqual(before.Slides[0].Runs, []string{"제목", "내용"}) {
 		t.Fatalf("unexpected starter: %+v %v", before, err)
 	}
+	wantSize := SlideSize{WidthEMU: 10080625, HeightEMU: 5670550}
+	if before.SlideSize == nil || *before.SlideSize != wantSize {
+		t.Fatalf("expected starter slide size %+v, got %+v", wantSize, before.SlideSize)
+	}
 	if _, err := Create(ctx, filename); err == nil {
 		t.Fatal("create overwrote an existing file")
 	}
@@ -41,6 +45,9 @@ func TestCreateAndSavePresentation(t *testing.T) {
 	after, err := session.Apply(ctx, before.Revision, edits)
 	if err != nil || after.Revision != before.Revision+1 {
 		t.Fatalf("apply: %+v %v", after, err)
+	}
+	if after.SlideSize == nil || *after.SlideSize != wantSize {
+		t.Fatalf("slide size changed after text edit: %+v", after.SlideSize)
 	}
 	for _, edit := range edits {
 		if after.Slides[0].Runs[edit.Run-1] != edit.Text {
