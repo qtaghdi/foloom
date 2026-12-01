@@ -167,6 +167,9 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		return Snapshot{}, fmt.Errorf("operation count exceeds %d", maxOperations)
 	}
 	for i, op := range operations {
+		if isWorksheetOperation(op.Type) && len(operations) != 1 {
+			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
+		}
 		if err := s.validateOperation(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
 		}
@@ -182,6 +185,21 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	}
 	if err := s.reconcileHistoryLocked(); err != nil {
 		return Snapshot{}, err
+	}
+	worksheetChange := isWorksheetOperation(operations[0].Type)
+	validationDisplay := s.validationDisplay
+	if worksheetChange {
+		operation := operations[0]
+		if operation.Type == "rename_sheet" && operation.Sheet == operation.NewName {
+			return s.snapshotLocked(), nil
+		}
+		part, err := inspectWorksheetOperation(previous, operation)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if operation.Type == "delete_sheet" {
+			validationDisplay = validationDisplayWithoutSheet(validationDisplay, part)
+		}
 	}
 	// Mutate a candidate, never the authoritative in-memory file. Rollback must
 	// not depend on a disk reload that can fail or import an external edit.
@@ -203,6 +221,12 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 
 	nextRevision := s.revision + 1
 	for _, op := range operations {
+		if worksheetChange {
+			if err := s.applyWorksheetOperation(op); err != nil {
+				return Snapshot{}, err
+			}
+			continue
+		}
 		selection := op.Cell
 		if op.Range != "" {
 			selection = op.Range
@@ -264,7 +288,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	var structuralDimensions map[string]SheetDimensions
-	if containsStructuralOperation(operations) {
+	if worksheetChange || containsStructuralOperation(operations) {
 		var dimensionsErr error
 		structuralDimensions, dimensionsErr = inspectSheetDimensions(s.file)
 		if dimensionsErr != nil {
@@ -281,7 +305,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	if err != nil {
 		return Snapshot{}, err
 	}
-	nextContent, err = preserveValidationDisplayAttributes(s.validationDisplay, nextContent)
+	nextContent, err = preserveValidationDisplayAttributes(validationDisplay, nextContent)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -303,6 +327,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	committed = true
 	s.revision = nextRevision
 	s.hasFormulas = formulaWorkbook
+	s.validationDisplay = validationDisplay
 	if introducesFormula(operations) {
 		s.ensureFormulaWarningLocked()
 	}
@@ -317,6 +342,10 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		s.growDimensionsLocked(operations)
 	}
 	for _, op := range operations {
+		if worksheetChange {
+			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: "worksheets"})
+			continue
+		}
 		if isObjectOperation(op.Type) {
 			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: "objects"})
 			continue
@@ -542,7 +571,7 @@ func introducesFormula(operations []Operation) bool {
 func affectsFormulaResults(operations []Operation) bool {
 	for _, operation := range operations {
 		switch operation.Type {
-		case "set_cell", "set_formula", "paste_range", "insert_rows", "delete_rows", "insert_columns", "delete_columns":
+		case "set_cell", "set_formula", "paste_range", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet":
 			return true
 		}
 	}

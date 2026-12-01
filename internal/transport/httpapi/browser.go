@@ -76,8 +76,11 @@ func (s *Server) launchBrowserSession(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setBrowserSessionCookie(w, r)
 	destination := "/"
-	if r.URL.Query().Get("format") == "docx" {
+	switch r.URL.Query().Get("format") {
+	case "docx":
 		destination = "/docx"
+	case "pptx":
+		destination = "/pptx"
 	}
 	if document := r.URL.Query().Get("document"); document != "" {
 		destination += "?document=" + document

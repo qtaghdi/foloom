@@ -166,6 +166,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	projectLineDeletes(blocks, targetsByID, settings, settingsErr)
+	projectShapeMoves(blocks, targetsByID, settings, settingsErr)
 	for _, kind := range []string{"footnote", "endnote"} {
 		if root.has(kind + "Reference") {
 			s.pkg.projectNotes(kind, root.child("body"), blocks, targetsByID, settings, settingsErr == nil && len(targets) == 1)
@@ -555,18 +556,29 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, edit)
 			continue
 		}
-		if op.Type == "move_chart_up" || op.Type == "move_chart_down" {
+		shapeMove := op.Type == "move_shape_up" || op.Type == "move_shape_down"
+		if shapeMove || op.Type == "move_chart_up" || op.Type == "move_chart_down" {
 			if len(input.Operations) != 1 || op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil ||
 				op.ListDefinition != nil || op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" ||
 				op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.EndTargetID != "" ||
 				op.Paragraphs != nil || op.Text != "" || op.ExpectedText != "" {
-				return nil, fmt.Errorf("DOCX chart movement requires one operation with the chart run ID")
+				return nil, fmt.Errorf("DOCX drawing movement requires one operation with the drawing run ID")
 			}
-			_, chartTargets, _, err := inspectDocument(root, s.id, s.revision, s.pkg.styles)
+			_, drawingTargets, _, err := inspectDocument(root, s.id, s.revision, s.pkg.styles)
 			if err != nil {
 				return nil, err
 			}
-			edit, err := s.pkg.moveInlineChart(chartTargets[op.TargetID], op.Type)
+			t := drawingTargets[op.TargetID]
+			var edit replacement
+			if shapeMove {
+				_, _, settings, settingsErr := s.pkg.pageSettings(nil)
+				if !inlineShapeTarget(t) || !allowControlEditsInSettings(settings, settingsErr) {
+					return nil, fmt.Errorf("protected or unsupported DOCX shape movement")
+				}
+				edit, err = movePreservedParagraph(s.pkg.document, t, op.Type)
+			} else {
+				edit, err = s.pkg.moveInlineChart(t, op.Type)
+			}
 			if err != nil {
 				return nil, err
 			}

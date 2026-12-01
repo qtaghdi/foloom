@@ -17,27 +17,26 @@ editor의 진입점도 따로 기록합니다.
 
 ## 현재 제품 지원
 
-현재 프로세스는 활성 XLSX 하나와 별도 실험 DOCX 하나를 관리합니다. DOCX는 생성과
-제한된 text run 편집을 제공하며, 나머지 형식은 아직 제품에서 사용할 수 없습니다.
+작업 공간에서 XLSX, DOCX와 PPTX를 열어 각 형식이 지원하는 범위를 편집합니다.
 
 | 형식 | 열기와 검사 | 새로 만들기 | 렌더링 | 편집 및 native 저장 | 관련 없는 내용 보존 | 변환 및 export |
 | --- | --- | --- | --- | --- | --- | --- |
-| XLSX | 일부 구현 | 계획 | 일부 구현 | 일부 구현 | corpus 범위 일부 구현 | 계획 |
-| DOCX | 일부 구현 | 단순 문단·표 구현 | 텍스트 입력 surface | 일반 run text 교체 | 합성 corpus 범위 일부 구현 | 계획 |
-| PPTX | 계획 | 계획 | 계획 | 계획 | 계획 | 계획 |
+| XLSX | 일부 구현 | 기본 시트가 있는 빈 통합 문서 구현 | 일부 구현 | 일부 구현 | corpus 범위 일부 구현 | 계획 |
+| DOCX | 일부 구현 | 기본 문단·표 | 본문과 페이지 미리보기 | 본문·표·기본 서식·지원 개체 편집 | 호환성 corpus 범위 일부 구현 | 지원 본문의 PDF 출력 |
+| PPTX | 슬라이드·텍스트 검사 | 한 장의 기본 프레젠테이션 | 텍스트 편집 화면 | 도형 텍스트·기본 개체 배치·슬라이드 추가·제한된 삭제·순서 편집 | 관련 없는 XML과 다른 part 유지 | 계획 |
+| PPT | 로컬 LibreOffice 가져오기 | 계획 | 변환한 PPTX에서 지원 | 변환한 PPTX로 저장 | 원본 PPT 보존 | PPTX로 새 출력 |
 | HWPX | 계획 | 계획 | 계획 | 계획 | 계획 | 연구 |
 | binary HWP | 연구 | 연기 | 연구 | 연구 | 연구 | 연구 |
 | PDF | 계획 | export pipeline으로 계획 | 계획 | 제한 작업 계획 | 계획 | 연구 |
 
-PDF export engine은 선택되지 않았습니다. PDF 생성은 새 출력을 만드는 것이며 word
-processor형 빈 PDF editor를 약속하지 않습니다. DOC, XLS, PPT, macro 형식, ODF,
-CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
+PDF는 DOCX의 지원 본문을 새 파일로 출력할 수 있습니다. DOC, XLS, 매크로 형식,
+ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 
 ## 형식별 첫 범위
 
 | 형식 | 첫 유용한 제공 | 보존하거나 경고할 내용 | 연기 또는 미결정 |
 | --- | --- | --- | --- |
-| XLSX | 기존 통합 문서의 셀, 수식, 기본 서식, 범위, 시트 크기, 기존 drawing | 손대지 않은 수식, 서식, validation, conditional formatting, chart, image, link, name, comment | 이미지 삽입, 고급 차트, 전체 수식 계산, macro, 암호화 |
+| XLSX | 빈 통합 문서 생성, 기존 통합 문서의 셀, 수식, 기본 서식, 범위, 시트 크기, 기존 drawing | 손대지 않은 수식, 서식, validation, conditional formatting, chart, image, link, name, comment | 이미지 삽입, 고급 차트, 전체 수식 계산, macro, 암호화 |
 | DOCX | 단순 문서 생성, paragraph/run/table 검사와 편집, native 저장 | section, header/footer, comment, note, media, relationship, unknown part | 정확한 pagination, 변경 추적 작성, 복잡한 field와 floating layout, 문단·표 구조 편집 |
 | PPTX | 기본 deck 생성, slide 검사, text와 단순 shape, image 이동 및 크기, slide 순서 | theme, master, note, relationship, 미지원 animation metadata | animation 작성, embedded application object, 전체 재생 fidelity |
 | HWPX | 기본 문서 생성, section, text, 단순 table, native 저장 | paragraph 및 문자 속성, control, media, untouched package | 복잡한 layout과 control, engine, proprietary extension |
@@ -52,6 +51,8 @@ CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
 
 | 기능 | 현재 동작 | 남은 증거 또는 작업 |
 | --- | --- | --- |
+| 새 통합 문서 | 작업 공간에서 기본 시트가 있는 작업 복사본 생성 및 다운로드, MCP `create_workbook`으로 새 절대 경로 생성 | 템플릿 생성 |
+| 워크시트 관리 | 탭에서 추가·이름 변경·삭제, MCP에서 `add_sheet`, `rename_sheet`, `delete_sheet` 각각 한 건씩 요청 | 자동 참조 갱신, 시트 이동·복사 |
 | 셀, 수식, 범위, 기본 서식 | 사람 및 AI 작업 저장, cached value와 browser preview 구분, native 재계산 요청 | Excel fixture와 native 재계산 증거 |
 | 행과 열 삽입 및 삭제 | 사람 editor와 AI 작업 경로 | 구조 편집 fixture 확대 |
 | 이미지 | 기존 이미지 표시, 이동, 크기, 삭제 저장 | 이미지 삽입 |
@@ -61,6 +62,11 @@ CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
 | 보존 | 생성 및 LibreOffice fixture에서 관련 없는 편집과 reopen | Microsoft Excel fixture와 더 넓은 corpus |
 | 데스크톱 호스트 | MCP 전송, browser-first editor, 선택적 app resource | 호스트별 모드 인증 |
 
+워크시트 이름은 중복될 수 없으며 최소 한 시트가 표시되어야 합니다. 다른 시트의
+수식, 이름, 링크 등에서 참조할 가능성이 확인되거나 참조를 검사할 수 없는
+통합 문서에서는 이름 변경·삭제를 중단합니다. 구조화된 표가 있는 시트의 삭제도
+제한합니다. 각 저장이 이력 한 단계이고 오류가 나면 원본과 리비전을 유지합니다.
+
 증거는 [XLSX corpus](../testdata/xlsx/compatibility/README.md),
 [corpus tests](../internal/formats/xlsx/compatibility_test.go),
 [작업 계약](../internal/formats/xlsx/types.go),
@@ -69,7 +75,7 @@ CSV 등은 이 초기 표 밖에 있으며 별도 결정을 거쳐야 합니다.
 
 ## 변환 정책
 
-일반 변환 경로는 아직 구현하거나 인증하지 않았습니다. 각 방향마다 원본, 대상,
+기존 PPT 가져오기는 [로컬 명령줄](ppt-import.md)에서 제공합니다. 다른 변환은 표의 인수 기준을 따릅니다. 각 방향마다 원본, 대상,
 engine, license, 예상 손실, 검증 증거를 기록한 뒤 노출합니다. 외부 service를 쓰면
 별도의 데이터 처리 결정이 필요합니다.
 
@@ -102,12 +108,13 @@ fixture별 시각 tolerance를 결과 확인 전에 정합니다.
 
 ## DOCX 상세 기준
 
-MCP `create_docx`, `open_docx`, `get_docx`, `apply_docx_operations`와 `/docx`
-브라우저가 동일한 DOCX 세션을 사용합니다. 새 문단과 직사각형 표 생성, 일반 본문·표
-run의 text 교체를 지원합니다. 기존 문단·행·열의 추가·삭제, 새 서식 적용, 병합·중첩
-표, field, 변경 추적, server undo/redo는 지원하지 않습니다.
+MCP `create_docx`, `open_docx`, `get_docx`, `apply_docx_operations`,
+`restore_docx_history`와 브라우저가 같은 DOCX 세션을 사용합니다. 문단과
+텍스트 구간, 단순 표, 기본 서식, 목록, 구역과 지원 개체를 리비전 단위로
+편집하고 확정 이력으로 실행 취소와 다시 실행을 할 수 있습니다. 저장 가능
+대상과 보존 조건, 각 기능의 예외는 [DOCX 편집 계약](docx-editing.md)에
+기록합니다.
 
-대상 밖 XML byte와 다른 part의 payload 보존은 합성 corpus로 검사합니다. Word와
-LibreOffice fixture, native reopen 및 시각 증거는 미확인이며 lossless 호환성을
-주장하지 않습니다. [사용 계약](docx-editing.md), [ADR 0002](adr/0002-docx-targeted-text-editing.md),
-[합성 corpus](../testdata/docx/compatibility/README.md)를 참고하세요.
+변경 범위 바깥의 XML과 관련 없는 part는 합성·외부 편집기 corpus로 비교합니다.
+LibreOffice 호환성 증거와 Microsoft Word 직접 저장 상태는
+[DOCX 품질 기록](docx-quality.md)에서 확인할 수 있습니다.

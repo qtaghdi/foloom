@@ -1,0 +1,110 @@
+package httpapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/qtaghdi/foloom/internal/formats/pptx"
+)
+
+func TestPresentationWorkspaceAndMCP(t *testing.T) {
+	api := NewWithTokens(nil, "browser-token", "mcp-token")
+	defer api.Close()
+	request := documentWorkspaceRequest(t, api)
+	name := map[string]string{"name": "회의"}
+	if w := request("POST", "/api/documents/new-pptx", "", name, false); w.Code != http.StatusUnauthorized {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := request("POST", "/api/documents/new-pptx", "https://external.example", name, true); w.Code != http.StatusForbidden {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w := request("POST", "/api/documents/new-pptx", "", name, true)
+	if w.Code != http.StatusCreated {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var opened openedDocument
+	if err := json.Unmarshal(w.Body.Bytes(), &opened); err != nil {
+		t.Fatal(err)
+	}
+	if opened.Kind != "pptx" || opened.Name != "회의.pptx" || !opened.Uploaded || opened.Path != "" {
+		t.Fatalf("unexpected descriptor: %+v", opened)
+	}
+	if w := request("POST", "/api/documents/new-pptx", "", name, true); w.Code != http.StatusConflict {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	scoped := "?document=" + opened.ID
+	client := docxClient(t, api)
+	call := func(tool string, args any) *mcp.CallToolResult {
+		t.Helper()
+		result, err := client.CallTool(context.Background(), &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	if result := call("get_pptx", presentationTarget{DocumentID: opened.ID}); result.IsError {
+		t.Fatalf("MCP read: %+v", result)
+	}
+	structure := presentationWrite{DocumentID: opened.ID, BaseRevision: 1, Operations: []pptx.Operation{{Structure: &pptx.SlideStructureEdit{Append: true}}}}
+	if result := call("apply_pptx_operations", structure); result.IsError {
+		t.Fatalf("MCP append: %+v", result)
+	}
+	structure.BaseRevision = 2
+	structure.Operations[0].Structure = &pptx.SlideStructureEdit{Delete: 2}
+	if w := request("POST", "/api/pptx/operations"+scoped, "", structure, true); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	structure.BaseRevision = 3
+	structure.Operations[0].Structure = &pptx.SlideStructureEdit{Delete: 1}
+	if w := request("POST", "/api/pptx/operations"+scoped, "", structure, true); w.Code != http.StatusBadRequest {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	edit := presentationWrite{DocumentID: opened.ID, BaseRevision: 3, Operations: []pptx.Operation{{Slide: 1, Run: 1, ExpectedText: "제목", Text: "회의 안건"}}}
+	if w := request("POST", "/api/pptx/operations"+scoped, "", edit, true); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if result := call("apply_pptx_operations", edit); !result.IsError {
+		t.Fatal("stale MCP write succeeded")
+	}
+	edit.BaseRevision = 4
+	edit.Operations = []pptx.Operation{{Slide: 1, Run: 2, ExpectedText: "내용", Text: "공유 저장"}}
+	if result := call("apply_pptx_operations", edit); result.IsError {
+		t.Fatalf("MCP write: %+v", result)
+	}
+	w = request("GET", "/api/download"+scoped+"&session="+opened.ID+"&revision=5", "", nil, true)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/vnd.openxmlformats-officedocument.presentationml.presentation" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	private := api.documents[opened.ID].server.presentation.Path()
+	disk, err := os.ReadFile(private)
+	if err != nil || !bytes.Equal(disk, w.Body.Bytes()) {
+		t.Fatal("download differs from disk", err)
+	}
+	w = request("DELETE", "/api/documents/"+opened.ID, "", nil, true)
+	if w.Code != http.StatusNoContent {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(private); !os.IsNotExist(err) {
+		t.Fatalf("private file retained: %v", err)
+	}
+	if w := request("GET", "/api/pptx"+scoped, "", nil, true); w.Code != http.StatusNotFound {
+		t.Fatal(w.Code, w.Body.String())
+	}
+
+	path := filepath.Join(t.TempDir(), "agent.pptx")
+	if result := call("create_pptx", presentationPath{Path: path}); result.IsError {
+		t.Fatalf("MCP create: %+v", result)
+	}
+	if result := call("open_pptx", presentationPath{Path: path}); result.IsError {
+		t.Fatalf("MCP open: %+v", result)
+	}
+	if result := call("create_pptx", presentationPath{Path: path}); !result.IsError {
+		t.Fatal("MCP overwrote a presentation")
+	}
+}

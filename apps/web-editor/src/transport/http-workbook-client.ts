@@ -13,14 +13,14 @@ import {
   workbookSnapshotSchema,
   sheetObjectsSchema,
 } from './schemas';
-import type { EventSubscription, WorkbookClient } from './workbook-client';
+import { WorkbookRequestError, type EventSubscription, type WorkbookClient } from './workbook-client';
 
 async function requestJSON<T>(url: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(scopedDocumentURL(url), init);
   const body: unknown = await response.json();
   if (!response.ok) {
     const parsedError = errorResponseSchema.safeParse(body);
-    throw new Error(parsedError.success ? parsedError.data.error : response.statusText);
+    throw new WorkbookRequestError(parsedError.success ? parsedError.data.error : response.statusText, response.status);
   }
   return schema.parse(body);
 }

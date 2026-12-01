@@ -10,6 +10,7 @@ const fields = new Map([
 export function bindToolbarAccessibility(container: HTMLElement): () => void {
   const doc = container.ownerDocument;
   let focusOverflow = false;
+  const addWorksheet = () => container.querySelector('button.univer-mr-2 svg.univerjs-icon-increase-icon')?.closest('button');
   const overflowPanel = () => {
     const trigger = container.querySelector(`${overflowTrigger}[aria-expanded="true"]`);
     return doc.getElementById(trigger?.getAttribute('aria-controls') ?? '');
@@ -29,6 +30,9 @@ export function bindToolbarAccessibility(container: HTMLElement): () => void {
         button.setAttribute('aria-keyshortcuts', shortcut!);
       }
     }
+    const sheetButton = addWorksheet();
+    sheetButton?.setAttribute('aria-label', '워크시트 추가');
+    sheetButton?.setAttribute('title', '워크시트 추가');
     const more = container.querySelector(overflowTrigger);
     more?.setAttribute('aria-label', '서식 도구 더보기');
     const panel = overflowPanel();
@@ -58,6 +62,16 @@ export function bindToolbarAccessibility(container: HTMLElement): () => void {
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target;
+    const sheetButton = addWorksheet();
+    if (target === sheetButton && sheetButton && !sheetButton.disabled && !event.isComposing &&
+        !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
+        (event.key === 'Enter' || event.key === ' ')) {
+      // Univer's grid captures these keys before the button's default activation.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      sheetButton.click();
+      return;
+    }
     if (target instanceof HTMLElement && container.contains(target) && target.matches(overflowTrigger) &&
         (event.key === 'Enter' || event.key === ' ')) {
       focusOverflow = target.getAttribute('aria-expanded') === 'false';

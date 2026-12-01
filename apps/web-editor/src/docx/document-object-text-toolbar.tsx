@@ -19,7 +19,7 @@ export function DocumentObjectTextToolbar(props:{
   onApply:(operation:ObjectTextOperation)=>boolean;
 }) {
   const [id,setID]=createSignal(''),[error,setError]=createSignal('');
-  const [point,setPoint]=createSignal(0);
+  const [point,setPoint]=createSignal(0),[series,setSeries]=createSignal(0);
   const [chartFormOpened,setChartFormOpened]=createSignal(false);
   const [choiceDraft,setChoiceDraft]=createSignal(''),[initialChoice,setInitialChoice]=createSignal('');
   const [choiceFormOpened,setChoiceFormOpened]=createSignal(false);
@@ -110,7 +110,7 @@ export function DocumentObjectTextToolbar(props:{
         </Show>
         <Show when={objects().length}>
         <select aria-label={labels().select} class="editor-select min-h-11 max-w-56"
-          value={selected()?.id??''} disabled={disabled()} onChange={event=>{setID(event.currentTarget.value);setPoint(0);setError('');}}>
+          value={selected()?.id??''} disabled={disabled()} onChange={event=>{setID(event.currentTarget.value);setPoint(0);setSeries(0);setError('');}}>
           <option value="">{labels().name} 선택</option>
           <For each={objects()}>{(run,index)=>
             <option value={run.id}>{index()+1}. {run.object?.label||run.object?.text?.slice(0,60)||`빈 ${labels().name}`}</option>
@@ -192,7 +192,7 @@ export function DocumentObjectTextToolbar(props:{
               <button type="submit" class={buttonClass} disabled={disabled()}>차트 비율 유지 크기 변경</button>
             </form>
           }</Show>
-          <Show when={run.object?.chartValues}>{values=>
+          <Show when={run.object?.chartSeries?.[series()]?.values??run.object?.chartValues}>{values=>
             <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
               event.preventDefault();
               if(disabled())return;
@@ -203,19 +203,28 @@ export function DocumentObjectTextToolbar(props:{
                 setError('절댓값이 10¹⁵ 이하인 숫자를 입력하세요.');
                 return;
               }
-              const accepted=props.onApply({type:'update_chart_value',targetId:run.id,chartValue:{point:index,expectedValue,value}});
+              const chartValue={point:index,expectedValue,value,...(run.object?.chartSeries?{series:series()}:{})};
+              const accepted=props.onApply({type:'update_chart_value',targetId:run.id,chartValue});
               setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
             }}>
+              <Show when={run.object?.chartSeries}>{entries=>
+                <label class="flex min-w-0 flex-col gap-1">편집할 차트 계열
+                  <select name="chartSeries" class="editor-select min-h-11 max-w-56" value={series()} disabled={disabled()}
+                    onChange={event=>{setSeries(Number(event.currentTarget.value));setPoint(0);setError('');}}>
+                    <For each={entries()}>{(entry,index)=><option value={index()}>계열 {index()+1}{entry.name ? ` · ${entry.name}` : ''}</option>}</For>
+                  </select>
+                </label>
+              }</Show>
               <label class="flex min-w-0 flex-col gap-1">편집할 차트 데이터
                 <select aria-label="편집할 차트 데이터" class="editor-select min-h-11 max-w-56"
                   value={point()} disabled={disabled()} onChange={event=>{setPoint(Number(event.currentTarget.value));setError('');}}>
-                  <For each={values()}>{(value,index)=><option value={index()}>값 {index()+1} · {value}</option>}</For>
+                  <For each={values()}>{(value,index)=><option value={index()} selected={point()===index()}>값 {index()+1} · {value}</option>}</For>
                 </select>
               </label>
-              <Show when={point()+1} keyed>{index=>
+              <Show when={`${run.id}:${series()}:${point()}:${values()[point()]}`} keyed>{(_key)=>
                 <label class="flex min-w-0 flex-col gap-1">새 차트 데이터 값
                   <input name="chartValue" type="text" inputmode="decimal" maxlength="64" required
-                    value={values()[index-1]} disabled={disabled()} class="min-h-11 w-28 rounded border border-slate-300 px-2"/>
+                    value={values()[point()]} disabled={disabled()} class="min-h-11 w-28 rounded border border-slate-300 px-2"/>
                 </label>
               }</Show>
               <button type="submit" class={buttonClass} disabled={disabled()}>차트 데이터 값 적용</button>

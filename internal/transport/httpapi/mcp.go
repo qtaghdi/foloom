@@ -15,7 +15,7 @@ import (
 
 const (
 	appResourceURI     = "ui://document-workspace/xlsx/v1.html"
-	serverInstructions = "For DOCX use create_docx, open_docx, get_docx, apply_docx_operations and restore_docx_history. DOCX apply batches support text, supported paragraph plans, inline/paragraph formatting define_style and update_section operations. Inspect sections and current sectionId before changing paper settings. Inspect styles and current IDs before applying style references. Open the returned browserUrl for direct editing. DOCX supports plain body and simple table text runs; inspect warnings and use current sessionId, revision, target IDs and expectedText. For XLSX, if no workbook is open, call open_workbook with an absolute XLSX path. Always open the returned short-lived browserUrl in the host browser surface so the user can inspect and directly edit the workbook; do not substitute an inline image or MCP App preview, and do not repeat the URL in chat. Call get_workbook before reads or writes and use read_range only for focused inspection. Pass the latest revision and documentId to apply_operations when multiple workbooks are open, and refresh after a conflict. Use update_presence before visible AI edits."
+	serverInstructions = "For DOCX use create_docx, open_docx, get_docx, apply_docx_operations and restore_docx_history. DOCX apply batches support text, supported paragraph plans, inline/paragraph formatting define_style and update_section operations. Inspect sections and current sectionId before changing paper settings. Inspect styles and current IDs before applying style references. Open the returned browserUrl for direct editing. DOCX supports plain body and simple table text runs; inspect warnings and use current sessionId, revision, target IDs and expectedText. For XLSX, call create_workbook for a new absolute XLSX destination or open_workbook for an existing file. Always open the returned short-lived browserUrl in the host browser surface so the user can inspect and directly edit the workbook; do not substitute an inline image or MCP App preview, and do not repeat the URL in chat. Call get_workbook before reads or writes and use read_range only for focused inspection. Pass the latest revision and documentId to apply_operations when multiple workbooks are open, and refresh after a conflict. Use update_presence before visible AI edits."
 )
 
 type openWorkbookInput struct {
@@ -330,7 +330,7 @@ func (s *Server) mcpServer() *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "apply_operations",
 		Title:       "Apply Workbook Operations",
-		Description: "Apply validated cell, formula, or rectangular paste edits to the open xlsx. Formula expressions are stored and native recalculation is requested; browser results are previews. Pass the latest baseRevision to prevent overwriting concurrent edits.",
+		Description: "Apply validated edits to the open XLSX using the latest baseRevision. For worksheet changes, send one add_sheet, rename_sheet, or delete_sheet operation per request. Name the new worksheet in sheet for add_sheet or newName for rename_sheet. When a worksheet reference cannot be preserved, rename and delete are rejected. Formula expressions are stored and native recalculation is requested; browser results are previews.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closedWorld},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, input applyInput) (*mcp.CallToolResult, applyResponse, error) {
 		session, release, err := s.acquireWorkbookTarget(input.DocumentID, true)
@@ -385,7 +385,9 @@ func (s *Server) mcpServer() *mcp.Server {
 		err = session.UpdatePresence("human", input)
 		return nil, map[string]bool{"updated": err == nil}, err
 	})
+	s.addCreateWorkbookTool(server)
 	s.addDOCXTools(server)
+	s.addPresentationTools(server)
 	s.addFileTools(server)
 	return server
 }

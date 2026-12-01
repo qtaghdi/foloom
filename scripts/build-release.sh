@@ -43,6 +43,8 @@ for target in $release_targets; do
   cp "$repository_root/README.md" "$stage_directory/README.md"
   cp "$repository_root/docs/getting-started.md" "$stage_directory/docs/getting-started.md"
   cp "$repository_root/docs/docx-editing.md" "$stage_directory/docs/docx-editing.md"
+  cp "$repository_root/docs/pptx-editing.md" "$stage_directory/docs/pptx-editing.md"
+  cp "$repository_root/docs/ppt-import.md" "$stage_directory/docs/ppt-import.md"
   cp "$repository_root/docs/format-support.md" "$stage_directory/docs/format-support.md"
   cp "$repository_root/docs/host-compatibility.md" "$stage_directory/docs/host-compatibility.md"
   cp "$repository_root/docs/security.md" "$stage_directory/docs/security.md"

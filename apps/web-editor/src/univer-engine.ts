@@ -12,7 +12,8 @@ import DrawingUIKoKR from '@univerjs/drawing-ui/locale/ko-KR';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { createUniver } from '@univerjs/presets';
-import { ClearSelectionContentCommand, SetRangeValuesMutation, UniverSheetsPlugin } from '@univerjs/sheets';
+import { ClearSelectionContentCommand, InsertSheetCommand, RemoveSheetCommand, SetRangeValuesMutation, SetWorksheetNameCommand, UniverSheetsPlugin } from '@univerjs/sheets';
+import type { IInsertSheetCommandParams, IRemoveSheetCommandParams, ISetWorksheetNameCommandParams } from '@univerjs/sheets';
 import type { FWorksheet, FWorkbook } from '@univerjs/sheets/facade';
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { UniverSheetsFormulaUIPlugin } from '@univerjs/sheets-formula-ui';
@@ -176,6 +177,35 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
         if (this.applyingRemote) return;
         event.cancel = true;
         this.historyListener?.('redo');
+      },
+    ));
+    this.subscriptions.push(this.univerAPI.addEvent(
+      this.univerAPI.Event.BeforeCommandExecute,
+      (event) => {
+        if (this.applyingRemote || !this.workbook || !this.operationListener) return;
+        const workbook = this.workbook;
+        if (event.id === InsertSheetCommand.id) {
+          event.cancel = true;
+          const params = event.params as IInsertSheetCommandParams | undefined;
+          const names = new Set(workbook.getSheets().map(sheet => sheet.getSheetName().toLowerCase()));
+          let index = 1;
+          while (names.has(`sheet${index}`)) index++;
+          this.operationListener({ type: 'add_sheet', sheet: params?.sheet?.name || `Sheet${index}` });
+          return;
+        }
+        if (event.id === RemoveSheetCommand.id) {
+          event.cancel = true;
+          const params = event.params as IRemoveSheetCommandParams | undefined;
+          const sheet = params?.subUnitId && workbook.getSheetBySheetId(params.subUnitId);
+          if (sheet) this.operationListener({ type: 'delete_sheet', sheet: sheet.getSheetName() });
+          return;
+        }
+        if (event.id === SetWorksheetNameCommand.id) {
+          event.cancel = true;
+          const params = event.params as ISetWorksheetNameCommandParams | undefined;
+          const sheet = params?.subUnitId ? workbook.getSheetBySheetId(params.subUnitId) : workbook.getActiveSheet();
+          if (sheet && params?.name) this.operationListener({ type: 'rename_sheet', sheet: sheet.getSheetName(), newName: params.name });
+        }
       },
     ));
     this.subscriptions.push(this.univerAPI.addEvent(

@@ -14,6 +14,7 @@ apps/web-editor/                 TypeScript 브라우저 편집기
 cmd/foloom/         Go 실행 파일
 internal/formats/xlsx/          XLSX 세션, 작업, 저장, 이력
 internal/formats/docx/          실험 DOCX 생성, 표적 편집, 저장
+internal/formats/pptx/          PPTX 생성, 슬라이드 텍스트 검사와 표적 저장
 internal/transport/httpapi/     HTTP, SSE, MCP, 내장 UI
 testdata/xlsx/compatibility/    출처가 기록된 호환성 corpus
 legacy/xlsx-python/             보존된 Python 개념 증명
@@ -49,7 +50,7 @@ Claude/Codex MCP host ─┐
 `cmd/foloom`는 입력 파일을 열고 HTTP 또는 stdio 전송을 시작합니다.
 stdio는 파일 없이 시작한 뒤 `open_workbook`으로 활성 XLSX를 정할 수 있습니다.
 thread-safe session holder가 활성 세션의 교체와 종료를 직렬화하며 진행 중인 도구
-호출이 닫힌 세션을 사용하지 않게 합니다. HTTP는 시작 시 XLSX 또는 DOCX 파일이 필요하며 CLI는 확장자로 adapter를 선택합니다.
+호출이 닫힌 세션을 사용하지 않게 합니다. HTTP는 시작 시 XLSX, DOCX 또는 PPTX 파일이 필요하며 CLI는 확장자로 adapter를 선택합니다.
 `-check`는 같은 adapter 경계에서 사전 검사만 수행합니다. `mcp install`, `status`,
 `uninstall`은 macOS host 설정과 사용자 skill을 관리합니다. 릴리스 정보는 build 시
 version, commit, date로 주입합니다.
@@ -61,7 +62,11 @@ session, typed operation, 리비전, event, persistence, history, compatibility 
 소유합니다. `internal/formats/docx`는 비공개 실험 adapter로 paragraph·단순 table 생성과
 일반 run text 교체와 제한된 문단 구조 계획을 제공합니다. namespace-aware 검사와 원본 byte offset 표적
 수정으로 주변 XML과 다른 package part를 보존합니다. DOCX는 별도 구체 session을
-사용하고 shared runtime은 추출하지 않습니다. PPTX, HWPX, PDF는 계획입니다.
+사용하고 shared runtime은 추출하지 않습니다. PPTX 어댑터는 프레젠테이션의
+관계에서 슬라이드 순서를 확인하고 선택된 DrawingML 텍스트 구간에만 패치를
+적용합니다. 세션과 기준 리비전으로 확인한 OOXML 후보를 같은 디렉터리에서
+교체하고, 작업 공간에서 같은 ID로 브라우저와 PPTX MCP 도구를 연결합니다.
+HWPX와 PDF는 계획입니다.
 
 ### 전송 계층
 
@@ -72,6 +77,7 @@ MCP App resource, loopback 브라우저 대체 화면을 제공합니다. workbo
 현재 안정 MCP 도구:
 
 - `open_workbook`
+- `create_workbook`
 - `get_workbook`
 - `search_workbook`
 - `read_range`
@@ -85,6 +91,12 @@ MCP App resource, loopback 브라우저 대체 화면을 제공합니다. workbo
 inline preview 대신 이 URL을 browser surface에 엽니다. 다른 도구는 문서가 열리기
 전 명확한 오류를 반환합니다. MCP `document-xlsx` prompt와 host별 skill은 전체
 workbook 대신 metadata와 필요한 범위만 읽는 workflow를 제공합니다.
+
+`create_workbook`은 기본 시트 하나가 있는 새 XLSX를 지정된 절대 경로에
+원자적으로 생성하고 활성 세션 및 브라우저 주소를 반환합니다. 기존 경로와
+symbolic link는 덮어쓰지 않습니다. 브라우저의 `POST /api/documents/new-xlsx`는
+이름만 받아 임시 작업 복사본을 별도 탭으로 등록합니다. 이 작업 복사본은
+`/api/download`로 보관할 수 있고 닫으면 삭제합니다.
 
 DOCX는 `create_docx`, `open_docx`, `get_docx`, `apply_docx_operations`,
 `restore_docx_history` 전용 도구, `/api/docx`, `/api/docx/operations`,
@@ -136,6 +148,11 @@ prototype과 회귀 테스트를 보존합니다.
 Excelize file을 가집니다. 쓰기는 기준 리비전을 포함합니다. 전체 batch를 먼저
 검증하고 candidate에 적용하여 원자적으로 저장한 뒤 리비전을 한 번 증가시키고
 event를 보냅니다.
+
+워크시트 작업은 한 요청에 하나씩 검증하고 저장합니다. Excelize가 모든 시트
+참조를 바꾸지 않으므로 OOXML의 수식, 이름, 링크, 구조 보호를 저장 전에 검사합니다.
+참조를 보존할 수 없는 변경은 거부합니다. 성공한 변경은 워크시트 목록과 범위 정보가
+포함된 새 스냅숏을 발행합니다. 현재 브라우저의 시트 탭은 이 스냅숏을 기준으로 갱신됩니다.
 
 최근 리비전 snapshot 10개를 유지합니다. 32 MiB를 넘는 snapshot은 보관하지
 않지만 문서 commit은 성공할 수 있습니다. 이력 event는 undo와 redo 가능 상태를
@@ -239,7 +256,7 @@ XLSX `search_workbook`과 인증된 `GET /api/search?query=...`는 adapter의 �
 ## 다중 문서 작업 공간
 
 브라우저의 기본 진입점은 열린 문서 목록과 탭을 표시하는 작업 공간입니다.
-같은 프로세스에서 최대 8개의 XLSX·DOCX를 보관하며 정규화된 절대 경로가 같은
+같은 프로세스에서 최대 8개의 XLSX·DOCX·PPTX를 보관하며 정규화된 절대 경로가 같은
 파일은 기존 세션을 재사용합니다. 폴더를 스캔하거나 업로드 복사본으로 바꾸지 않습니다.
 최근 10개 경로는 해당 브라우저의 localStorage에만 기록하고 지울 수 있습니다.
 
@@ -268,7 +285,7 @@ DOCX의 전역 focus·단축키·DOM ID를 격리하고 탭 전환 시 unmount�
 ## 브라우저 로컬 파일 선택
 
 `POST /api/documents/upload`는 인증·Origin을 검증하고 요청당 파일 하나를 streaming
-방식으로 받습니다. XLSX는 100 MiB, DOCX는 32 MiB이며 multipart 전체도 제한합니다.
+방식으로 받습니다. XLSX는 100 MiB, DOCX와 PPTX는 32 MiB이며 multipart 전체도 제한합니다.
 최대 8개 세션 제한, 확장자와 실제 package 검증 후에만 등록합니다. 브라우저가
 선택한 파일의 원래 절대 경로를 추측하지 않습니다. 무작위 private 임시 디렉터리에
 0600 파일을 만들고 일반 형식 adapter로 엽니다. 닫기나 정상 종료 시 해당

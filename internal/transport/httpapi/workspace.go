@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/qtaghdi/foloom/internal/formats/docx"
+	"github.com/qtaghdi/foloom/internal/formats/pptx"
 	"github.com/qtaghdi/foloom/internal/formats/xlsx"
 )
 
@@ -41,10 +42,14 @@ func (s *Server) findDocument(path string) *openedDocument {
 	if err != nil {
 		return nil
 	}
+	return s.documentAtPath(canonical)
+}
+
+func (s *Server) documentAtPath(path string) *openedDocument {
 	s.sessionMu.RLock()
 	defer s.sessionMu.RUnlock()
 	for _, document := range s.documents {
-		if document.Path == canonical {
+		if document.Path == path {
 			return document
 		}
 	}
@@ -71,6 +76,22 @@ func (s *Server) retainedWorkbook(path string) (*xlsx.Session, error) {
 	return xlsx.Open(path)
 }
 func (s *Server) registerDocument(path string, workbook *xlsx.Session, document *docx.Session, cleanupDirs ...string) (*openedDocument, error) {
+	child := &Server{session: workbook, docxSession: document, scoped: true, browserToken: s.browserToken, mcpToken: s.mcpToken, mux: http.NewServeMux()}
+	opened := &openedDocument{}
+	if workbook != nil {
+		snapshot := workbook.Snapshot()
+		opened.ID = snapshot.ID
+		opened.Name = snapshot.Name
+		opened.Kind = "xlsx"
+	} else {
+		opened.ID = document.ID()
+		opened.Name = filepath.Base(document.SourcePath())
+		opened.Kind = "docx"
+	}
+	return s.registerDocumentServer(path, child, opened, cleanupDirs...)
+}
+
+func (s *Server) registerDocumentServer(path string, child *Server, opened *openedDocument, cleanupDirs ...string) (*openedDocument, error) {
 	s.sessionMu.Lock()
 	defer s.sessionMu.Unlock()
 	if s.closed {
@@ -84,19 +105,8 @@ func (s *Server) registerDocument(path string, workbook *xlsx.Session, document 
 	if len(s.documents) >= maxOpenDocuments {
 		return nil, fmt.Errorf("open document limit reached")
 	}
-	child := &Server{session: workbook, docxSession: document, scoped: true, browserToken: s.browserToken, mcpToken: s.mcpToken, mux: http.NewServeMux()}
 	child.routes()
-	opened := &openedDocument{Path: path, server: child, Origin: "path"}
-	if workbook != nil {
-		snapshot := workbook.Snapshot()
-		opened.ID = snapshot.ID
-		opened.Name = snapshot.Name
-		opened.Kind = "xlsx"
-	} else {
-		opened.ID = document.ID()
-		opened.Name = filepath.Base(document.SourcePath())
-		opened.Kind = "docx"
-	}
+	opened.Path, opened.server, opened.Origin = path, child, "path"
 	if len(cleanupDirs) > 0 {
 		opened.Uploaded, opened.cleanupDir, opened.Path, opened.Origin = true, cleanupDirs[0], "", "upload"
 		if len(cleanupDirs) > 1 {
@@ -111,7 +121,7 @@ func (s *Server) registerDocument(path string, workbook *xlsx.Session, document 
 // IDs fail, including reads, writes, MCP calls and SSE reconnects.
 func (s *Server) serveDocument(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("document")
-	if id == "" || r.URL.Path == "/" || r.URL.Path == "/docx" || strings.HasPrefix(r.URL.Path, "/launch/") || strings.HasPrefix(r.URL.Path, "/assets/") {
+	if id == "" || r.URL.Path == "/" || r.URL.Path == "/docx" || r.URL.Path == "/pptx" || strings.HasPrefix(r.URL.Path, "/launch/") || strings.HasPrefix(r.URL.Path, "/assets/") {
 		s.mux.ServeHTTP(w, r)
 		return
 	}
@@ -135,6 +145,7 @@ func (s *Server) serveDocument(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) workspaceRoutes() {
 	s.docxRecoveryRoutes()
+	s.mux.Handle("POST /api/documents/new-pptx", s.requireSession(http.HandlerFunc(s.newPresentation)))
 	s.mux.Handle("GET /api/documents", s.requireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.sessionMu.RLock()
 		documents := make([]*openedDocument, 0, len(s.documents))
@@ -148,6 +159,7 @@ func (s *Server) workspaceRoutes() {
 			MaxOpen   int               `json:"maxOpen"`
 		}{documents, maxOpenDocuments})
 	})))
+	s.mux.Handle("POST /api/documents/new-xlsx", s.requireSession(http.HandlerFunc(s.newXLSX)))
 	s.mux.Handle("POST /api/documents/new-docx", s.requireSession(http.HandlerFunc(s.newDOCX)))
 	s.mux.Handle("POST /api/documents/copy-docx", s.requireSession(http.HandlerFunc(s.copyDOCX)))
 	s.mux.Handle("POST /api/documents/upload", s.requireSession(http.HandlerFunc(s.uploadDocument)))
@@ -212,8 +224,14 @@ func (s *Server) openDocumentPath(ctx context.Context, path string, cleanupDirs 
 		if err == nil {
 			opened, err = s.registerDocument(path, nil, document, cleanupDirs...)
 		}
+	case ".pptx":
+		presentation, openErr := pptx.Open(ctx, path)
+		err = openErr
+		if err == nil {
+			opened, err = s.registerPresentation(presentation, cleanupDirs...)
+		}
 	default:
-		err = fmt.Errorf("XLSX 또는 DOCX 파일을 선택하세요")
+		err = fmt.Errorf("XLSX, DOCX 또는 PPTX 파일을 선택하세요")
 	}
 	if err != nil {
 		return nil, err

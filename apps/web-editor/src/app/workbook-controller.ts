@@ -1,5 +1,6 @@
 import { DocumentFileError, type DownloadedFile } from '../transport/document-files';
 import { source } from '../i18n/index';
+import { isWorksheetOperation } from '../contracts';
 import type {
   CellEdit,
   RangeEdit,
@@ -11,12 +12,13 @@ import type {
   WorkbookEvent,
   WorkbookOperation,
   WorkbookSnapshot,
+  WorksheetOperation,
 } from '../contracts';
 import type { SpreadsheetEngine } from '../spreadsheet-engine';
 import { historyContentChanges } from '../spreadsheet/history-content';
 import { toA1Range } from '../spreadsheet/a1';
 import { parseCellAddress } from '../spreadsheet/a1';
-import type { EventSubscription, WorkbookClient } from '../transport/workbook-client';
+import { WorkbookRequestError, type EventSubscription, type WorkbookClient } from '../transport/workbook-client';
 import type { AppView } from '../ui/app-view';
 
 export type SpreadsheetEngineFactory = (container: HTMLElement) => SpreadsheetEngine;
@@ -32,7 +34,7 @@ export class WorkbookController {
   private navigationRequested = false;
   private recoveryRequired = false;
   private pendingWrites = 0;
-  private historyPending = false;
+  private exclusiveWritePending = false;
   private fileActionBusy = false;
   private saveQueue = Promise.resolve();
   private presenceTimer: number | undefined;
@@ -100,9 +102,9 @@ export class WorkbookController {
   }
 
   async search(query: string) {
-    if (!this.snapshot || !this.client.search || this.pendingWrites || this.historyPending || this.recoveryRequired) throw new Error('Workbook is not ready');
+    if (!this.snapshot || !this.client.search || this.pendingWrites || this.exclusiveWritePending || this.recoveryRequired) throw new Error('Workbook is not ready');
     const result = await this.client.search(query);
-    if (this.disposed || result.id !== this.snapshot.id || result.revision !== this.revision || this.pendingWrites || this.historyPending || this.recoveryRequired) throw new Error('Search result is stale');
+    if (this.disposed || result.id !== this.snapshot.id || result.revision !== this.revision || this.pendingWrites || this.exclusiveWritePending || this.recoveryRequired) throw new Error('Search result is stale');
     return { truncated: result.truncated, items: result.hits.map((hit) => ({
       label: `${hit.sheet}!${hit.cell}`, text: hit.text,
       locate: () => {
@@ -120,7 +122,7 @@ export class WorkbookController {
   }
 
   private async fileAction(download: boolean): Promise<DownloadedFile | boolean> {
-    if (this.disposed || this.recoveryRequired || this.historyPending || this.fileActionBusy || !this.engine || !this.snapshot) return false;
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.fileActionBusy || !this.engine || !this.snapshot) return false;
     this.fileActionBusy = true;
     this.view.setFileBusy?.(true);
     this.syncHistoryControls();
@@ -153,7 +155,7 @@ export class WorkbookController {
       return false;
     } finally {
       this.fileActionBusy = false;
-      if (!this.disposed) this.engine?.setHistoryBusy?.(this.recoveryRequired || this.historyPending);
+      if (!this.disposed) this.engine?.setHistoryBusy?.(this.recoveryRequired || this.exclusiveWritePending);
       this.view.setFileBusy?.(false);
       this.syncHistoryControls();
     }
@@ -184,13 +186,13 @@ export class WorkbookController {
   }
 
   private queueHistoryAction(direction: HistoryDirection): void {
-    if (this.recoveryRequired || this.disposed || this.historyPending || this.fileActionBusy || this.pendingWrites > 0) return;
+    if (this.recoveryRequired || this.disposed || this.exclusiveWritePending || this.fileActionBusy || this.pendingWrites > 0) return;
     const available = direction === 'undo' ? this.snapshot?.canUndo : this.snapshot?.canRedo;
     if (!available) {
       this.view.showRevision(direction === 'undo' ? 'Nothing to undo' : 'Nothing to redo', this.revision);
       return;
     }
-    this.historyPending = true;
+    this.exclusiveWritePending = true;
     this.engine?.setHistoryBusy?.(true);
     this.syncHistoryControls();
     this.saveQueue = this.saveQueue.then(async () => {
@@ -228,7 +230,7 @@ export class WorkbookController {
       } catch (error) {
         this.requireRecovery(error);
       } finally {
-        this.historyPending = false;
+        this.exclusiveWritePending = false;
         this.engine?.setHistoryBusy?.(this.recoveryRequired);
         this.syncHistoryControls();
         if (this.pendingViewport && !this.recoveryRequired) this.queueViewportLoad(this.pendingViewport);
@@ -247,7 +249,7 @@ export class WorkbookController {
   }
 
   shouldWarnBeforeUnload(): boolean {
-    return this.pendingWrites > 0 || this.fileActionBusy || (this.recoveryRequired && !this.navigationRequested);
+    return this.pendingWrites > 0 || this.exclusiveWritePending || this.fileActionBusy || (this.recoveryRequired && !this.navigationRequested);
   }
 
   private queueCellEdit(edit: CellEdit): void {
@@ -267,7 +269,11 @@ export class WorkbookController {
   }
 
   private queueOperation(operation: WorkbookOperation, additional: WorkbookOperation[] = []): void {
-    if (this.recoveryRequired || this.disposed || this.historyPending) return;
+    if (isWorksheetOperation(operation)) {
+      this.queueWorksheetChange(operation);
+      return;
+    }
+    if (this.recoveryRequired || this.disposed || this.exclusiveWritePending) return;
     this.pendingWrites++;
     this.syncHistoryControls();
     const target = operationTarget(operation);
@@ -299,6 +305,69 @@ export class WorkbookController {
     this.saveQueue = this.saveQueue.catch(() => undefined);
   }
 
+  private queueWorksheetChange(operation: WorksheetOperation): void {
+    if (this.recoveryRequired || this.disposed || this.exclusiveWritePending || this.fileActionBusy) return;
+    this.exclusiveWritePending = true;
+    this.engine?.setHistoryBusy?.(true);
+    this.syncHistoryControls();
+    window.clearTimeout(this.presenceTimer);
+    this.pendingSelection = undefined;
+    this.view.clearError();
+    this.view.showRevision(source('worksheetSaving'), this.revision, 'pending');
+    this.saveQueue = this.saveQueue.then(async () => {
+      let writeAccepted = false;
+      try {
+        if (this.disposed || this.recoveryRequired) return;
+        const response = await this.client.applyOperations(this.revision, [operation]);
+        writeAccepted = true;
+        if (this.disposed || this.recoveryRequired) return;
+        const sheet = operation.type === 'rename_sheet' ? operation.newName : operation.sheet;
+        if (!await this.refreshWorksheetPreview(response.workbook, operation.type === 'delete_sheet' ? undefined : sheet)) return;
+        this.view.showRevision('Saved', this.revision, 'success');
+      } catch (error) {
+        if (!writeAccepted && error instanceof WorkbookRequestError && error.status === 400) {
+          try {
+            const checkpoint = await this.client.getWorkbook();
+            if (this.disposed || this.recoveryRequired) return;
+            if (checkpoint.id !== this.snapshot?.id || checkpoint.revision !== this.revision) {
+              throw new Error('The workbook changed while loading.');
+            }
+            // The engine's inline rename can leave its typed label in the DOM
+            // even when the model mutation was canceled. Restore the saved preview.
+            if (await this.refreshWorksheetPreview(checkpoint)) {
+              this.view.showError(new Error(error.message.replace(/^operation \d+: /, '')), this.revision);
+            }
+          } catch (refreshError) {
+            this.requireRecovery(refreshError);
+          }
+        } else {
+          this.requireRecovery(error);
+        }
+      } finally {
+        this.exclusiveWritePending = false;
+        this.engine?.setHistoryBusy?.(this.recoveryRequired);
+        this.syncHistoryControls();
+        if (this.pendingViewport && !this.recoveryRequired) this.queueViewportLoad(this.pendingViewport);
+      }
+    });
+  }
+
+  private async refreshWorksheetPreview(snapshot: WorkbookSnapshot, selectedSheet?: string): Promise<boolean> {
+    const { ranges, objects, confirmed } = await this.readWorkbookPreview(snapshot);
+    if (this.disposed || this.recoveryRequired) return false;
+    if (confirmed?.id !== snapshot.id || confirmed.revision !== snapshot.revision) {
+      throw new Error('The workbook changed while loading.');
+    }
+    this.revision = snapshot.revision;
+    this.snapshot = snapshot;
+    this.loadedRanges.clear();
+    for (const range of ranges) this.recordLoadedRange(range.sheet, range.ref);
+    this.engine?.replaceWorkbook(snapshot, ranges, objects);
+    if (selectedSheet) this.engine?.locateRange?.({ sheet: selectedSheet, range: 'A1', state: 'selecting' });
+    this.subscribeToWorkbook(confirmed);
+    return true;
+  }
+
   private queueViewportLoad(viewport: ViewportChange): void {
     this.pendingViewport = viewport;
     window.clearTimeout(this.viewportTimer);
@@ -312,7 +381,7 @@ export class WorkbookController {
   }
 
   private async loadViewport(viewport: ViewportChange): Promise<void> {
-    if (this.recoveryRequired || this.disposed || this.historyPending) return;
+    if (this.recoveryRequired || this.disposed || this.exclusiveWritePending) return;
     const snapshot = this.snapshot;
     const dimensions = snapshot?.sheetDimensions.find((candidate) => candidate.name === viewport.sheet);
     if (!snapshot || !dimensions) {
@@ -330,7 +399,7 @@ export class WorkbookController {
     this.pendingRangeLoads.add(key);
     try {
       const range = await this.client.readRange(viewport.sheet, ref);
-      if (this.recoveryRequired || this.disposed || this.historyPending || this.snapshot?.revision !== snapshot.revision) return;
+      if (this.recoveryRequired || this.disposed || this.exclusiveWritePending || this.snapshot?.revision !== snapshot.revision) return;
       this.engine?.applyRange(range);
       this.recordLoadedRange(viewport.sheet, range.ref);
       this.view.showRevision(`Loaded ${viewport.sheet}!${ref}`, this.revision);
@@ -377,7 +446,7 @@ export class WorkbookController {
       return;
     }
     // Reconnect from the confirmed history checkpoint after replacing the preview.
-    if (this.historyPending) return;
+    if (this.exclusiveWritePending) return;
     const commitsWorkbook = event.type !== 'presence.update' && event.type !== 'cell.typing';
     if (commitsWorkbook && event.type !== 'workbook.reload' && event.revision > this.revision && (event.actor === 'ai' || this.pendingWrites === 0)) {
       const target = 'cell' in event ? event.cell : 'range' in event ? event.range : `${event.index}:${event.index + event.count - 1}`;
@@ -436,7 +505,7 @@ export class WorkbookController {
   }
 
   private syncHistoryControls(): void {
-    const ready = !this.recoveryRequired && !this.historyPending && !this.fileActionBusy && this.pendingWrites === 0;
+    const ready = !this.recoveryRequired && !this.exclusiveWritePending && !this.fileActionBusy && this.pendingWrites === 0;
     this.engine?.setHistoryState?.(ready && Boolean(this.snapshot?.canUndo), ready && Boolean(this.snapshot?.canRedo));
   }
 
@@ -465,7 +534,7 @@ interface LoadedRectangle {
   endColumn: number;
 }
 
-function operationTarget(operation: WorkbookOperation): string {
+function operationTarget(operation: Exclude<WorkbookOperation, WorksheetOperation>): string {
   if ('range' in operation) {
     return operation.range;
   }

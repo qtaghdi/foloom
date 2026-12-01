@@ -25,8 +25,11 @@ type MathFraction struct {
 
 type ObjectInfo struct {
 	UnwrapEditable          bool                  `json:"unwrapEditable,omitempty"`
+	MoveShapeUp             bool                  `json:"moveShapeUp,omitempty"`
+	MoveShapeDown           bool                  `json:"moveShapeDown,omitempty"`
 	MoveChartUp             bool                  `json:"moveChartUp,omitempty"`
 	MoveChartDown           bool                  `json:"moveChartDown,omitempty"`
+	ChartSeries             []ChartSeriesPreview  `json:"chartSeries,omitempty"`
 	ChartValues             []string              `json:"chartValues,omitempty"`
 	DeleteEditable          bool                  `json:"deleteEditable,omitempty"`
 	DateControl             *ControlDatePreview   `json:"dateControl,omitempty"`
