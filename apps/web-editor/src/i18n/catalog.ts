@@ -1058,6 +1058,8 @@ export const catalog = {
   },
   "chooseLocalFiles": {"ko": "내 컴퓨터에서 열기", "en": "Open from computer", "ja": "パソコンから開く", "zh-CN": "从电脑打开"},
   "openByPath": {"ko": "경로로 열기", "en": "Open by path", "ja": "パスで開く", "zh-CN": "通过路径打开"},
+  "workbookReadOnly": {"ko": "읽기 전용", "en": "Read-only", "ja": "読み取り専用", "zh-CN": "只读"},
+  "externalWorkbookReadOnly": {"ko": "외부 데이터 연결·Power Query·데이터 모델이 있는 통합 문서는 읽기 전용입니다.", "en": "Workbooks with data connections, Power Query, or a data model are read-only.", "ja": "データ接続、Power Query、データモデルを含むブックは読み取り専用です。", "zh-CN": "含数据连接、Power Query 或数据模型的工作簿为只读。"},
   "fileTools": {"ko": "파일 도구", "en": "File tools", "ja": "ファイル操作", "zh-CN": "文件工具"},
   "workbenchWelcome": {"ko": "어떤 문서로 시작할까요?", "en": "What are you working on?", "ja": "どの文書から始めますか？", "zh-CN": "从哪份文档开始？"},
   "workbenchStart": {"ko": "컴퓨터에서 파일을 열거나 빈 문서를 만드세요. 열린 파일은 탭으로 전환할 수 있습니다.", "en": "Open a file from your computer or start with a blank document. Use the tabs to switch between files.", "ja": "コンピューターのファイルを開くか、空の文書を作成します。タブでファイルを切り替えられます。", "zh-CN": "从电脑打开文件或新建空白文档。使用标签页切换文件。"},

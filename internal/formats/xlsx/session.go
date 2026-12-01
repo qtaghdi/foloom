@@ -54,7 +54,7 @@ func Open(path string) (*Session, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	warnings, hasFormulas, err := inspectFeatureWarnings(source.path)
+	warnings, hasFormulas, err := inspectFeatureWarnings(source.content)
 	if err != nil {
 		_ = f.Close()
 		return nil, err
@@ -96,7 +96,7 @@ func Inspect(path string) (Inspection, error) {
 		return Inspection{}, fmt.Errorf("open workbook: %w", err)
 	}
 	defer f.Close()
-	warnings, _, err := inspectFeatureWarnings(source.path)
+	warnings, _, err := inspectFeatureWarnings(source.content)
 	if err != nil {
 		return Inspection{}, err
 	}
@@ -162,6 +162,9 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	}
 	if len(operations) == 0 {
 		return s.snapshotLocked(), nil
+	}
+	if s.externalDataReadOnlyLocked() {
+		return Snapshot{}, ErrExternalDataReadOnly
 	}
 	if len(operations) > maxOperations {
 		return Snapshot{}, fmt.Errorf("operation count exceeds %d", maxOperations)
@@ -378,6 +381,9 @@ func (s *Session) RestoreHistory(baseRevision uint64, actor, direction string) (
 	if baseRevision != s.revision {
 		return Snapshot{}, fmt.Errorf("%w: expected %d, got %d", ErrRevisionConflict, s.revision, baseRevision)
 	}
+	if s.externalDataReadOnlyLocked() {
+		return Snapshot{}, ErrExternalDataReadOnly
+	}
 	var source *[][]byte
 	var destination *[][]byte
 	switch direction {
@@ -407,6 +413,9 @@ func (s *Session) RestoreHistory(baseRevision uint64, actor, direction string) (
 	target := (*source)[targetIndex]
 	if err := validateWorkbookBytes(target, s.packageLimits); err != nil {
 		return Snapshot{}, fmt.Errorf("validate history restore: %w", err)
+	}
+	if err := checkExternalDataHistoryTarget(target); err != nil {
+		return Snapshot{}, err
 	}
 	validationDisplay, err := captureValidationDisplayState(target)
 	if err != nil {
@@ -536,8 +545,8 @@ func (s *Session) snapshotLocked() Snapshot {
 		Sheets:          append([]string(nil), s.file.GetSheetList()...),
 		SheetDimensions: s.sheetDimensionsLocked(),
 		Warnings:        append([]FeatureWarning(nil), s.warnings...),
-		CanUndo:         len(s.undoHistory) > 0,
-		CanRedo:         len(s.redoHistory) > 0,
+		CanUndo:         !s.externalDataReadOnlyLocked() && len(s.undoHistory) > 0,
+		CanRedo:         !s.externalDataReadOnlyLocked() && len(s.redoHistory) > 0,
 		Revision:        s.revision,
 		FormulaPolicy:   currentFormulaPolicy(),
 	}

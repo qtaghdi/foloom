@@ -13,14 +13,13 @@ const maxFeatureScanBytes = 8 << 20
 // inspectFeatureWarnings detects preserved XLSX features that the browser does
 // not render completely. The warning prevents visual absence from being
 // mistaken for data loss while Excelize continues to preserve the package.
-func inspectFeatureWarnings(path string) ([]FeatureWarning, bool, error) {
-	reader, err := zip.OpenReader(path)
+func inspectFeatureWarnings(content []byte) ([]FeatureWarning, bool, error) {
+	reader, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 	if err != nil {
 		return nil, false, fmt.Errorf("inspect workbook features: %w", err)
 	}
-	defer reader.Close()
 
-	detected := map[string]bool{}
+	detected := map[string]bool{externalDataFeature: hasAdvancedExternalData(reader)}
 	hasFormulas := false
 	for _, entry := range reader.File {
 		name := strings.ToLower(entry.Name)
@@ -61,7 +60,7 @@ func inspectFeatureWarnings(path string) ([]FeatureWarning, bool, error) {
 		}
 	}
 
-	features := []string{"formula calculation", "charts", "images", "conditional formatting", "data validation", "external links", "macros"}
+	features := []string{"formula calculation", "charts", "images", "conditional formatting", "data validation", "external links", "macros", externalDataFeature}
 	messages := map[string]string{
 		"formula calculation":    "formula expressions are stored, but server values are cached or unavailable; browser results are previews until a native spreadsheet application recalculates the workbook",
 		"charts":                 "chart previews can be moved, resized, or deleted, and AI operations can update existing chart titles",
@@ -69,6 +68,7 @@ func inspectFeatureWarnings(path string) ([]FeatureWarning, bool, error) {
 		"conditional formatting": "conditional formatting is preserved, with common cell, text, rank, color scale, and data bar rules rendered in the browser",
 		"data validation":        "data validation is preserved, with inline and range lists, literal number and date rules, and custom formulas active in the browser",
 		"external links":         "external links are preserved but are not opened or evaluated by the browser",
+		externalDataFeature:      externalDataReadOnlyMessage,
 		"macros":                 "macros are preserved when possible but are never executed",
 	}
 	warnings := make([]FeatureWarning, 0, len(features))

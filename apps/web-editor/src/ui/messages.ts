@@ -8,6 +8,7 @@ const featureMessages: Record<string, string> = {
   'conditional formatting': '조건부 서식은 원본에 보존하며 일반 셀·텍스트·순위·색상·데이터 막대 규칙을 표시합니다. 일부 고급 규칙은 화면에 나타나지 않을 수 있습니다.',
   'data validation': '데이터 유효성 검사를 보존하고 일반 목록·숫자·날짜·사용자 수식 규칙을 지원합니다. 미지원 규칙의 화면 동작은 원본 앱과 다를 수 있습니다.',
   'external links': '외부 연결은 원본에 보존하며 브라우저에서 열거나 평가하지 않습니다.',
+  'external data (read-only)': source('externalWorkbookReadOnly'),
   macros: '보존 가능한 macro를 유지하지만 실행하지 않습니다.',
   'sheet-objects': '미리보기 제한으로 일부 이미지나 차트가 표시되지 않았습니다. 원본 객체는 문서에 유지됩니다.',
 };
@@ -17,6 +18,7 @@ export function featureMessage(warning: FeatureWarning): string {
 }
 
 export function problemMessage(reason: string): string {
+  if (reason.includes('workbooks with data connections, Power Query, or a data model are read-only')) return source('externalWorkbookReadOnly');
   if (/event history is incomplete|server restarted/i.test(reason)) return '실시간 변경 내역이 끊겼거나 서버가 다시 시작되었습니다.';
   if (/live connection was interrupted|connection lost|network unavailable|failed to fetch|offline/i.test(reason)) return '문서 연결이 끊겼습니다. 연결 상태를 확인하세요.';
   if (/revision conflict|changed outside|external change|newer workbook|writer lock|writer.*busy/i.test(reason)) return '다른 작업이 먼저 저장되었거나 외부 앱이 문서를 변경했습니다.';

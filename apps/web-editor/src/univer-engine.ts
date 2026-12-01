@@ -47,6 +47,7 @@ import '@univerjs/sheets-data-validation/facade';
 import '@univerjs/sheets-conditional-formatting/facade';
 import '@univerjs/ui/facade';
 
+import { externalDataReadOnlyFeature } from './contracts';
 import type {
   CellEdit,
   RangeEdit,
@@ -78,6 +79,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
   private readonly univerAPI;
   private workbook: FWorkbook | undefined;
   private rendered = false;
+  private readOnly = false;
   private selectionSubscription?: { dispose(): void };
   private canUndo = false;
   private canRedo = false;
@@ -147,10 +149,17 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
       },
     ));
     this.loadWorkbook(snapshot, ranges);
+    const preventReadOnlyEdit = (event: { cancel?: boolean }) => {
+      if (this.readOnly && !this.applyingRemote) event.cancel = true;
+    };
+    this.subscriptions.push(
+      this.univerAPI.addEvent(this.univerAPI.Event.BeforeSheetEditStart, preventReadOnlyEdit),
+      this.univerAPI.addEvent(this.univerAPI.Event.BeforeClipboardPaste, preventReadOnlyEdit),
+    );
     this.subscriptions.push(this.univerAPI.addEvent(
       this.univerAPI.Event.SheetEditEnded,
       ({ worksheet, row, column, isConfirm }) => {
-        if (this.applyingRemote || !isConfirm || !this.editListener) {
+        if (this.applyingRemote || this.readOnly || !isConfirm || !this.editListener) {
           return;
         }
         const range = worksheet.getRange(row, column);
@@ -184,8 +193,13 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
       (event) => {
         if (this.applyingRemote || !this.workbook || !this.operationListener) return;
         const workbook = this.workbook;
+        if (this.readOnly && event.id === ClearSelectionContentCommand.id) {
+          event.cancel = true;
+          return;
+        }
         if (event.id === InsertSheetCommand.id) {
           event.cancel = true;
+          if (this.readOnly) return;
           const params = event.params as IInsertSheetCommandParams | undefined;
           const names = new Set(workbook.getSheets().map(sheet => sheet.getSheetName().toLowerCase()));
           let index = 1;
@@ -195,6 +209,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
         }
         if (event.id === RemoveSheetCommand.id) {
           event.cancel = true;
+          if (this.readOnly) return;
           const params = event.params as IRemoveSheetCommandParams | undefined;
           const sheet = params?.subUnitId && workbook.getSheetBySheetId(params.subUnitId);
           if (sheet) this.operationListener({ type: 'delete_sheet', sheet: sheet.getSheetName() });
@@ -202,6 +217,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
         }
         if (event.id === SetWorksheetNameCommand.id) {
           event.cancel = true;
+          if (this.readOnly) return;
           const params = event.params as ISetWorksheetNameCommandParams | undefined;
           const sheet = params?.subUnitId ? workbook.getSheetBySheetId(params.subUnitId) : workbook.getActiveSheet();
           if (sheet && params?.name) this.operationListener({ type: 'rename_sheet', sheet: sheet.getSheetName(), newName: params.name });
@@ -211,7 +227,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     this.subscriptions.push(this.univerAPI.addEvent(
       this.univerAPI.Event.CommandExecuted,
       ({ id, params }) => {
-        if (this.applyingRemote || !this.operationListener) {
+        if (this.applyingRemote || this.readOnly || !this.operationListener) {
           return;
         }
         if (id === SetRangeValuesMutation.id) {
@@ -316,6 +332,8 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
   private loadWorkbook(snapshot: WorkbookSnapshot, ranges: WorkbookRange[]): void {
     this.workbook = this.univerAPI.createWorkbook(toUniverWorkbook(snapshot, ranges));
     for (const range of ranges) this.applyWorkbookFeatures(range);
+    this.readOnly = snapshot.warnings?.some(warning => warning.feature === externalDataReadOnlyFeature) ?? false;
+    if (this.readOnly) this.workbook.setEditable(false);
     this.selectionSubscription = this.workbook.onSelectionChange((selections) => {
       const selection = selections.at(-1);
       const worksheet = this.workbook?.getActiveSheet();

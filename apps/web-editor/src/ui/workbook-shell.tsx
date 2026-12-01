@@ -16,13 +16,14 @@ export function WorkbookShell(props: { view: AppView; search?: (query: string) =
     <a class="skip-link" href="#spreadsheet">{t('skipToContent')}</a>
     <div id="app-shell" class="flex h-full min-h-0 flex-col overflow-hidden">
       <EditorHeader name={state().name === source('openingDocument') ? t('openingDocument') : state().name} kind={t('spreadsheet')} nameId="workbook-name" statusId="revision-status"
-        message={state().message} status={state().status} onActivity={props.view.activity.toggle} activityOpen={props.view.activity.open()}
+        message={state().externalDataReadOnly && ['ready', 'success'].includes(state().status) ? t('workbookReadOnly') : state().message} status={state().status} onActivity={props.view.activity.toggle} activityOpen={props.view.activity.open()}
         actions={<>
           <Show when={props.save}>{(save) => <FileActions saveID="save-workbook" disabled={!state().revision || Boolean(state().fileBusy) || ['conflict', 'recovery'].includes(state().status)} downloadAvailable={Boolean(props.download)} onSave={save()} onDownload={async () => props.download?.()}/>}</Show>
           <Show when={props.search}>{(search) => <DocumentSearch version={`${state().name}:${state().revision}:${state().status}`} search={search()} hint={t('searchSavedValuesAcrossAllSheetsIgnoringCase')}/>}</Show>
           <Show when={state().presence}><span id="ai-presence" class="max-w-40 truncate text-xs text-teal-800 max-sm:sr-only" role="status" aria-live="polite">{state().presence}</span></Show>
           <Show when={state().warning}><button type="button" class={quietButtonClass} aria-expanded={warningsOpen()} aria-controls="workbook-notices" onClick={() => setWarningsOpen(!warningsOpen())}>{t('compatibility')}</button></Show>
         </>}/>
+      <Show when={state().externalDataReadOnly}><p role="status" class="shrink-0 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-slate-800">{t('externalWorkbookReadOnly')}</p></Show>
       <Show when={state().warning} keyed>{(panel) => <div id="workbook-notices" hidden={!warningsOpen()}>
         <StatusPanel id="feature-warnings" panel={panel} initiallyExpanded onDismiss={() => { setWarningsOpen(false); props.view.dismiss('warning'); }}/>
       </div>}</Show>
