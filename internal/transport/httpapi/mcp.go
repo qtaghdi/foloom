@@ -387,6 +387,7 @@ func (s *Server) mcpServer() *mcp.Server {
 	})
 	s.addCreateWorkbookTool(server)
 	s.addDOCXTools(server)
+	s.addPresentationTools(server)
 	s.addFileTools(server)
 	return server
 }

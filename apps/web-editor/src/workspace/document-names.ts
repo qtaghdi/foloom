@@ -1,4 +1,4 @@
-export type CreatedDocumentKind = 'docx' | 'xlsx';
+export type CreatedDocumentKind = 'docx' | 'xlsx' | 'pptx';
 
 export function documentName(input: string, kind: CreatedDocumentKind): string | undefined {
   let name = input.trim().normalize('NFC');

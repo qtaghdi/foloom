@@ -37,6 +37,13 @@ func (s *Server) savedFile(ctx context.Context, input savedFileInput) (savedFile
 		content, err = s.docxSession.SavedFile(ctx, input.SessionID, input.BaseRevision)
 		name = filepath.Base(s.docxSession.SourcePath())
 		contentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	} else if s.presentation != nil && input.SessionID == s.presentation.ID() {
+		if input.BaseRevision > uint64(^uint(0)>>1) {
+			return savedFileReceipt{}, nil, "", fmt.Errorf("invalid revision")
+		}
+		content, err = s.presentation.Download(ctx, int(input.BaseRevision))
+		name = filepath.Base(s.presentation.Path())
+		contentType = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 	} else {
 		err = fmt.Errorf("document is closed or unknown")
 	}
