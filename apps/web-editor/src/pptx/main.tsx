@@ -4,12 +4,12 @@ import { z } from 'zod';
 import { downloadSavedDocument, startBrowserDownload } from '../transport/document-files';
 import { connectWorkspaceBridge, publishEditorState } from '../ui/workspace-bridge';
 import { EditorHeader, buttonClass as button, primaryButtonClass as primary } from '../ui/editor-chrome';
-import { initializeI18n, locale, source, t } from '../i18n';
+import { initializeI18n, source, t } from '../i18n';
+import { PlacementBoard, emuPerMM, maxCoordinate, minCoordinate } from './placement-board';
+import { objectSchema, type Geometry, type SlideObject } from './placement-types';
 import '../styles.css';
 import './presentation-desk.css';
 
-const geometrySchema = z.object({ x: z.number().int(), y: z.number().int(), cx: z.number().int().positive(), cy: z.number().int().positive() });
-const objectSchema = z.object({ id: z.number().int().positive(), name: z.string(), kind: z.enum(['shape', 'picture']), geometry: geometrySchema, aspectLocked: z.boolean() });
 const snapshotSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -20,8 +20,6 @@ const snapshotSchema = z.object({
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
-type Geometry = z.infer<typeof geometrySchema>;
-type SlideObject = z.infer<typeof objectSchema>;
 type TextEdit = { slide: number; run: number; expectedText: string; text: string };
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
@@ -33,7 +31,6 @@ const geometryFields = [
   { key: 'cx', label: 'slideObjectWidth' },
   { key: 'cy', label: 'slideObjectHeight' },
 ] as const;
-const emuPerMM = 36_000;
 
 const documentID = new URLSearchParams(window.location.search).get('document') ?? '';
 const scope = new URLSearchParams({ document: documentID });
@@ -53,16 +50,20 @@ function PresentationEditor() {
   const [snapshot, setSnapshot] = createSignal<Snapshot>();
   const [currentSlide, setCurrentSlide] = createSignal(1);
   const [draft, setDraft] = createSignal<Record<string, Edit>>({});
-  const [focusedObject, setFocusedObject] = createSignal('');
+  const [selectedObject, setSelectedObject] = createSignal<number>();
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal('');
   const [error, setError] = createSignal('');
-  const sizeFormat = () => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 });
   const dirty = () => Object.keys(draft()).length > 0;
   const state = () => ({ message: error() || message(), dirty: dirty(), busy: busy() });
   const publish = () => publishEditorState(state());
   const objectLabel = (object: SlideObject) => object.name || `${object.kind === 'picture' ? '그림' : '도형'} ${object.id}`;
   const slide = () => snapshot()?.slides.find(item => item.number === currentSlide());
+  const navigateSlide = (number: number) => {
+    if (number === currentSlide()) return;
+    setSelectedObject(undefined);
+    setCurrentSlide(number);
+  };
   const slideOrder = () => {
     const edit = draft().order;
     return edit && 'order' in edit ? edit.order : (snapshot()?.slides.map(item => item.number) ?? []);
@@ -104,7 +105,8 @@ function PresentationEditor() {
       const next = await request('/api/pptx');
       setSnapshot(next);
       setDraft({});
-      if (!next.slides.some(slide => slide.number === currentSlide())) setCurrentSlide(1);
+      if (!next.slides.some(slide => slide.number === currentSlide())) navigateSlide(1);
+      setSelectedObject(undefined);
       setMessage(source('presentationLoaded'));
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : '프레젠테이션을 불러올 수 없습니다.');
@@ -127,19 +129,9 @@ function PresentationEditor() {
     publish();
   };
 
-  const editGeometry = (object: SlideObject, axis: keyof Geometry, input: HTMLInputElement, finish: boolean) => {
-    const old = geometryValue(object);
-    const value = Math.round(input.valueAsNumber * emuPerMM);
-    const size = axis === 'cx' || axis === 'cy';
-    if (!Number.isFinite(value) || value < (size ? 1 : -2147483648) || value > 2147483647) {
-      if (!finish) return;
-      input.value = String(old[axis] / emuPerMM);
-      setError('개체 위치와 크기의 입력 범위를 확인하세요.');
-      publish();
-      return;
-    }
+  const stageGeometry = (object: SlideObject, geometry: Geometry) => {
+    if (busy() || snapshot()?.readOnly) return;
     const key = `object:${currentSlide()}:${object.id}`;
-    const geometry = { ...old, [axis]: value };
     setDraft(previous => {
       const next = { ...previous };
       if (geometryFields.every(field => geometry[field.key] === object.geometry[field.key])) delete next[key];
@@ -149,6 +141,20 @@ function PresentationEditor() {
     setError('');
     setMessage(dirty() ? source('presentationChangesPending') : '');
     publish();
+  };
+
+  const editGeometry = (object: SlideObject, axis: keyof Geometry, input: HTMLInputElement, finish: boolean) => {
+    const old = geometryValue(object);
+    const value = Math.round(input.valueAsNumber * emuPerMM);
+    const size = axis === 'cx' || axis === 'cy';
+    if (!Number.isFinite(value) || value < (size ? 1 : minCoordinate) || value > maxCoordinate) {
+      if (!finish) return;
+      input.value = String(old[axis] / emuPerMM);
+      setError('개체 위치와 크기의 입력 범위를 확인하세요.');
+      publish();
+      return;
+    }
+    stageGeometry(object, { ...old, [axis]: value });
   };
 
   const commit = async (base: Snapshot, operations: (Edit | StructureEdit)[], position: number) => {
@@ -162,7 +168,8 @@ function PresentationEditor() {
         body: JSON.stringify({ documentId: documentID, baseRevision: base.revision, operations }),
       });
       setSnapshot(next);
-      setCurrentSlide(position);
+      navigateSlide(position);
+      if (operations.some(operation => 'structure' in operation)) setSelectedObject(undefined);
       setDraft({});
       setMessage(source('presentationSaved'));
     } catch (problem) {
@@ -239,7 +246,7 @@ function PresentationEditor() {
             </div>
             <div class="presentation-slides">
               <For each={slideOrder()}>{(number, index) => (
-                <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => setCurrentSlide(number)}>
+                <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
                   <strong>{index() + 1}</strong>
                   <span>{deck().slides[number - 1]?.runs.find(value => value.trim()) || t('slideWithoutText')}</span>
                 </button>
@@ -251,7 +258,7 @@ function PresentationEditor() {
               <div class="presentation-stage-head">
                 <div>
                   <h2 id="slide-layout-heading">{t('slideNumber', { number: shownSlideNumber() })} · {t('slideLayout')}</h2>
-                  <p>{t('slideLayoutHint')}</p>
+                  <p id="placement-help">{t('slideLayoutHint')}{!deck().readOnly && deck().slideSize && Boolean(slide()?.objects.length) && ` ${t('slidePlacementHelp')}`}</p>
                 </div>
                 <Show when={slideOrder().length > 1 && !deck().readOnly}>
                   <div class="flex flex-wrap gap-2">
@@ -262,21 +269,10 @@ function PresentationEditor() {
                 </Show>
               </div>
               <Show when={deck().slideSize} fallback={<p class="presentation-no-size">{t('slideLayoutUnavailable')}</p>}>{size =>
-                <div class="presentation-board">
-                  <div class="presentation-canvas" style={{ 'aspect-ratio': `${size().widthEmu} / ${size().heightEmu}`, 'max-width': `min(42rem, ${Math.max(8, 27 * size().widthEmu / size().heightEmu)}rem)` }} aria-hidden="true">
-                    <For each={slide()?.objects}>{object => {
-                      const bounds = () => geometryValue(object);
-                      return <div class="presentation-object" data-kind={object.kind} data-focused={focusedObject() === `${currentSlide()}:${object.id}`} style={{
-                        left: `${100 * bounds().x / size().widthEmu}%`,
-                        top: `${100 * bounds().y / size().heightEmu}%`,
-                        width: `${100 * bounds().cx / size().widthEmu}%`,
-                        height: `${100 * bounds().cy / size().heightEmu}%`,
-                      }}><span>{objectLabel(object)}</span></div>;
-                    }}</For>
-                  </div>
-                  <Show when={!slide()?.objects.length}><p class="presentation-no-objects">{t('slideNoEditableObjects')}</p></Show>
-                  <p class="presentation-dimensions">{sizeFormat().format(size().widthEmu / emuPerMM)} × {sizeFormat().format(size().heightEmu / emuPerMM)} mm</p>
-                </div>
+                <Show when={slide()} keyed>{visible =>
+                  <PlacementBoard size={size()} objects={visible.objects} editable={!busy() && !deck().readOnly}
+                    selectedID={selectedObject()} label={objectLabel} geometry={geometryValue} onSelect={setSelectedObject} onChange={stageGeometry}/>
+                }</Show>
               }</Show>
             </section>
             <section aria-labelledby="slide-heading" class="presentation-inspector">
@@ -293,7 +289,7 @@ function PresentationEditor() {
               <Show when={(slide()?.objects.length ?? 0) > 0}>
                 <h3 class="mt-6 border-t border-slate-200 pt-4 font-semibold">{t('slideObjectGeometry')}</h3>
                 <For each={slide()?.objects}>{object => (
-                  <fieldset class="mt-3 rounded-md border border-slate-200 p-3" onFocusIn={() => setFocusedObject(`${currentSlide()}:${object.id}`)} onFocusOut={() => setFocusedObject('')} disabled={busy() || deck().readOnly}>
+                  <fieldset class="mt-3 rounded-md border border-slate-200 p-3" onFocusIn={() => setSelectedObject(object.id)} disabled={busy() || deck().readOnly}>
                     <legend class="max-w-full px-1 text-sm font-medium break-words">{objectLabel(object)}</legend>
                     <div class="grid grid-cols-2 gap-2">
                       <For each={geometryFields}>{field => (
