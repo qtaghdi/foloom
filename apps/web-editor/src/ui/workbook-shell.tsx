@@ -34,7 +34,7 @@ export function WorkbookShell(props: { view: AppView; search?: (query: string) =
           canLocate={(entry) => Boolean(entry.sheetTarget) && !['pending', 'conflict', 'recovery'].includes(state().status)}
           onLocate={(entry) => { if (entry.sheetTarget) props.view.locate(entry.sheetTarget); }}/></Show>
       </div>
-      <footer class="shrink-0 border-t border-slate-200 bg-white px-4 py-2 text-xs text-slate-500">{t('formulaResultsArePreviews')}</footer>
+      <footer class="shrink-0 border-t desk-editor-header px-4 py-1.5 text-xs text-slate-600">{t('formulaResultsArePreviews')}</footer>
     </div>
   </>;
 }

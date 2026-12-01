@@ -169,8 +169,14 @@ Publish animation intent, then commit at cell or batch granularity.
 - Keep HTTP and MCP App implementations behind the shared `WorkbookClient`
   contract. Revision state, write serialization, and subscription ownership
   belong in `WorkbookController`.
-- Use Tailwind CSS utilities for application-owned styling. Do not grow a
-  monolithic handwritten stylesheet.
+- Use Tailwind CSS utilities for local styling and scoped CSS for layout systems.
+  Follow the [document workbench](docs/ui-renewal.md) and [brand guide](docs/brand.md).
+- Give file navigation, the active document, and format-specific tools distinct
+  regions. Keep file creation and recovery together. Collapse file tools on
+  narrow screens with an accessible trigger and preserve mounted editors.
+- Put the active save state in the editor header. Retain pending indicators for
+  inactive tabs. Use real document data for previews and label constrained views
+  or examples at the point of use.
 - Keep the grid virtualized. Never render an entire large worksheet at once.
 - Keyboard navigation, range selection, copy and paste, undo, and accessible
   focus states are core behavior.

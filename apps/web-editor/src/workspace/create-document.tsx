@@ -8,6 +8,7 @@ type Props = {
   names: string[];
   copy?: boolean;
   onOpen: () => void;
+  onHiddenOpener: () => void;
   busy: boolean;
   disabled: boolean;
   error: string;
@@ -40,7 +41,8 @@ export function CreateDocument(props: Props) {
   const close = () => {
     dialog?.close();
     setOpen(false);
-    opener.focus({ preventScroll: true });
+    if (opener.getClientRects().length) opener.focus({ preventScroll: true });
+    else props.onHiddenOpener();
   };
   const show = () => {
     props.onOpen();

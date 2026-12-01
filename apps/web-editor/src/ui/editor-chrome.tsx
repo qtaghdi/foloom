@@ -11,9 +11,10 @@ export function EditorHeader(props: {
   name: string; kind: string; message: string; status: string;
   nameId: string; statusId: string; actions?: JSX.Element; onActivity?: () => void; activityOpen?: boolean;
 }) {
-  return <header class="app-toolbar flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-200 bg-white px-4 py-2 text-slate-900 sm:px-6">
-    <div class="flex min-w-0 flex-1 items-center gap-3">
-      <FoloomBrand symbolOnly/>
+  const embedded = new URLSearchParams(window.location.search).get('embedded') === '1';
+  return <header data-embedded={embedded} class="app-toolbar desk-editor-header flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-2 text-slate-900 sm:px-6">
+    <div class="desk-editor-identity flex min-w-0 items-center gap-3">
+      <span class="desk-editor-brand"><FoloomBrand symbolOnly/></span>
       <div class="flex min-w-0 items-center gap-3">
         <h1 id={props.nameId} class="min-w-0 truncate text-sm font-semibold sm:text-base" title={props.name}>{props.name}</h1>
         <span class="sr-only">{props.kind}</span>
@@ -23,7 +24,7 @@ export function EditorHeader(props: {
       <p id={props.statusId} class="revision-status min-w-0 text-xs text-slate-600" role="status" aria-live="polite" aria-atomic="true" data-state={props.status}>
         {localizeMessage(props.message)}
       </p>
-      <Show when={new URLSearchParams(window.location.search).get('embedded') !== '1'}><LocaleSelect/></Show>
+      <Show when={!embedded}><LocaleSelect/></Show>
       {props.actions}
       <Show when={props.onActivity}><button type="button" data-activity-toggle class={`${quietButtonClass} inline-flex items-center gap-2`} aria-expanded={props.activityOpen} aria-controls={props.activityOpen ? 'document-activity' : undefined} onClick={() => props.onActivity?.()}><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 12h4l2.5-6 3 12 2.5-6H20" stroke-linecap="round" stroke-linejoin="round"/></svg>{t('activity')}</button></Show>
     </div>
