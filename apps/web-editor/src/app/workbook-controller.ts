@@ -1,3 +1,4 @@
+import { externalDataReadOnlyFeature } from '../contracts';
 import { DocumentFileError, type DownloadedFile } from '../transport/document-files';
 import { source } from '../i18n/index';
 import { isWorksheetOperation } from '../contracts';
@@ -114,7 +115,10 @@ export class WorkbookController {
     })) };
   }
 
-  async save(): Promise<boolean> { return Boolean(await this.fileAction(false)); }
+  async save(): Promise<boolean> {
+    if (this.snapshot?.warnings?.some(warning => warning.feature === externalDataReadOnlyFeature)) return false;
+    return Boolean(await this.fileAction(false));
+  }
 
   async download(): Promise<DownloadedFile | undefined> {
     const result = await this.fileAction(true);
