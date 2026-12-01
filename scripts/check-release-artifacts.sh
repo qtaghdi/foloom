@@ -42,6 +42,8 @@ for target in $release_targets; do
     "$package_name/docs/getting-started.md" \
     "$package_name/docs/format-support.md" \
     "$package_name/docs/docx-editing.md" \
+    "$package_name/docs/pptx-editing.md" \
+    "$package_name/docs/ppt-import.md" \
     "$package_name/docs/host-compatibility.md" \
     "$package_name/docs/security.md" \
     "$package_name/docs/brand.md" \

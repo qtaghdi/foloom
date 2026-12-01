@@ -23,6 +23,12 @@ package_directory="$temporary_root/foloom_${version}_${host_os}_${host_arch}"
 binary="$package_directory/foloom"
 workbook="$temporary_root/release fixture.xlsx"
 cp "$repository_root/testdata/xlsx/compatibility/libreoffice.xlsx" "$workbook"
+word_document="$temporary_root/Word smoke.docx"
+presentation="$temporary_root/PowerPoint smoke.pptx"
+cp "$repository_root/testdata/docx/compatibility/generated-basic.docx" "$word_document"
+cp "$repository_root/internal/formats/pptx/starter.pptx" "$presentation"
+"$binary" -check "$word_document" | grep -F "DOCX 검사 통과" >/dev/null
+"$binary" -check "$presentation" | grep -F "PPTX 검사 통과" >/dev/null
 
 "$binary" -version | grep -F "foloom $version" >/dev/null
 "$binary" -check "$workbook" | grep -F "Workbook check passed" >/dev/null
