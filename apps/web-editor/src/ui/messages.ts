@@ -3,7 +3,7 @@ import type { FeatureWarning } from '../contracts';
 
 const featureMessages: Record<string, string> = {
   'worksheet protection': '보호된 시트에서는 셀에 잠금 해제가 명시된 병합되지 않은 칸의 값과 수식만 편집합니다. 보호 범위, 상속 서식, 구조 변경은 제한될 수 있습니다.',
-  'formula calculation': '수식은 원본에 저장합니다. 서버 값은 기존 계산 결과이거나 없을 수 있으며, 화면의 계산 결과는 Excel 등에서 다시 계산하기 전까지 미리보기입니다.',
+  'formula calculation': '수식은 저장합니다. 편집 뒤에는 이전 계산값을 지우며 화면의 수식 결과는 LibreOffice나 Excel에서 다시 계산하기 전까지 미리보기입니다.',
   charts: '지원하는 차트의 미리보기·이동·크기·삭제와 AI의 기존 차트 제목 변경을 제공합니다. 차트의 모든 편집 기능을 재현하지는 않습니다.',
   images: '기존 이미지를 표시하고 이동·크기·삭제를 저장합니다. 새 이미지 삽입은 아직 지원하지 않습니다.',
   'conditional formatting': '조건부 서식은 원본에 보존하며 일반 셀·텍스트·순위·색상·데이터 막대 규칙을 표시합니다. 일부 고급 규칙은 화면에 나타나지 않을 수 있습니다.',

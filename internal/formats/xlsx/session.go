@@ -317,7 +317,8 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	formulaWorkbook := s.hasFormulas || introducesFormula(operations)
-	if formulaWorkbook && affectsFormulaResults(operations) {
+	invalidateFormulas := formulaWorkbook && affectsFormulaResults(operations)
+	if invalidateFormulas {
 		if err := requestNativeRecalculation(s.file); err != nil {
 			return Snapshot{}, err
 		}
@@ -329,6 +330,21 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	nextContent, err = preserveValidationDisplayAttributes(validationDisplay, nextContent)
 	if err != nil {
 		return Snapshot{}, err
+	}
+	if invalidateFormulas {
+		var changed bool
+		nextContent, changed, err = clearFormulaCaches(nextContent)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if changed {
+			updated, err := excelize.OpenReader(bytes.NewReader(nextContent))
+			if err != nil {
+				return Snapshot{}, fmt.Errorf("reload candidate without formula caches: %w", err)
+			}
+			_ = candidate.Close()
+			candidate, s.file = updated, updated
+		}
 	}
 	// Identical persisted bytes are not a new document state. Keeping the
 	// revision and both history stacks stable prevents false browser conflicts.
@@ -499,6 +515,16 @@ func (s *Session) RestoreHistory(baseRevision uint64, actor, direction string) (
 	s.redoHistory = nextRedo
 	s.validationDisplay = validationDisplay
 	s.protections = protections
+	s.hasFormulas = false
+	for _, worksheet := range worksheets {
+		if worksheetFormulaElement.Match(worksheet) {
+			s.hasFormulas = true
+			break
+		}
+	}
+	if s.hasFormulas {
+		s.ensureFormulaWarningLocked()
+	}
 	s.revision = nextRevision
 	if historyCommitErr != nil {
 		s.addHistoryWarningLocked(historyCommitErr)
@@ -619,7 +645,7 @@ func introducesFormula(operations []Operation) bool {
 func affectsFormulaResults(operations []Operation) bool {
 	for _, operation := range operations {
 		switch operation.Type {
-		case "set_cell", "set_formula", "paste_range", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet":
+		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet":
 			return true
 		}
 	}
@@ -627,11 +653,12 @@ func affectsFormulaResults(operations []Operation) bool {
 }
 
 func requestNativeRecalculation(file *excelize.File) error {
-	yes := true
+	yes, no := true, false
 	if err := file.SetCalcProps(&excelize.CalcPropsOptions{
 		FullCalcOnLoad: &yes,
 		CalcOnSave:     &yes,
 		ForceFullCalc:  &yes,
+		CalcCompleted:  &no,
 	}); err != nil {
 		return fmt.Errorf("request native formula recalculation: %w", err)
 	}
@@ -646,7 +673,7 @@ func (s *Session) ensureFormulaWarningLocked() {
 	}
 	s.warnings = append([]FeatureWarning{{
 		Feature: "formula calculation",
-		Message: "formula expressions are stored, but server values are cached or unavailable; browser results are previews until a native spreadsheet application recalculates the workbook",
+		Message: "formula expressions are stored; potentially stale formula values are removed after edits, and browser results are previews until native recalculation",
 	}}, s.warnings...)
 }
 
