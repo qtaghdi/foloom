@@ -41,6 +41,7 @@ test('complete browser and self-contained MCP App assets pass verification', () 
   mkdirSync(resolve(directory, 'assets'));
   writeFileSync(resolve(directory, 'assets/style.css'), 'body{}');
   writeFileSync(resolve(directory, 'assets/app.js'), '0');
+  writeFileSync(resolve(directory, 'pptx.html'), '<title>PPTX</title><link href="/assets/style.css"><script src="/assets/app.js"></script>');
   writeFileSync(resolve(directory, 'docx.html'), '<title>DOCX</title><link href="/assets/style.css"><script src="/assets/app.js"></script>');
   const result = run(directory);
   assert.equal(result.status, 0, result.stderr);

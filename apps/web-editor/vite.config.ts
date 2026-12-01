@@ -9,7 +9,7 @@ export default defineConfig({
   },
   build: {
     emptyOutDir: true,
-    rollupOptions: { input: ['index.html', 'docx.html'] },
+    rollupOptions: { input: ['index.html', 'docx.html', 'pptx.html'] },
     minify: 'terser',
     outDir: '../../internal/transport/httpapi/static',
     terserOptions: {
