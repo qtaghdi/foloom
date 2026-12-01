@@ -40,6 +40,14 @@ export function bindToolbarAccessibility(container: HTMLElement): () => void {
     // hands focus from sheet-bar buttons to its hidden cell editor.
     sheetButton?.setAttribute(EMBED_INTERACTION_BOUNDARY_OWNER_ATTRIBUTE, 'foloom-add-sheet');
     if (sheetButton) sheetButton.dataset.workspaceAddSheet = '';
+    if (sheetBeforeKeyboardAdd !== undefined) {
+      const selected = container.querySelector<HTMLElement>(activeWorksheet);
+      if (selected?.dataset.id && selected.dataset.id !== sheetBeforeKeyboardAdd) {
+        sheetBeforeKeyboardAdd = undefined;
+        if (doc.hasFocus() && (doc.activeElement === doc.body || doc.activeElement === sheetButton ||
+          doc.activeElement?.matches('[data-u-comp="editor"]'))) selected.focus({ preventScroll: true });
+      }
+    }
 
     const more = container.querySelector(overflowTrigger);
     more?.setAttribute('aria-label', '서식 도구 더보기');

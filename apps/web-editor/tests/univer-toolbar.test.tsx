@@ -55,9 +55,10 @@ it('styles history commands as labeled icons without replacing command handlers 
   dispose(); container.remove();
 });
 
-it('labels the existing worksheet add control and transfers the keyboard action to it', () => {
+it('labels the existing worksheet add control and transfers the keyboard action to it', async () => {
   const container = document.createElement('div');
-  container.innerHTML = '<button data-u-comp="sheet-bar-append-button"><svg class="univerjs-icon-increase-icon"/></button>';
+  container.innerHTML = `<button data-u-comp="sheet-bar-append-button"><svg class="univerjs-icon-increase-icon"/></button>
+    <div data-u-comp="slide-tab-item" data-id="sheet-1" role="tab" tabindex="0" aria-selected="true">Sheet1</div>`;
   document.body.append(container);
   const button = container.querySelector('button')!;
   const activate = vi.fn();
@@ -70,6 +71,16 @@ it('labels the existing worksheet add control and transfers the keyboard action 
     expect(activate).toHaveBeenCalledOnce();
     button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
     expect(activate).toHaveBeenCalledOnce();
+    const tab = container.querySelector<HTMLElement>('[role="tab"]')!;
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    try {
+      tab.dataset.id = 'sheet-2';
+      tab.replaceWith(tab.cloneNode(true));
+      await Promise.resolve();
+      expect(document.activeElement).toBe(container.querySelector('[role="tab"]'));
+    } finally {
+      focus.mockRestore();
+    }
     button.disabled = true;
     button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
     expect(activate).toHaveBeenCalledOnce();
