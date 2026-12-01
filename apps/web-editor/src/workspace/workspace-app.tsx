@@ -2,6 +2,7 @@ import { FoloomBrand } from '../brand/brand';
 import { RecoveryPanel } from './recovery-panel';
 import { recoveryRoute } from '../transport/docx-recovery';
 import { CreateDocument } from './create-document';
+import type { CreatedDocumentKind } from './document-names';
 import { LocaleSelect } from '../i18n/locale-select';
 import { StatusPanel } from '../ui/status-panel';
 import { problemMessage } from '../ui/messages';
@@ -104,25 +105,8 @@ export function WorkspaceApp() {
     } catch (problem) { if (!disposed) setError(problem instanceof Error ? problem.message : t('theFileCouldNotBeOpened')); }
     finally { if (!disposed) setOpening(false); }
   };
-  const createPresentation = async () => {
-    const name = window.prompt('새 PPTX 파일 이름', '프레젠테이션.pptx');
-    if (!name?.trim() || opening()) return;
-    setOpening(true);
-    setError('');
-    try {
-      const opened = documentSchema.parse(await request('/api/documents/new-pptx', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }),
-      }));
-      if (disposed) return;
-      mutationVersion++;
-      setDocuments(previous => [...previous, opened]);
-      select(opened.id);
-    } catch (problem) {
-      if (!disposed) setError(problem instanceof Error ? problem.message : t('theFileOperationFailed'));
-    } finally { if (!disposed) setOpening(false); }
-  };
   const activeDOCX = () => documents().find(item => item.id === active() && item.kind === 'docx');
-  const createDocument=async(name:string, copySource?:OpenDocument):Promise<boolean>=>{
+  const createDocument=async(name:string, kind:CreatedDocumentKind, copySource?:OpenDocument):Promise<boolean>=>{
     if(opening())return false;setOpening(true);mutationVersion++;setError('');
     try{
       let payload: {name: string; sessionId?: string; baseRevision?: number} = {name};
@@ -131,7 +115,7 @@ export function WorkspaceApp() {
           .parse(await request(`/api/docx?document=${encodeURIComponent(copySource.id)}`));
         payload = {name, sessionId: session.id, baseRevision: session.revision};
       }
-      const opened=documentSchema.parse(await request(copySource ? '/api/documents/copy-docx' : '/api/documents/new-docx',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));
+      const opened=documentSchema.parse(await request(copySource ? '/api/documents/copy-docx' : `/api/documents/new-${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}));
       if(disposed)return false;setDocuments(previous=>[...previous,opened]);select(opened.id);return true;
     }catch(problem){if(!disposed)setError(problem instanceof Error?problem.message:t('theFileOperationFailed'));return false;}
     finally{if(!disposed)setOpening(false);}
@@ -217,9 +201,10 @@ export function WorkspaceApp() {
       <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <input ref={fileInput} id="workspace-file-input" type="file" accept=".xlsx,.docx,.pptx" multiple class="hidden" disabled={opening() || documents().length >= 8} onChange={event => { const files = [...event.currentTarget.files ?? []]; event.currentTarget.value = ''; void uploadFiles(files); }}/>
         <button id="workspace-file-picker" type="button" class={primaryButtonClass} disabled={opening() || documents().length >= 8} onClick={() => fileInput?.click()}>{opening() ? t('opening') : t('chooseLocalFiles')}</button>
-        <CreateDocument onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={createDocument}/>
-        <button type="button" class={buttonClass} disabled={opening() || documents().length >= 8} onClick={() => void createPresentation()}>새 PPTX</button>
-        <Show when={activeDOCX()} keyed>{source=><CreateDocument copy onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,source)}/>}</Show>
+        <CreateDocument onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx')}/>
+        <CreateDocument kind="xlsx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'xlsx')}/>
+        <CreateDocument kind="pptx" onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'pptx')}/>
+        <Show when={activeDOCX()} keyed>{source=><CreateDocument copy onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx',source)}/>}</Show>
         <p class="max-w-2xl text-xs leading-5 text-slate-500">{t('workingCopyHint')}</p>
       </div>
       <details class="mt-2"><summary class="editor-action w-fit cursor-pointer rounded text-xs text-slate-600 focus-visible:outline-2 focus-visible:outline-teal-700">{t('openByPath')}</summary>

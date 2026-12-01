@@ -1341,14 +1341,20 @@ HTTP·MCP는 `insert_chart`에 현재 문단 ID와
 지정된 경우, 목록·개체·필드, 명시적 페이지 또는 구역 경계, 보호된 범위,
 캡션 인접 위치는 이동에서 제외합니다.
 
-삽입의 `차트 편집`에서 단일 계열의 직접 수치를 저장하는 기본 차트는
-`편집할 차트 데이터` 목록을 표시합니다. 한 값을 선택해 숫자를 변경합니다.
-HTTP·MCP는 `update_chart_value`에 현재 차트의 run ID와
-`chartValue: { point, expectedValue, value }`를 보냅니다. `point`는 0부터
-시작하고 두 값은 십진 문자열입니다. 한 계열의 수치는 최대 32개, 수치의
-절댓값은 10¹⁵까지 지원합니다. 제목·범주·다른 값·차트 관계는 그대로
-유지됩니다. 수식·통합 문서·외부 참조·공유 chart part를 가진 차트의 데이터는
-보호합니다. [Office Open XML 직접 수치](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.numberliteral)를 사용합니다.
+삽입의 `차트 편집`에서 편집할 차트, 계열과 값을 선택합니다. 지원하는
+2차원 막대·꺾은선 차트는 최대 8개 계열을 표시합니다. 차트의 참조가 단일
+내장 XLSX의 연속된 행 또는 열에 있는 숫자 셀을 가리키면 선택한 셀과 차트
+캐시를 한 번에 저장합니다. 다른 계열·워크시트·스타일과 관계 파일을 유지합니다.
+캐시와 셀 값이 서로 다르거나 참조가 수식·보호된 워크시트·공유 데이터·외부
+파일을 사용하면 값 편집을 제공하지 않습니다.
+
+HTTP·MCP에서 `chartSeries`가 있는 차트는 `update_chart_value`에 현재 차트의
+run ID와 `chartValue: { series, point, expectedValue, value }`를 보냅니다.
+단일 직접 계열이 반환하는 `chartValues`에는 기존대로 `series`를 생략할 수
+있습니다. `series`와 `point`는 0부터 시작하고 두 값은 십진 문자열입니다.
+한 계열의 수치는 최대 32개, 수치의 절댓값은 10¹⁵까지 지원합니다. 저장한
+차트 값과 내장 셀은 서버 실행 취소와 다시 실행에서 함께 복원됩니다.
+[Office Open XML 직접 수치](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.numberliteral)를 사용합니다.
 
 삽입의 `도형`에서 `인라인 사각형 삽입`을 누르고 저장하면 선택한 본문 문단의
 끝에 기본 사각형을 넣습니다. HTTP·MCP는 편집 가능한 본문 문단 ID와

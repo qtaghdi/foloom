@@ -10,8 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/qtaghdi/foloom/internal/formats/pptx"
@@ -164,21 +162,18 @@ func decodePresentationRequest(w http.ResponseWriter, r *http.Request, input any
 }
 
 func (s *Server) newPresentation(w http.ResponseWriter, r *http.Request) {
-	defer r.Body.Close()
-	var input struct {
-		Name string `json:"name"`
+	if s.scoped {
+		http.NotFound(w, r)
+		return
 	}
-	if err := decodePresentationRequest(w, r, &input, 4096); err != nil {
+	input, err := readNewDocumentName(w, r)
+	if err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	name := strings.TrimSpace(input.Name)
-	if filepath.Ext(name) == "" {
-		name += ".pptx"
-	}
-	if !strings.EqualFold(filepath.Ext(name), ".pptx") || name == ".pptx" || len(name) > 240 || !utf8.ValidString(name) ||
-		strings.ContainsAny(name, `/\:`) || strings.ContainsFunc(name, unicode.IsControl) {
-		writeError(w, http.StatusBadRequest, fmt.Errorf("새 PPTX 파일 이름을 확인하세요"))
+	name, err := documentName(input, ".pptx")
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	s.openMu.Lock()
@@ -206,7 +201,7 @@ func (s *Server) newPresentation(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_ = os.RemoveAll(dir)
-	writeError(w, http.StatusBadRequest, err)
+	writeError(w, http.StatusBadRequest, fmt.Errorf("새 프레젠테이션의 작업 복사본을 만들지 못했습니다"))
 }
 
 type presentationPath struct {

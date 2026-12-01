@@ -190,6 +190,7 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 	type chartPreview struct {
 		title  string
 		values []string
+		series []ChartSeriesPreview
 	}
 	previews := map[string]chartPreview{}
 	for index := range blocks {
@@ -215,8 +216,17 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 				if title != nil {
 					preview.title = title.text.String()
 					if editable {
-						for _, point := range literalChartValues(title, data) {
-							preview.values = append(preview.values, point.text.String())
+						available := p.editableChartData(title, filename, data)
+						for _, entry := range available.series {
+							series := ChartSeriesPreview{Name: entry.name, Values: make([]string, len(entry.points))}
+							for i, point := range entry.points {
+								series.Values[i] = point.text.String()
+							}
+							if len(available.series) == 1 && available.workbook == nil {
+								preview.values = series.Values
+							} else {
+								preview.series = append(preview.series, series)
+							}
 						}
 					}
 				}
@@ -230,6 +240,7 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 				if editable {
 					run.Object.ChartFrame, _ = inlineChartFrame(t.run, p.document)
 					run.Object.ChartValues = preview.values
+					run.Object.ChartSeries = preview.series
 				}
 			}
 		}
