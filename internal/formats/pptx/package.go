@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -35,16 +36,21 @@ type slidePart struct {
 	objects []objectPart
 }
 
-func readPackage(data []byte) (*zip.Reader, []slidePart, bool, error) {
+type packageMetadata struct {
+	signed bool
+	size   SlideSize
+}
+
+func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error) {
 	if len(data) > MaxFileSize {
-		return nil, nil, false, fmt.Errorf("PPTX 파일 한도를 초과했습니다")
+		return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 파일 한도를 초과했습니다")
 	}
 	reader, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
-		return nil, nil, false, fmt.Errorf("PPTX 패키지를 열 수 없습니다: %w", err)
+		return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 패키지를 열 수 없습니다: %w", err)
 	}
 	if len(reader.File) > 4000 {
-		return nil, nil, false, fmt.Errorf("PPTX 구성 파일 수 한도를 초과했습니다")
+		return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 구성 파일 수 한도를 초과했습니다")
 	}
 	parts := make(map[string]*zip.File, len(reader.File))
 	var total uint64
@@ -53,62 +59,62 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, bool, error) {
 		name := strings.TrimSuffix(file.Name, "/")
 		if name == "." || !validName(name) || parts[file.Name] != nil || file.Flags&1 != 0 ||
 			(file.Mode().Type() != 0 && !file.FileInfo().IsDir()) {
-			return nil, nil, false, fmt.Errorf("지원하지 않는 PPTX 구성 파일입니다")
+			return nil, nil, packageMetadata{}, fmt.Errorf("지원하지 않는 PPTX 구성 파일입니다")
 		}
 		if file.UncompressedSize64 > 32<<20 {
-			return nil, nil, false, fmt.Errorf("PPTX 구성 파일 크기 한도를 초과했습니다")
+			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 구성 파일 크기 한도를 초과했습니다")
 		}
 		total += file.UncompressedSize64
 		if total > 128<<20 {
-			return nil, nil, false, fmt.Errorf("PPTX 압축 해제 한도를 초과했습니다")
+			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 압축 해제 한도를 초과했습니다")
 		}
 		parts[file.Name] = file
 		signed = signed || strings.HasPrefix(strings.ToLower(name), "_xmlsignatures/")
 	}
 	rels, err := readRelationships(parts["_rels/.rels"])
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, packageMetadata{}, err
 	}
 	for _, rel := range rels {
 		signed = signed || rel.Type == "http://schemas.openxmlformats.org/package/2006/relationships/digital-signature/origin"
 	}
 	main, err := presentationPart(parts, rels)
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, packageMetadata{}, err
 	}
-	names, err := resolveSlides(parts, main)
+	names, size, err := resolveSlides(parts, main)
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, packageMetadata{}, err
 	}
 	slides := make([]slidePart, 0, len(names))
 	var count, textSize int
 	for _, name := range names {
 		data, err := readPart(parts[name], 4<<20)
 		if err != nil {
-			return nil, nil, false, err
+			return nil, nil, packageMetadata{}, err
 		}
 		runs, err := scanSlide(data)
 		if err != nil {
-			return nil, nil, false, err
+			return nil, nil, packageMetadata{}, err
 		}
 		count += len(runs)
 		for _, run := range runs {
 			textSize += len(run.text)
 		}
 		if count > 12000 || textSize > 2<<20 {
-			return nil, nil, false, fmt.Errorf("PPTX 텍스트 한도를 초과했습니다")
+			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 텍스트 한도를 초과했습니다")
 		}
 		objects, err := scanSlideObjects(data)
 		if err != nil {
-			return nil, nil, false, err
+			return nil, nil, packageMetadata{}, err
 		}
 		count += len(objects)
 		if count > 12000 {
-			return nil, nil, false, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
+			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
 		}
 		slides = append(slides, slidePart{name: name, runs: runs, objects: objects})
 	}
-	return reader, slides, signed, nil
+	return reader, slides, packageMetadata{signed: signed, size: size}, nil
 }
 
 func validName(name string) bool {
@@ -215,13 +221,17 @@ func presentationPart(parts map[string]*zip.File, rels []relationship) (string, 
 	return "", fmt.Errorf("일반 PPTX 프레젠테이션만 열 수 있습니다")
 }
 
-func resolveSlides(parts map[string]*zip.File, main string) ([]string, error) {
+func resolveSlides(parts map[string]*zip.File, main string) ([]string, SlideSize, error) {
 	data, err := readPart(parts[main], 2<<20)
 	if err != nil {
-		return nil, err
+		return nil, SlideSize{}, err
 	}
 	var presentation struct {
-		XMLName    xml.Name `xml:"http://schemas.openxmlformats.org/presentationml/2006/main presentation"`
+		XMLName xml.Name `xml:"http://schemas.openxmlformats.org/presentationml/2006/main presentation"`
+		Sizes   []struct {
+			Width  string `xml:"cx,attr"`
+			Height string `xml:"cy,attr"`
+		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldSz"`
 		SlideLists []struct {
 			Slides []struct {
 				Rel string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
@@ -229,17 +239,25 @@ func resolveSlides(parts map[string]*zip.File, main string) ([]string, error) {
 		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldIdLst"`
 	}
 	if err := xml.Unmarshal(data, &presentation); err != nil {
-		return nil, err
+		return nil, SlideSize{}, err
+	}
+	var size SlideSize
+	if len(presentation.Sizes) == 1 {
+		width, widthErr := strconv.ParseInt(presentation.Sizes[0].Width, 10, 32)
+		height, heightErr := strconv.ParseInt(presentation.Sizes[0].Height, 10, 32)
+		if widthErr == nil && heightErr == nil && width > 0 && height > 0 {
+			size = SlideSize{WidthEMU: int32(width), HeightEMU: int32(height)}
+		}
 	}
 	if len(presentation.SlideLists) == 0 {
-		return nil, nil
+		return nil, size, nil
 	}
 	if len(presentation.SlideLists) != 1 || len(presentation.SlideLists[0].Slides) > 300 {
-		return nil, fmt.Errorf("지원하는 슬라이드 목록 한도를 초과했습니다")
+		return nil, SlideSize{}, fmt.Errorf("지원하는 슬라이드 목록 한도를 초과했습니다")
 	}
 	rels, err := readRelationships(parts[path.Join(path.Dir(main), "_rels", path.Base(main)+".rels")])
 	if err != nil {
-		return nil, err
+		return nil, SlideSize{}, err
 	}
 	names := make(map[string]string)
 	for _, rel := range rels {
@@ -248,7 +266,7 @@ func resolveSlides(parts map[string]*zip.File, main string) ([]string, error) {
 		}
 		name, err := relationshipTarget(path.Dir(main), rel)
 		if err != nil {
-			return nil, err
+			return nil, SlideSize{}, err
 		}
 		names[rel.ID] = name
 	}
@@ -257,12 +275,12 @@ func resolveSlides(parts map[string]*zip.File, main string) ([]string, error) {
 	for _, entry := range presentation.SlideLists[0].Slides {
 		name := names[entry.Rel]
 		if name == "" || seen[name] || parts[name] == nil {
-			return nil, fmt.Errorf("슬라이드 관계를 확인할 수 없습니다")
+			return nil, SlideSize{}, fmt.Errorf("슬라이드 관계를 확인할 수 없습니다")
 		}
 		seen[name] = true
 		slides = append(slides, name)
 	}
-	return slides, nil
+	return slides, size, nil
 }
 
 func scanSlide(data []byte) ([]textRun, error) {

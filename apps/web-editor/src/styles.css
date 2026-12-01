@@ -8,6 +8,7 @@
 @import "@univerjs/sheets-numfmt-ui/lib/index.css";
 @import "@univerjs/sheets-formula-ui/lib/index.css";
 @import "@univerjs/sheets-data-validation-ui/lib/index.css";
+@import "./workspace/workbench.css";
 
 @theme {
   --color-teal-50: #EDF4F1;
@@ -302,4 +303,17 @@
   [data-docx-app] .docx-table { overflow: visible; }
   [data-docx-app] img { break-inside: avoid; }
   [data-docx-app] [data-docx-print-text] { display: inline !important; }
+}
+
+.desk-writing-tool-trigger { display: none; }
+@media (max-width: 42rem) {
+  .desk-writing-tool-trigger {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    padding: 0.25rem 1rem;
+    border-bottom: 1px solid var(--desk-line);
+    background: var(--desk-rail);
+  }
+  #desk-writing-tools[data-expanded="false"] { display: none; }
 }

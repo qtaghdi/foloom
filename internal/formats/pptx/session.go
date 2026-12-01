@@ -26,11 +26,17 @@ var starter []byte
 var ErrConflict = errors.New("프레젠테이션이 변경되었습니다. 다시 연 다음 변경 사항을 확인하세요")
 
 type Snapshot struct {
-	ID       string  `json:"id"`
-	Name     string  `json:"name"`
-	Revision int     `json:"revision"`
-	Slides   []Slide `json:"slides"`
-	ReadOnly bool    `json:"readOnly"`
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Revision  int        `json:"revision"`
+	Slides    []Slide    `json:"slides"`
+	ReadOnly  bool       `json:"readOnly"`
+	SlideSize *SlideSize `json:"slideSize,omitempty"`
+}
+
+type SlideSize struct {
+	WidthEMU  int32 `json:"widthEmu"`
+	HeightEMU int32 `json:"heightEmu"`
 }
 type Operation struct {
 	Slide        int                 `json:"slide,omitempty"`
@@ -56,6 +62,7 @@ type Session struct {
 	checksum     [32]byte
 	slides       []slidePart
 	signed       bool
+	size         SlideSize
 	closed       bool
 }
 
@@ -74,7 +81,7 @@ func Open(ctx context.Context, filename string) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, slides, signed, err := readPackage(data)
+	_, slides, metadata, err := readPackage(data)
 	if err != nil {
 		return nil, err
 	}
@@ -83,14 +90,14 @@ func Open(ctx context.Context, filename string) (*Session, error) {
 		return nil, err
 	}
 	return &Session{id: hex.EncodeToString(id[:]), filename: real, revision: 1,
-		data: data, checksum: sha256.Sum256(data), slides: slides, signed: signed}, nil
+		data: data, checksum: sha256.Sum256(data), slides: slides, signed: metadata.signed, size: metadata.size}, nil
 }
 
 func Create(ctx context.Context, filename string) (*Session, error) {
 	if !filepath.IsAbs(filename) || !strings.EqualFold(filepath.Ext(filename), ".pptx") {
 		return nil, fmt.Errorf("새 PPTX 파일의 절대 경로를 입력하세요")
 	}
-	_, slides, signed, err := readPackage(starter)
+	_, slides, metadata, err := readPackage(starter)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +115,7 @@ func Create(ctx context.Context, filename string) (*Session, error) {
 		return nil, err
 	}
 	return &Session{id: hex.EncodeToString(id[:]), filename: filename, revision: 1, data: starter,
-		checksum: sha256.Sum256(starter), slides: slides, signed: signed}, nil
+		checksum: sha256.Sum256(starter), slides: slides, signed: metadata.signed, size: metadata.size}, nil
 }
 
 func (s *Session) Path() string { return s.filename }
@@ -143,7 +150,12 @@ func (s *Session) snapshot() Snapshot {
 		}
 		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects}
 	}
-	return Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed}
+	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed}
+	if s.size.WidthEMU > 0 {
+		size := s.size
+		snapshot.SlideSize = &size
+	}
+	return snapshot
 }
 
 func (s *Session) Download(ctx context.Context, revision int) ([]byte, error) {
