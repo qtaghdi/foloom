@@ -1108,6 +1108,15 @@ export const catalog = {
   "documentNameTaken": {"ko":"같은 이름의 문서가 열려 있습니다. 다른 이름을 지정하세요.", "en":"A document with this name is already open. Choose another name.", "ja":"同じ名前の文書が開いています。別の名前にしてください。", "zh-CN":"同名文档已打开。请使用其他名称。"},
   "createdFileName": {"ko":"만들 파일", "en":"File to create", "ja":"作成するファイル", "zh-CN":"将创建的文件"},
   "createDocument": {"ko":"문서 만들기", "en":"Create document", "ja":"文書を作成", "zh-CN":"创建文档"},
+  "worksheetSaving": {"ko":"워크시트 변경 저장 중", "en":"Saving worksheet change", "ja":"ワークシートの変更を保存中", "zh-CN":"正在保存工作表更改"},
+  "worksheetNameInvalid": {"ko":"사용할 수 없는 워크시트 이름입니다", "en":"invalid worksheet name", "ja":"使用できないワークシート名です", "zh-CN":"工作表名称无效"},
+  "worksheetNameTaken": {"ko":"같은 이름의 워크시트가 이미 있습니다", "en":"a worksheet with that name already exists", "ja":"同じ名前のワークシートが既にあります", "zh-CN":"已存在同名工作表"},
+  "worksheetLastVisible": {"ko":"표시된 마지막 워크시트는 삭제할 수 없습니다", "en":"the last visible worksheet cannot be deleted", "ja":"最後の表示ワークシートは削除できません", "zh-CN":"无法删除最后一个可见工作表"},
+  "worksheetTableDelete": {"ko":"구조화된 표가 있는 워크시트는 삭제할 수 없습니다", "en":"worksheets with structured tables cannot be deleted", "ja":"構造化テーブルがあるワークシートは削除できません", "zh-CN":"无法删除包含结构化表的工作表"},
+  "worksheetReference": {"ko":"통합 문서의 수식 또는 이름이 이 워크시트를 참조할 수 있습니다", "en":"a workbook formula or named range may reference this worksheet", "ja":"ブック内の数式または名前付き範囲がこのワークシートを参照している可能性があります", "zh-CN":"工作簿公式或命名区域可能引用此工作表"},
+  "worksheetDependency": {"ko":"다른 통합 문서 항목이 이 워크시트를 참조합니다", "en":"another workbook item references this worksheet", "ja":"ブック内の別の項目がこのワークシートを参照しています", "zh-CN":"工作簿中的其他项目引用此工作表"},
+  "worksheetDependencyUnverified": {"ko":"워크시트에 대한 참조를 확인할 수 없습니다", "en":"worksheet dependencies could not be verified", "ja":"ワークシートの参照を確認できませんでした", "zh-CN":"无法验证工作表的依赖项"},
+  "workbookStructureProtected": {"ko":"통합 문서 구조가 보호되어 있습니다", "en":"workbook structure is protected", "ja":"ブックの構造は保護されています", "zh-CN":"工作簿结构受到保护"},
   "newDocumentCopy": {"ko":"새 문서 작업 복사본", "en":"New document working copy", "ja":"新規文書の作業用コピー", "zh-CN":"新文档工作副本"}
 } as const;
 export type MessageKey = keyof typeof catalog;

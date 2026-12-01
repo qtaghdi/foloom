@@ -89,6 +89,16 @@ export function DocumentShapeToolbar(props:{
     ?block.paragraph.runs.filter(run=>run.object?.editable&&run.object.line):[]).slice(0,200)??[]);
   const selectedLine=()=>lines().find(run=>run.id===lineID())??lines()[0];
   const disabled=()=>props.disabled||props.pending;
+  const moveButton=(run:Run,name:string,direction:'up'|'down')=>{
+    const enabled=direction==='up'?run.object?.moveShapeUp:run.object?.moveShapeDown;
+    return <Show when={enabled}>
+      <button type="button" class={buttonClass} disabled={disabled()} onClick={()=>{
+        const type=direction==='up'?'move_shape_up':'move_shape_down';
+        const accepted=props.onApply({type,targetId:run.id});
+        setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+      }}>{name} {direction==='up'?'위로':'아래로'} 이동</button>
+    </Show>;
+  };
   return <details class="min-w-0 shrink-0 border-b border-slate-200 bg-stone-50 px-3 text-xs sm:px-6">
     <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">도형</summary>
     <div class="flex min-w-0 flex-wrap items-center gap-2 pb-2">
@@ -152,6 +162,8 @@ export function DocumentShapeToolbar(props:{
                   setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
                 }}>선 삭제</button>
               </Show>
+              {moveButton(run,'선','up')}
+              {moveButton(run,'선','down')}
             </form>
           }</Show>
         }</Show>
@@ -188,6 +200,8 @@ export function DocumentShapeToolbar(props:{
               const accepted=props.onApply({type:'delete_rectangle',targetId:run.id});
               setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
             }}>사각형 삭제</button>
+            {moveButton(run,'사각형','up')}
+            {moveButton(run,'사각형','down')}
           </form>
           <Show when={run.object?.rectangleResizeEditable && run.object.rectangle}>{rectangle=>
             <form class="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event=>{

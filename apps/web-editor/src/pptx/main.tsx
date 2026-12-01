@@ -21,6 +21,7 @@ type SlideObject = z.infer<typeof objectSchema>;
 type TextEdit = { slide: number; run: number; expectedText: string; text: string };
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
+type StructureEdit = { structure: { append: true } | { delete: number } };
 type Edit = TextEdit | ObjectEdit | OrderEdit;
 const geometryFields = [
   { key: 'x', name: '가로 위치' },
@@ -146,9 +147,7 @@ function PresentationEditor() {
     publish();
   };
 
-  const save = async () => {
-    const base = snapshot();
-    if (!base || base.readOnly || busy() || !dirty()) return;
+  const commit = async (base: Snapshot, operations: (Edit | StructureEdit)[], position: number) => {
     setBusy(true);
     setError('');
     publish();
@@ -156,11 +155,10 @@ function PresentationEditor() {
       const next = await request('/api/pptx/operations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ documentId: documentID, baseRevision: base.revision, operations: Object.values(draft()) }),
+        body: JSON.stringify({ documentId: documentID, baseRevision: base.revision, operations }),
       });
-      const position = shownSlideNumber();
       setSnapshot(next);
-      setCurrentSlide(position || 1);
+      setCurrentSlide(position);
       setDraft({});
       setMessage('프레젠테이션을 저장했습니다.');
     } catch (problem) {
@@ -168,6 +166,22 @@ function PresentationEditor() {
     } finally {
       setBusy(false);
       publish();
+    }
+  };
+
+  const save = async () => {
+    const base = snapshot();
+    if (!base || base.readOnly || busy() || !dirty()) return;
+    await commit(base, Object.values(draft()), shownSlideNumber() || 1);
+  };
+
+  const changeStructure = async (action: 'append' | 'delete') => {
+    const base = snapshot();
+    if (!base || base.readOnly || busy() || dirty()) return;
+    const count = base.slides.length;
+    if (action === 'append') await commit(base, [{ structure: { append: true } }], count + 1);
+    else if (count > 1 && window.confirm(`슬라이드 ${currentSlide()} 삭제를 저장할까요?`)) {
+      await commit(base, [{ structure: { delete: currentSlide() } }], Math.min(currentSlide(), count - 1));
     }
   };
 
@@ -214,6 +228,9 @@ function PresentationEditor() {
       <Show when={snapshot()}>{deck => (
         <div class="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
           <nav aria-label="슬라이드" class="flex flex-wrap content-start gap-2 sm:flex-col">
+            <Show when={!deck().readOnly}>
+              <button type="button" class={button} disabled={busy() || dirty() || !slideOrder().length} onClick={() => void changeStructure('append')}>슬라이드 추가</button>
+            </Show>
             <For each={slideOrder()}>{(number, index) => (
               <button type="button" class={button} aria-current={number === currentSlide() ? 'true' : undefined} classList={{ 'ring-2 ring-teal-700': number === currentSlide() }} onClick={() => setCurrentSlide(number)}>슬라이드 {index() + 1}</button>
             )}</For>
@@ -225,6 +242,7 @@ function PresentationEditor() {
                 <div class="flex flex-wrap gap-2">
                   <button type="button" class={button} disabled={busy() || shownSlideNumber() <= 1} onClick={() => moveSlide(-1)}>앞으로 이동</button>
                   <button type="button" class={button} disabled={busy() || shownSlideNumber() >= slideOrder().length} onClick={() => moveSlide(1)}>뒤로 이동</button>
+                  <button type="button" class={button} disabled={busy() || dirty()} onClick={() => void changeStructure('delete')}>슬라이드 삭제</button>
                 </div>
               </Show>
             </div>

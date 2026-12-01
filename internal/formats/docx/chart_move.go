@@ -5,11 +5,12 @@ import (
 	"strings"
 )
 
-func markChartMoves(root *node, paragraphs map[*node]*Paragraph, protected map[*node]bool, targets map[string]target, styles previewStyles) {
+func markDrawingMoves(root *node, paragraphs map[*node]*Paragraph, protected map[*node]bool, targets map[string]target, styles previewStyles) {
 	body := root.child("body")
 	if !body.has("drawing") {
 		return
 	}
+	shapeAllowed := !body.has("permStart") && !body.has("permEnd")
 	ranged, valid := bodyRangeBlocks(body)
 	if !valid {
 		return
@@ -20,7 +21,7 @@ func markChartMoves(root *node, paragraphs map[*node]*Paragraph, protected map[*
 			view.List == nil && view.OutlineLevel == nil && plainVisualParagraphProperties(p)
 	}
 	isCaptionNeighbor := func(i int) bool {
-		return i >= 0 && i < len(body.children) && chartCaptionNeighbor(body.children[i], styles)
+		return i >= 0 && i < len(body.children) && drawingCaptionNeighbor(body.children[i], styles)
 	}
 	for i, p := range body.children {
 		if !safe(p) || !p.has("drawing") {
@@ -33,14 +34,16 @@ func markChartMoves(root *node, paragraphs map[*node]*Paragraph, protected map[*
 		if i+1 < len(body.children) {
 			after = body.children[i+1]
 		}
-		// A neighboring caption can belong to either side of the chart.
-		// Conservatively leave charts adjacent to fields or caption styles fixed.
+		// A caption can belong to the drawing on either side of its paragraph.
 		if isCaptionNeighbor(i-1) || isCaptionNeighbor(i+1) {
 			continue
 		}
 		for _, run := range paragraphs[p].Runs {
 			t := targets[run.ID]
-			if t.kind != "chart" || !dedicatedDrawingParagraph(t, root.source) || !deletableInlineChart(t, root.source) {
+			if (t.kind != "chart" && (!shapeAllowed || !inlineShapeTarget(t))) || !dedicatedDrawingParagraph(t, root.source) {
+				continue
+			}
+			if t.kind == "chart" && !deletableInlineChart(t, root.source) {
 				continue
 			}
 			if safe(before) && paragraphs[before].StructureEditable && !isCaptionNeighbor(i-2) && whitespaceBetween(root.source, before, p) {
@@ -54,7 +57,7 @@ func markChartMoves(root *node, paragraphs map[*node]*Paragraph, protected map[*
 	}
 }
 
-func chartCaptionNeighbor(p *node, styles previewStyles) bool {
+func drawingCaptionNeighbor(p *node, styles previewStyles) bool {
 	if !p.is("p") {
 		return false
 	}
@@ -78,4 +81,27 @@ func (p *documentPackage) moveInlineChart(t target, operation string) (replaceme
 		return replacement{}, fmt.Errorf("unsupported or externally linked DOCX chart")
 	}
 	return movePreservedParagraph(p.document, t, operation)
+}
+
+func inlineShapeTarget(t target) bool {
+	return t.kind == "inline_line" || t.kind == "inline_rectangle"
+}
+
+func projectShapeMoves(blocks []Block, targets map[string]target, settings *node, settingsErr error) {
+	if !allowControlEditsInSettings(settings, settingsErr) {
+		return
+	}
+	for _, block := range blocks {
+		if block.Paragraph == nil {
+			continue
+		}
+		for i := range block.Paragraph.Runs {
+			run := &block.Paragraph.Runs[i]
+			t := targets[run.ID]
+			if run.Object != nil && inlineShapeTarget(t) {
+				run.Object.MoveShapeUp = t.moveUp != nil
+				run.Object.MoveShapeDown = t.moveDown != nil
+			}
+		}
+	}
 }

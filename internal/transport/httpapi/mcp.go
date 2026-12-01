@@ -330,7 +330,7 @@ func (s *Server) mcpServer() *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "apply_operations",
 		Title:       "Apply Workbook Operations",
-		Description: "Apply validated cell, formula, or rectangular paste edits to the open xlsx. Formula expressions are stored and native recalculation is requested; browser results are previews. Pass the latest baseRevision to prevent overwriting concurrent edits.",
+		Description: "Apply validated edits to the open XLSX using the latest baseRevision. For worksheet changes, send one add_sheet, rename_sheet, or delete_sheet operation per request. Name the new worksheet in sheet for add_sheet or newName for rename_sheet. When a worksheet reference cannot be preserved, rename and delete are rejected. Formula expressions are stored and native recalculation is requested; browser results are previews.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive, OpenWorldHint: &closedWorld},
 	}, func(_ context.Context, _ *mcp.CallToolRequest, input applyInput) (*mcp.CallToolResult, applyResponse, error) {
 		session, release, err := s.acquireWorkbookTarget(input.DocumentID, true)

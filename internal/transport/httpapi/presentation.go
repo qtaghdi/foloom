@@ -18,7 +18,7 @@ import (
 type presentationWrite struct {
 	DocumentID   string           `json:"documentId" jsonschema:"Exact presentation ID returned by open_pptx or create_pptx"`
 	BaseRevision int              `json:"baseRevision" jsonschema:"Current presentation revision"`
-	Operations   []pptx.Operation `json:"operations" jsonschema:"Operations include either 1-based slide/run and exact expectedText, slide/object with exact expected geometry in EMU, or order as a complete 1-based permutation"`
+	Operations   []pptx.Operation `json:"operations" jsonschema:"Operations include either 1-based slide/run and exact expectedText, slide/object with exact expected geometry in EMU, order as a complete 1-based permutation, or one structure append/delete operation"`
 }
 
 func (s *Server) registerPresentation(session *pptx.Session, cleanupDirs ...string) (*openedDocument, error) {
@@ -243,7 +243,7 @@ func (s *Server) addPresentationTools(server *mcp.Server) {
 		result, err := session.Snapshot()
 		return nil, result, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "apply_pptx_operations", Description: "Atomically edit PPTX text runs, slide order or supported object geometry using the current document ID, base revision and expected values."}, func(ctx context.Context, _ *mcp.CallToolRequest, input presentationWrite) (*mcp.CallToolResult, pptx.Snapshot, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "apply_pptx_operations", Description: "Atomically edit PPTX text runs, slide order, slide structure or supported object geometry using the current document ID, base revision and expected values."}, func(ctx context.Context, _ *mcp.CallToolRequest, input presentationWrite) (*mcp.CallToolResult, pptx.Snapshot, error) {
 		session, release, err := s.acquirePresentation(input.DocumentID)
 		if err != nil {
 			return nil, pptx.Snapshot{}, err

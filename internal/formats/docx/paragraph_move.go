@@ -71,6 +71,11 @@ func movePreservedParagraph(data []byte, target target, operation string) (repla
 		requiredKind = "note_paragraph"
 	case "move_chart_up", "move_chart_down":
 		requiredKind = "chart"
+	case "move_shape_up", "move_shape_down":
+		if !inlineShapeTarget(target) {
+			return replacement{}, fmt.Errorf("DOCX shape movement requires a supported inline shape")
+		}
+		requiredKind = target.kind
 	}
 	if target.kind != requiredKind {
 		return replacement{}, fmt.Errorf("DOCX movement requires a supported body paragraph")

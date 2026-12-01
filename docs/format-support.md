@@ -23,7 +23,7 @@ editor의 진입점도 따로 기록합니다.
 | --- | --- | --- | --- | --- | --- | --- |
 | XLSX | 일부 구현 | 기본 시트가 있는 빈 통합 문서 구현 | 일부 구현 | 일부 구현 | corpus 범위 일부 구현 | 계획 |
 | DOCX | 일부 구현 | 기본 문단·표 | 본문과 페이지 미리보기 | 본문·표·기본 서식·지원 개체 편집 | 호환성 corpus 범위 일부 구현 | 지원 본문의 PDF 출력 |
-| PPTX | 슬라이드·텍스트 검사 | 한 장의 기본 프레젠테이션 | 텍스트 편집 화면 | 도형 텍스트·기본 개체 위치와 크기·슬라이드 순서 편집 | 관련 없는 XML과 다른 part 유지 | 계획 |
+| PPTX | 슬라이드·텍스트 검사 | 한 장의 기본 프레젠테이션 | 텍스트 편집 화면 | 도형 텍스트·기본 개체 배치·슬라이드 추가·제한된 삭제·순서 편집 | 관련 없는 XML과 다른 part 유지 | 계획 |
 | PPT | 로컬 LibreOffice 가져오기 | 계획 | 변환한 PPTX에서 지원 | 변환한 PPTX로 저장 | 원본 PPT 보존 | PPTX로 새 출력 |
 | HWPX | 계획 | 계획 | 계획 | 계획 | 계획 | 연구 |
 | binary HWP | 연구 | 연기 | 연구 | 연구 | 연구 | 연구 |
@@ -51,7 +51,8 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 
 | 기능 | 현재 동작 | 남은 증거 또는 작업 |
 | --- | --- | --- |
-| 새 통합 문서 | 작업 공간에서 기본 시트가 있는 작업 복사본 생성 및 다운로드, MCP `create_workbook`으로 새 절대 경로 생성 | 템플릿과 여러 시트 관리 |
+| 새 통합 문서 | 작업 공간에서 기본 시트가 있는 작업 복사본 생성 및 다운로드, MCP `create_workbook`으로 새 절대 경로 생성 | 템플릿 생성 |
+| 워크시트 관리 | 탭에서 추가·이름 변경·삭제, MCP에서 `add_sheet`, `rename_sheet`, `delete_sheet` 각각 한 건씩 요청 | 자동 참조 갱신, 시트 이동·복사 |
 | 셀, 수식, 범위, 기본 서식 | 사람 및 AI 작업 저장, cached value와 browser preview 구분, native 재계산 요청 | Excel fixture와 native 재계산 증거 |
 | 행과 열 삽입 및 삭제 | 사람 editor와 AI 작업 경로 | 구조 편집 fixture 확대 |
 | 이미지 | 기존 이미지 표시, 이동, 크기, 삭제 저장 | 이미지 삽입 |
@@ -60,6 +61,11 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 | undo와 redo | 서버 소유, 리비전 기반, 제한된 영속 이력 | 무제한 이력이나 audit system이 아님 |
 | 보존 | 생성 및 LibreOffice fixture에서 관련 없는 편집과 reopen | Microsoft Excel fixture와 더 넓은 corpus |
 | 데스크톱 호스트 | MCP 전송, browser-first editor, 선택적 app resource | 호스트별 모드 인증 |
+
+워크시트 이름은 중복될 수 없으며 최소 한 시트가 표시되어야 합니다. 다른 시트의
+수식, 이름, 링크 등에서 참조할 가능성이 확인되거나 참조를 검사할 수 없는
+통합 문서에서는 이름 변경·삭제를 중단합니다. 구조화된 표가 있는 시트의 삭제도
+제한합니다. 각 저장이 이력 한 단계이고 오류가 나면 원본과 리비전을 유지합니다.
 
 증거는 [XLSX corpus](../testdata/xlsx/compatibility/README.md),
 [corpus tests](../internal/formats/xlsx/compatibility_test.go),

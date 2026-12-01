@@ -156,7 +156,16 @@ interface RangeOperation {
   range: string;
 }
 
+export type WorksheetOperation =
+  | { type: 'add_sheet' | 'delete_sheet'; sheet: string }
+  | { type: 'rename_sheet'; sheet: string; newName: string };
+
+export function isWorksheetOperation(operation: WorkbookOperation): operation is WorksheetOperation {
+  return operation.type === 'add_sheet' || operation.type === 'rename_sheet' || operation.type === 'delete_sheet';
+}
+
 export type WorkbookOperation =
+  | WorksheetOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })
   | (CellOperation & { type: 'set_formula'; formula: string })
   | (RangeOperation & { type: 'paste_range'; cells: CellInput[][] })
@@ -188,7 +197,7 @@ interface EventBase {
 export type WorkbookEvent =
   | (EventBase & {
       type: 'workbook.reload';
-      state: 'undo' | 'redo' | 'objects' | 'resync';
+      state: 'undo' | 'redo' | 'objects' | 'worksheets' | 'resync';
     })
   | (EventBase & {
       type: 'presence.update';

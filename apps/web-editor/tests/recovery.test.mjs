@@ -55,7 +55,7 @@ const fixture = async (overrides = {}, snapshotOverrides = {}, applyHistoryCells
     },
     set: (fn) => { restoreHistory = fn; },
   });
-  const view = { spreadsheet: {}, setWorkbookName() {}, showWarnings() {},
+  const view = { spreadsheet: {}, setWorkbookName() {}, showWarnings() {}, clearError() {},
     recordActivity: (entry) => { state.activities ??= []; state.activities.push(entry); },
     showRevision: (message, revision, status) => { state.statuses.push(message); state.revisionStates.push([message, revision, status]); },
     showRecovery: (message) => state.recoveries.push(message), showError: (error) => { throw error; },
@@ -75,6 +75,32 @@ const fixture = async (overrides = {}, snapshotOverrides = {}, applyHistoryCells
 };
 const edit = { type: 'set_cell', sheet: 'Sheet1', cell: 'A1', value: 'draft' };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test('worksheet changes replace the preview only after a committed revision', async () => {
+  const { state, snapshot, client, controller } = await fixture();
+  let accept;
+  client.applyOperations = (revision, operations) => {
+    state.appliedRevisions.push(revision);
+    state.operations.push(...operations);
+    return new Promise(resolve => { accept = resolve; });
+  };
+  const operation = { type: 'add_sheet', sheet: 'Plan' };
+  state.callbacks.onOperation(operation);
+  await flush();
+  assert.deepEqual(state.operations, [operation]);
+  assert.deepEqual(state.appliedRevisions, [2]);
+  assert.equal(state.replacements, undefined);
+  assert.equal(controller.shouldWarnBeforeUnload(), true);
+  const saved = { ...snapshot, revision: 3, sequence: 6, sheets: ['Sheet1', 'Plan'],
+    sheetDimensions: [...snapshot.sheetDimensions, { name: 'Plan', rows: 1, columns: 1 }] };
+  client.getWorkbook = async () => saved;
+  accept({ workbook: saved, applied: 1 });
+  await flush();
+  assert.deepEqual(state.replaced, saved);
+  assert.equal(state.replacements, 1);
+  assert.equal(state.checkpoint.sequence, 6);
+  assert.equal(controller.shouldWarnBeforeUnload(), false);
+});
 
 test('lost response blocks queued edits and reconciles without retry or reload', async () => {
   const { state, client, controller } = await fixture();
