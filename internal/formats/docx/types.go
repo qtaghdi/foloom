@@ -4,9 +4,10 @@ package docx
 import "errors"
 
 var (
-	ErrRevisionConflict = errors.New("DOCX revision conflict; inspect the document again")
-	ErrExternalChange   = errors.New("DOCX changed outside this session; reopen it before editing")
-	ErrWriterBusy       = errors.New("DOCX writer lock exists; another writer or interrupted save requires attention")
+	ErrRevisionConflict  = errors.New("DOCX revision conflict; inspect the document again")
+	ErrExternalChange    = errors.New("DOCX changed outside this session; reopen it before editing")
+	ErrDocumentProtected = errors.New("DOCX editing restriction does not allow this operation")
+	ErrWriterBusy        = errors.New("DOCX writer lock exists; another writer or interrupted save requires attention")
 )
 
 const (
@@ -176,7 +177,20 @@ type HistoryInput struct {
 	BaseRevision uint64 `json:"baseRevision"`
 	Direction    string `json:"direction" jsonschema:"undo or redo"`
 }
+
+// Protection is the effective document-wide edit mode. Individual format
+// capabilities remain subject to this mode.
+type Protection string
+
+const (
+	ProtectionReadOnly       Protection = "readOnly"
+	ProtectionComments       Protection = "comments"
+	ProtectionTrackedChanges Protection = "trackedChanges"
+	ProtectionForms          Protection = "forms"
+)
+
 type Snapshot struct {
+	Protection        Protection      `json:"protection,omitempty"`
 	Lists             []ListInfo      `json:"lists,omitempty"`
 	Comments          []ReviewComment `json:"comments,omitempty"`
 	TrackedChanges    bool            `json:"trackedChanges,omitempty"`

@@ -13,7 +13,7 @@ const evenAndOddHeaders = "evenAndOddHeaders"
 const defaultTabStopProperty = "defaultTabStop"
 
 // Read the relationship rather than assuming the settings part uses its conventional name.
-func (p *documentPackage) pageSettings(changes map[string][]byte) (string, []byte, *node, error) {
+func (p *documentPackage) readSettings(changes map[string][]byte) (string, []byte, *node, error) {
 	rels := p.partData(documentRelationships, changes)
 	if len(rels) == 0 {
 		return "", nil, nil, nil
@@ -45,8 +45,16 @@ func (p *documentPackage) pageSettings(changes map[string][]byte) (string, []byt
 	}
 	data := p.partData(filename, changes)
 	settings, err := parseXML(data)
-	if err != nil || !settings.is("settings") || sectionChildCount(settings, evenAndOddHeaders) > 1 {
+	if err != nil || !settings.is("settings") {
 		return "", nil, nil, fmt.Errorf("invalid DOCX settings part")
+	}
+	return filename, data, settings, nil
+}
+
+func (p *documentPackage) pageSettings(changes map[string][]byte) (string, []byte, *node, error) {
+	filename, data, settings, err := p.readSettings(changes)
+	if err != nil || sectionChildCount(settings, evenAndOddHeaders) > 1 {
+		return "", nil, nil, fmt.Errorf("invalid DOCX settings for header parity")
 	}
 	if setting := settings.child(evenAndOddHeaders); setting != nil {
 		if len(setting.children) > 0 || strings.TrimSpace(setting.text.String()) != "" {

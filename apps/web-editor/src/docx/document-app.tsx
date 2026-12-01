@@ -51,6 +51,13 @@ export function DocumentApp() {
   const [showTools, setShowTools] = createSignal(false);
   const [toolGroup,setToolGroup] = createSignal<(typeof toolGroups)[number]['id']>();
   const { state, view, activity } = createDocumentView();
+  const protection = () => state().snapshot?.protection;
+  const protectionMessages = {
+    readOnly: 'docxProtectionReadOnly',
+    forms: 'docxProtectionForms',
+    comments: 'docxProtectionComments',
+    trackedChanges: 'docxProtectionTracked',
+  } as const;
   const recoveryAvailable = new URLSearchParams(window.location.search).has('document');
   const [recovery, setRecovery] = createSignal<RecoveryStatus>({});
 
@@ -402,7 +409,7 @@ export function DocumentApp() {
     <Show when={state().snapshot}>{snapshot=><style media="print">{printPaperRules(snapshot())}</style>}</Show>
     <EditorHeader name={state().snapshot?.name ?? t('openingDocument')} kind={t('document')} nameId="document-name" statusId="save-status"
       message={state().message} status={state().status} onActivity={activity.toggle} activityOpen={activity.open()}
-      actions={<><SaveDOCXCopyAction name={state().snapshot?.name??'document.docx'} disabled={!state().snapshot||state().saving||state().loading||Boolean(state().composing||state().validation)} onExport={name=>controller.exportCopy(name)}/><FileActions saveID="save-document" disabled={!state().snapshot || state().saving || state().loading || Boolean(state().error || state().validation)} downloadAvailable onSave={() => controller.save()} onDownload={() => controller.download()}/><button type="button" class={buttonClass} disabled={!printReady()} onClick={()=>void requestPrint()} title="저장된 문서를 인쇄하거나 PDF로 저장합니다.">인쇄·PDF</button><DocumentSearch version={`${state().snapshot?.id}:${state().snapshot?.revision}:${state().message}:${state().saving}:${draftVersion()}`} docxEditing search={async (query,options) => searchDocument(document.getElementById('document-content'),query,options,(ranges,text)=>{
+      actions={<><SaveDOCXCopyAction name={state().snapshot?.name??'document.docx'} disabled={!state().snapshot||state().saving||state().loading||Boolean(state().composing||state().validation)} onExport={name=>controller.exportCopy(name)}/><FileActions saveID="save-document" saveDisabled={Boolean(protection() && !state().canSave)} disabled={!state().snapshot || state().saving || state().loading || Boolean(state().error || state().validation)} downloadAvailable onSave={() => controller.save()} onDownload={() => controller.download()}/><button type="button" class={buttonClass} disabled={!printReady()} onClick={()=>void requestPrint()} title="저장된 문서를 인쇄하거나 PDF로 저장합니다.">인쇄·PDF</button><DocumentSearch version={`${state().snapshot?.id}:${state().snapshot?.revision}:${state().message}:${state().saving}:${draftVersion()}`} docxEditing={!protection()} search={async (query,options) => searchDocument(document.getElementById('document-content'),query,options,(ranges,text)=>{
       const changed=controller.replaceSearchMatches(ranges,text);
       if(changed)setDraftVersion(version=>version+1);
       return changed;
@@ -417,6 +424,14 @@ export function DocumentApp() {
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}
       onLocate={locateHeading}/><DocumentOutline snapshot={state().snapshot} styles={stylesCatalog()} activeRun={formattingSelection()?.focus.runId??focusedRun()?.id} onLocate={locateHeading} pageCount={pageLayout().at(-1)?.number??1} onLocatePage={locatePage}/></>}
     />
+    <Show when={protection()}>{mode =>
+      <p role="status" class="shrink-0 border-b border-slate-200 bg-teal-50 px-4 py-2 text-sm text-slate-800">{t(protectionMessages[mode()])}
+        <Show when={standalonePending() && state().history?.undo}>
+          <button type="button" class={buttonClass} onClick={() => restoreHistory('undo')}>{t('docxUndoReviewDraft')}</button>
+        </Show>
+      </p>
+    }</Show>
+    <Show when={!protection()}>
     <div class="desk-writing-tool-trigger">
       <button type="button" class={buttonClass} aria-expanded={showTools()} aria-controls="desk-writing-tools" onClick={() => setShowTools(!showTools())}>{t('writingTools')}</button>
     </div>
@@ -505,6 +520,7 @@ export function DocumentApp() {
     </Show>
     </div>
     </section>
+    </Show>
     <Show when={printError()}><p role="alert" class="border-b border-red-200 px-4 py-2 text-sm text-red-800">{printError()}</p></Show>
     <Show when={state().error}>{(message) => <StatusPanel id="document-error" panel={{ title: t('reviewRequired'), message: message(), details: state().errorDetails, dismissible: false }} danger onDismiss={() => {}}/>}</Show>
     <Show when={state().validation}>{(message) => <p class="shrink-0 border-b border-red-200 bg-red-50 px-4 py-2 text-xs leading-6 text-red-800 sm:px-6" role="alert">{localizeMessage(message())}</p>}</Show>
@@ -516,7 +532,7 @@ export function DocumentApp() {
     <main class="editor-primary min-h-0 min-w-0 flex-1 space-y-4 overflow-auto desk-document-stage px-3 py-4 sm:px-8 sm:py-8">
       <div class="docx-preview mx-auto" style={paperStyle()}>
       <article id="document-content" aria-label={t('docxBodyAndTableEditor')} aria-busy={!state().snapshot} class="space-y-5 text-[11pt] leading-[1.35] text-stone-900" tabindex={-1}>
-        <Show when={state().snapshot}>{(snapshot) => <DocumentContent pages={pages()} layout={pageLayout()} onHistory={restoreHistory} pasteMode={pasteMode()} onPasteRich={(selection, paragraphs) => { const changed=controller.pasteRich(selection,paragraphs);if(changed)setDraftVersion(v=>v+1);return changed; }} richSelection={selection=>controller.richSelection(selection)} snapshot={snapshot()} saving={state().saving||paragraphSplitPending()} changes={changes()}
+        <Show when={state().snapshot}>{(snapshot) => <DocumentContent pages={pages()} layout={pageLayout()} onHistory={restoreHistory} pasteMode={pasteMode()} onPasteRich={(selection, paragraphs) => { const changed=controller.pasteRich(selection,paragraphs);if(changed)setDraftVersion(v=>v+1);return changed; }} richSelection={selection=>controller.richSelection(selection)} snapshot={snapshot()} readOnly={Boolean(protection())} saving={state().saving||paragraphSplitPending()} changes={changes()}
           selected={resolvedEntry(selectedChange())}
           onListLevel={(selection,delta)=>{const changed=controller.changeListLevel(selection,delta);if(changed)setDraftVersion(v=>v+1);return changed;}}
           onRange={(selection, text, inline) => { const changed = controller.replaceSelection(selection, text, inline); if (changed) setDraftVersion(v => v + 1); return changed; }}

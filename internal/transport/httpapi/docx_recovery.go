@@ -106,6 +106,8 @@ func (s *Server) checkpointDOCXRecovery(w http.ResponseWriter, r *http.Request) 
 		status := http.StatusBadRequest
 		if errors.Is(err, docx.ErrRevisionConflict) {
 			status = http.StatusConflict
+		} else if errors.Is(err, docx.ErrDocumentProtected) {
+			status = http.StatusForbidden
 		}
 		writeError(w, status, err)
 		return

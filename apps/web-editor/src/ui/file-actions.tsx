@@ -5,14 +5,14 @@ import { problemMessage } from './messages';
 import { buttonClass, quietButtonClass } from './editor-chrome';
 import { startBrowserDownload, type DownloadedFile } from '../transport/document-files';
 
-export function FileActions(props: { saveID: string; disabled: boolean; downloadAvailable: boolean; onSave: () => Promise<boolean>; onDownload: () => Promise<DownloadedFile | undefined> }) {
+export function FileActions(props: { saveID: string; disabled: boolean; saveDisabled?: boolean; downloadAvailable: boolean; onSave: () => Promise<boolean>; onDownload: () => Promise<DownloadedFile | undefined> }) {
   const [busy, setBusy] = createSignal<'save' | 'download'>();
   const [notice, setNotice] = createSignal('');
   const [error, setError] = createSignal('');
   let disposed = false;
   onCleanup(() => { disposed = true; });
   const run = async (action: 'save' | 'download') => {
-    if (busy() || props.disabled) return;
+    if (busy() || props.disabled || action === 'save' && props.saveDisabled) return;
     setBusy(action); setNotice(''); setError('');
     try {
       if (action === 'save') { if (await props.onSave() && !disposed) setNotice(t('savedToFile')); }
@@ -24,7 +24,7 @@ export function FileActions(props: { saveID: string; disabled: boolean; download
     finally { if (!disposed) setBusy(undefined); }
   };
   return <div class="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label={t('fileActions')}>
-    <button id={props.saveID} type="button" class={`${buttonClass} inline-flex items-center gap-2`} disabled={props.disabled || Boolean(busy())} title={t('saveCurrentFile')} aria-keyshortcuts="Control+S Meta+S" onClick={() => { void run('save'); }}>
+    <button id={props.saveID} type="button" class={`${buttonClass} inline-flex items-center gap-2`} disabled={props.disabled || props.saveDisabled || Boolean(busy())} title={t('saveCurrentFile')} aria-keyshortcuts="Control+S Meta+S" onClick={() => { void run('save'); }}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h12l4 4v14H3V3h2Zm2 0v6h10V3M7 21v-8h10v8" stroke-linejoin="round"/></svg>
       {busy() === 'save' ? t('checkingSave') : t('saveFile')}
     </button>
