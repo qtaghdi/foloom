@@ -1,7 +1,9 @@
 import { UndoCommand, RedoCommand } from '@univerjs/core';
+import { EMBED_INTERACTION_BOUNDARY_OWNER_ATTRIBUTE } from '@univerjs/ui';
 const toolbar = '[data-u-comp="ribbon-toolbar"]';
 const menuTrigger = '[data-u-command][data-slot="dropdown-menu-trigger"]';
 const overflowTrigger = `${toolbar} button[data-slot="popover-trigger"]`;
+const activeWorksheet = '[data-u-comp="slide-tab-item"][aria-selected="true"]';
 const fields = new Map([
   ['sheet.command.set-range-font-family', '글꼴'],
   ['sheet.command.set-range-fontsize', '글꼴 크기'],
@@ -10,7 +12,8 @@ const fields = new Map([
 export function bindToolbarAccessibility(container: HTMLElement): () => void {
   const doc = container.ownerDocument;
   let focusOverflow = false;
-  const addWorksheet = () => container.querySelector('button.univer-mr-2 svg.univerjs-icon-increase-icon')?.closest('button');
+  let sheetBeforeKeyboardAdd: string | undefined;
+  const addWorksheet = () => container.querySelector<HTMLButtonElement>('button[data-u-comp="sheet-bar-append-button"]:has(> svg.univerjs-icon-increase-icon)');
   const overflowPanel = () => {
     const trigger = container.querySelector(`${overflowTrigger}[aria-expanded="true"]`);
     return doc.getElementById(trigger?.getAttribute('aria-controls') ?? '');
@@ -33,6 +36,11 @@ export function bindToolbarAccessibility(container: HTMLElement): () => void {
     const sheetButton = addWorksheet();
     sheetButton?.setAttribute('aria-label', '워크시트 추가');
     sheetButton?.setAttribute('title', '워크시트 추가');
+    // Treat the native action as a keyboard focus boundary. Univer otherwise
+    // hands focus from sheet-bar buttons to its hidden cell editor.
+    sheetButton?.setAttribute(EMBED_INTERACTION_BOUNDARY_OWNER_ATTRIBUTE, 'foloom-add-sheet');
+    if (sheetButton) sheetButton.dataset.workspaceAddSheet = '';
+
     const more = container.querySelector(overflowTrigger);
     more?.setAttribute('aria-label', '서식 도구 더보기');
     const panel = overflowPanel();
@@ -62,6 +70,7 @@ export function bindToolbarAccessibility(container: HTMLElement): () => void {
   };
   const onKeyDown = (event: KeyboardEvent) => {
     const target = event.target;
+    if (event.key === 'Tab') sheetBeforeKeyboardAdd = undefined;
     const sheetButton = addWorksheet();
     if (target === sheetButton && sheetButton && !sheetButton.disabled && !event.isComposing &&
         !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey &&
@@ -69,7 +78,10 @@ export function bindToolbarAccessibility(container: HTMLElement): () => void {
       // Univer's grid captures these keys before the button's default activation.
       event.preventDefault();
       event.stopImmediatePropagation();
-      sheetButton.click();
+      if (!event.repeat) {
+        sheetBeforeKeyboardAdd = container.querySelector<HTMLElement>(activeWorksheet)?.dataset.id;
+        sheetButton.click();
+      }
       return;
     }
     if (target instanceof HTMLElement && container.contains(target) && target.matches(overflowTrigger) &&
@@ -105,16 +117,19 @@ export function bindToolbarAccessibility(container: HTMLElement): () => void {
     const target = event.target;
     if (target instanceof HTMLElement && target === fieldTrigger(target)) target.querySelector('input')?.focus();
   };
+  const cancelSheetFocus = () => { sheetBeforeKeyboardAdd = undefined; };
   const observer = new MutationObserver(update);
-  observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded'] });
+  observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-expanded', 'aria-selected'] });
   // Univer portals overflow outside the engine container.
   observer.observe(doc.body, { childList: true });
   doc.addEventListener('keydown', onKeyDown, true);
   doc.addEventListener('focusin', onFocus);
+  doc.addEventListener('pointerdown', cancelSheetFocus, true);
   update();
   return () => {
     observer.disconnect();
     doc.removeEventListener('keydown', onKeyDown, true);
     doc.removeEventListener('focusin', onFocus);
+    doc.removeEventListener('pointerdown', cancelSheetFocus, true);
   };
 }

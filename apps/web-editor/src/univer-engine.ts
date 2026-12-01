@@ -10,7 +10,7 @@ import { UniverDrawingPlugin } from '@univerjs/drawing';
 import { UniverDrawingUIPlugin } from '@univerjs/drawing-ui';
 import DrawingUIKoKR from '@univerjs/drawing-ui/locale/ko-KR';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
-import { UniverRenderEnginePlugin } from '@univerjs/engine-render';
+import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { createUniver } from '@univerjs/presets';
 import { ClearSelectionContentCommand, InsertSheetCommand, RemoveSheetCommand, SetRangeValuesMutation, SetWorksheetNameCommand, UniverSheetsPlugin } from '@univerjs/sheets';
 import type { IInsertSheetCommandParams, IRemoveSheetCommandParams, ISetWorksheetNameCommandParams } from '@univerjs/sheets';
@@ -19,7 +19,7 @@ import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { UniverSheetsFormulaUIPlugin } from '@univerjs/sheets-formula-ui';
 import { UniverSheetsNumfmtPlugin } from '@univerjs/sheets-numfmt';
 import { UniverSheetsNumfmtUIPlugin } from '@univerjs/sheets-numfmt-ui';
-import { SetScrollOperation, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
+import { SetScrollOperation, SheetScrollManagerService, UniverSheetsUIPlugin } from '@univerjs/sheets-ui';
 import { UniverSheetsDrawingPlugin } from '@univerjs/sheets-drawing';
 import { UniverSheetsDrawingUIPlugin } from '@univerjs/sheets-drawing-ui';
 import SheetsDrawingUIKoKR from '@univerjs/sheets-drawing-ui/locale/ko-KR';
@@ -201,10 +201,20 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
           event.cancel = true;
           if (this.readOnly) return;
           const params = event.params as IInsertSheetCommandParams | undefined;
-          const names = new Set(workbook.getSheets().map(sheet => sheet.getSheetName().toLowerCase()));
-          let index = 1;
-          while (names.has(`sheet${index}`)) index++;
-          this.operationListener({ type: 'add_sheet', sheet: params?.sheet?.name || `Sheet${index}` });
+          const add = () => {
+            if (this.workbook !== workbook) return;
+            const names = new Set(workbook.getSheets().map(sheet => sheet.getSheetName().toLowerCase()));
+            let index = 1;
+            while (names.has(`sheet${index}`)) index++;
+            this.operationListener?.({ type: 'add_sheet', sheet: params?.sheet?.name || `Sheet${index}` });
+          };
+          if (workbook.isCellEditing()) {
+            // Queue sheet creation only after the current cell edit has been
+            // confirmed and its SheetEditEnded callback has queued the save.
+            void workbook.endEditingAsync(true).then(confirmed => { if (confirmed) add(); }, () => {});
+          } else {
+            add();
+          }
           return;
         }
         if (event.id === RemoveSheetCommand.id) {
@@ -373,11 +383,17 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     }
   }
 
+  private hasScrollManager(): boolean {
+    if (!this.workbook) return false;
+    const renderer = this.univer.__getInjector().get(IRenderManagerService).getRenderUnitById(this.workbook.getId());
+    return renderer?.getInjector?.().has(SheetScrollManagerService) ?? false;
+  }
+
   replaceWorkbook(snapshot: WorkbookSnapshot, ranges: WorkbookRange[], objects: SheetObjects[]): void {
     const previousSheet = this.workbook?.getActiveSheet();
     const sheetName = previousSheet?.getSheetName();
     const selection = previousSheet?.getActiveRange()?.getA1Notation();
-    const scroll = previousSheet?.getScrollState();
+    const scroll = this.hasScrollManager() ? previousSheet?.getScrollState() : undefined;
     this.clearRemoteHighlight();
     this.selectionSubscription?.dispose();
     if (this.workbook) this.univerAPI.disposeUnit(this.workbook.getId());
@@ -386,10 +402,12 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     this.objectBindings.clear();
     this.loadWorkbook(snapshot, ranges);
     const worksheet = sheetName ? this.workbook?.getSheetByName(sheetName) : undefined;
-    if (worksheet && scroll && this.workbook) {
+    if (worksheet && this.workbook) {
       this.workbook.setActiveSheet(worksheet);
       // Selection restoration must not reveal a cell outside the viewport.
       if (selection) this.locateRange({ sheet: worksheet.getSheetName(), range: selection, state: 'selecting' }, false);
+    }
+    if (worksheet && scroll && this.workbook && this.hasScrollManager()) {
       const row = Math.min(scroll.sheetViewStartRow, worksheet.getMaxRows() - 1);
       const column = Math.min(scroll.sheetViewStartColumn, worksheet.getMaxColumns() - 1);
       this.univerAPI.syncExecuteCommand(SetScrollOperation.id, {
@@ -422,7 +440,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     if (start.row > end.row || start.column > end.column || end.row >= worksheet.getMaxRows() || end.column >= worksheet.getMaxColumns()) return false;
     workbook.setActiveSheet(worksheet);
     worksheet.setActiveRange(worksheet.getRange(target.range));
-    if (reveal) {
+    if (reveal && this.hasScrollManager()) {
       const visible = worksheet.getVisibleRange();
       if (!visible || start.row < visible.startRow || start.row > visible.endRow || start.column < visible.startColumn || start.column > visible.endColumn) {
         worksheet.scrollToCell(start.row, start.column);

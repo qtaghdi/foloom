@@ -57,7 +57,7 @@ it('styles history commands as labeled icons without replacing command handlers 
 
 it('labels the existing worksheet add control and transfers the keyboard action to it', () => {
   const container = document.createElement('div');
-  container.innerHTML = '<button class="univer-mr-2"><svg class="univerjs-icon-increase-icon"/></button>';
+  container.innerHTML = '<button data-u-comp="sheet-bar-append-button"><svg class="univerjs-icon-increase-icon"/></button>';
   document.body.append(container);
   const button = container.querySelector('button')!;
   const activate = vi.fn();
@@ -65,7 +65,10 @@ it('labels the existing worksheet add control and transfers the keyboard action 
   const dispose = bindToolbarAccessibility(container);
   try {
     expect(button.getAttribute('aria-label')).toBe('워크시트 추가');
+    expect(button.getAttribute('data-embed-interaction-boundary-owner')).toBe('foloom-add-sheet');
     button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    expect(activate).toHaveBeenCalledOnce();
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
     expect(activate).toHaveBeenCalledOnce();
     button.disabled = true;
     button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
