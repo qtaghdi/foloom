@@ -34,6 +34,7 @@ type Snapshot struct {
 	SlideSize         *SlideSize         `json:"slideSize,omitempty"`
 	Layouts           []SlideLayout      `json:"layouts,omitempty"`
 	MasterBackgrounds []MasterBackground `json:"masterBackgrounds,omitempty"`
+	ThemeAccents      []ThemeAccent      `json:"themeAccents,omitempty"`
 	CanUndo           bool               `json:"canUndo"`
 	CanRedo           bool               `json:"canRedo"`
 }
@@ -166,12 +167,20 @@ func (s *Session) snapshot() Snapshot {
 	}
 	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed,
 		CanUndo: s.history.canUndo(), CanRedo: s.history.canRedo()}
-	lastMaster := 0
+	lastMaster, lastTheme := 0, 0
 	for _, layout := range s.layouts {
 		snapshot.Layouts = append(snapshot.Layouts, layout.SlideLayout)
 		if !s.signed && layout.Master != lastMaster && layout.masterColor != "" {
 			snapshot.MasterBackgrounds = append(snapshot.MasterBackgrounds, MasterBackground{Master: layout.Master, Color: layout.masterColor})
 			lastMaster = layout.Master
+		}
+		if !s.signed && layout.Master != lastTheme && len(layout.themeAccents) > 0 {
+			for _, slot := range themeAccentSlots {
+				if value := layout.themeAccents[slot]; value.color != "" {
+					snapshot.ThemeAccents = append(snapshot.ThemeAccents, ThemeAccent{Theme: layout.Master, Slot: slot, Color: value.color})
+				}
+			}
+			lastTheme = layout.Master
 		}
 	}
 	if s.size.WidthEMU > 0 {

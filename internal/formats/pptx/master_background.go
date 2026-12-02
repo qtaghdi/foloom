@@ -101,13 +101,7 @@ func knownMasterBackgroundAttributes(element xml.StartElement) bool {
 }
 
 func applyMasterBackground(data []byte, update MasterBackgroundChange) ([]byte, error) {
-	hexColor := func(value string) string {
-		if len(value) != 7 || value[0] != '#' {
-			return ""
-		}
-		return previewRGB(value[1:])
-	}
-	expected, color := hexColor(update.Expected), hexColor(update.Color)
+	expected, color := previewHexColor(update.Expected), previewHexColor(update.Color)
 	if update.Master < 1 || expected == "" || color == "" {
 		return nil, fmt.Errorf("슬라이드 마스터와 여섯 자리 RGB 배경색을 확인하세요")
 	}
@@ -142,4 +136,11 @@ func applyMasterBackground(data []byte, update MasterBackgroundChange) ([]byte, 
 		}
 	}
 	return nil, fmt.Errorf("직접 지정된 단색 마스터 배경만 변경할 수 있습니다")
+}
+
+func previewHexColor(value string) string {
+	if len(value) != 7 || value[0] != '#' {
+		return ""
+	}
+	return previewRGB(value[1:])
 }

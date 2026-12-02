@@ -15,6 +15,7 @@ import '../styles.css';
 import './presentation-desk.css';
 
 const rgb = z.string().regex(/^#[0-9A-F]{6}$/);
+const themeSlot = z.enum(['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']);
 const snapshotSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -25,6 +26,7 @@ const snapshotSchema = z.object({
   layouts: z.array(z.object({ id: z.number().int().positive(), name: z.string().optional(),
     type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
   masterBackgrounds: z.array(z.object({ master: z.number().int().positive(), color: rgb })).max(24).default([]),
+  themeAccents: z.array(z.object({ theme: z.number().int().positive(), slot: themeSlot, color: rgb })).max(144).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
   slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), groupedObjects: z.array(objectSchema).optional(),
     notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional(),
@@ -38,7 +40,8 @@ type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geo
 type OrderEdit = { order: number[] };
 type StructureEdit = { structure: { append: true; layout?: number } | { delete: number } |
   { changeLayout: { slide: number; expected: number; layout: number } } |
-  { masterBackground: { master: number; expected: string; color: string } } };
+  { masterBackground: { master: number; expected: string; color: string } } |
+  { themeAccent: { theme: number; slot: z.infer<typeof themeSlot>; expected: string; color: string } } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
 type Edit = TextEdit | ObjectEdit | OrderEdit | NoteEdit;
@@ -82,6 +85,16 @@ function PresentationEditor() {
   const publish = () => publishEditorState(state());
   const objectLabel = (object: SlideObject) => object.name || `${object.kind === 'picture' ? '그림' : '도형'} ${object.id}`;
   const slide = () => snapshot()?.slides.find(item => item.number === currentSlide());
+  const [themeAccentKey, setThemeAccentKey] = createSignal('');
+  const accentKey = (accent: Snapshot['themeAccents'][number]) => `${accent.theme}:${accent.slot}`;
+  const selectedAccent = () => {
+    const accents = snapshot()?.themeAccents ?? [];
+    return accents.find(accent => accentKey(accent) === themeAccentKey()) ?? accents[0];
+  };
+  const selectedAccentKey = () => {
+    const accent = selectedAccent();
+    return accent ? accentKey(accent) : '';
+  };
   const navigateSlide = (number: number) => {
     if (number === currentSlide()) return;
     setSelectedObject(undefined);
@@ -259,6 +272,14 @@ function PresentationEditor() {
     } }] }, currentSlide());
   };
 
+  const changeThemeAccent = async (color: string) => {
+    const base = snapshot(), accent = selectedAccent();
+    if (!base || !accent || base.readOnly || busy() || dirty() || !rgb.safeParse(color).success || accent.color === color) return;
+    await commit(base, { operations: [{ structure: {
+      themeAccent: { theme: accent.theme, slot: accent.slot, expected: accent.color, color },
+    } }] }, currentSlide());
+  };
+
   const authorObject = async (authoring: AuthoringAction) => {
     const base = snapshot();
     if (!base || base.readOnly || busy() || dirty()) return;
@@ -413,6 +434,34 @@ function PresentationEditor() {
                       <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideMasterBackgroundApply')}</button>
                     </form>
                   )}</Index>
+                </details>
+              </Show>
+              <Show when={!deck().readOnly && selectedAccent()}>
+                <details class="mt-3 rounded-md border border-slate-200 p-3 text-sm">
+                  <summary class="cursor-pointer font-medium">{t('slideThemeAccent')}</summary>
+                  <p class="my-2 text-slate-600">{t('slideThemeAccentHint')}</p>
+                  <form class="flex flex-wrap items-end gap-2" onSubmit={event => {
+                    event.preventDefault();
+                    const value = new FormData(event.currentTarget).get('color');
+                    if (typeof value === 'string') void changeThemeAccent(value.toUpperCase());
+                  }}>
+                    <label class="grid gap-1">
+                      {t('slideThemeAccentSlot')}
+                      <select class="min-h-9 max-w-full rounded-md border border-slate-300 bg-white px-2"
+                        value={selectedAccentKey()} disabled={busy() || dirty()}
+                        onChange={event => setThemeAccentKey(event.currentTarget.value)}>
+                        <For each={deck().themeAccents}>{accent =>
+                          <option value={accentKey(accent)}>{t('slideThemeAccentOption', { theme: accent.theme, slot: accent.slot.slice(-1) })}</option>
+                        }</For>
+                      </select>
+                    </label>
+                    <label class="grid gap-1">
+                      {t('slideThemeAccentColor')}
+                      <input type="color" name="color" class="h-9 w-14 rounded border border-slate-300 bg-white px-1"
+                        value={selectedAccent()?.color} disabled={busy() || dirty()}/>
+                    </label>
+                    <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideThemeAccentApply')}</button>
+                  </form>
                 </details>
               </Show>
               <Show when={!deck().readOnly && deck().slideSize}>{size =>

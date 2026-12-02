@@ -21,11 +21,13 @@ type SlideLayout struct {
 
 type registeredLayout struct {
 	SlideLayout
-	part        string
-	background  flatBackground
-	colors      map[string]string
-	masterPart  string
-	masterColor string
+	part         string
+	background   flatBackground
+	colors       map[string]string
+	masterPart   string
+	masterColor  string
+	themePart    string
+	themeAccents map[string]themeAccentValue
 }
 
 type layoutRef struct {
@@ -98,6 +100,9 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 	seen := make(map[string]bool)
 	var layouts []registeredLayout
 	themes := make(map[string]previewTheme)
+	accentValues := make(map[string]map[string]themeAccentValue)
+	var themeOwners map[string][]themeReference
+	var scannedThemeOwners bool
 	var themeBudget uint64 = 8 << 20
 	readTheme := func(part *zip.File) previewTheme {
 		var theme previewTheme
@@ -109,6 +114,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		if err != nil || xml.Unmarshal(raw, &theme) != nil {
 			return previewTheme{}
 		}
+		accentValues[part.Name] = readThemeAccents(raw)
 		return theme
 	}
 	attempts := 0
@@ -134,6 +140,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			continue
 		}
 		var colors map[string]string
+		var editableAccents map[string]themeAccentValue
 		themePath, themeErr := uniqueStructureTarget(path.Dir(master), masterRels, "theme")
 		if themeErr == nil && overrides["/"+themePath] == themePartType {
 			theme, cached := themes[themePath]
@@ -142,6 +149,15 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 				themes[themePath] = theme
 			}
 			colors = theme.mappedColors(contents.ColorMaps)
+			if len(accentValues[themePath]) != 0 {
+				if !scannedThemeOwners {
+					themeOwners = themeReferences(parts, overrides)
+					scannedThemeOwners = true
+				}
+				if singleMasterTheme(themeOwners[themePath], main, master) {
+					editableAccents = accentValues[themePath]
+				}
+			}
 		}
 		for _, link := range contents.Layouts {
 			attempts++
@@ -191,7 +207,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			}
 			layouts = append(layouts, registeredLayout{SlideLayout: SlideLayout{
 				ID: len(layouts) + 1, Name: name, Type: kind, Master: masterIndex + 1,
-			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor})
+			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor, themePart: themePath, themeAccents: editableAccents})
 		}
 	}
 	return layouts
