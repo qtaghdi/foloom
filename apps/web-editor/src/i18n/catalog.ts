@@ -18,6 +18,17 @@ export const catalog = {
     "ja": "対応する段落でEnterは新しい段落、Shift+Enterは段落内改行です。段落境界のBackspace・Deleteで結合し、Alt+Shift+↑/↓で段落を移動します。",
     "zh-CN": "在支持的段落中，Enter创建段落，Shift+Enter插入段内换行。在段落边界使用Backspace/Delete可合并段落，Alt+Shift+↑/↓可移动段落。"
   },
+  "compareDOCX": {"ko": "DOCX 판본 비교", "en": "Compare DOCX versions", "ja": "DOCXの版を比較", "zh-CN": "比较 DOCX 版本"},
+  "compareDOCXHint": {"ko": "두 문서의 저장된 본문을 비교해 변경 추적을 담은 별도 검토 사본을 만듭니다.", "en": "Compare the saved bodies of two documents to create a separate review copy with tracked changes.", "ja": "2つの文書の保存済み本文を比較し、変更履歴付きの別のレビュー用コピーを作成します。", "zh-CN": "比较两个文档已保存的正文，并创建包含修订记录的独立审阅副本。"},
+  "compareOriginalDOCX": {"ko": "원본", "en": "Original", "ja": "原本", "zh-CN": "原始文档"},
+  "compareRevisedDOCX": {"ko": "수정본", "en": "Revised", "ja": "修正版", "zh-CN": "修订文档"},
+  "docxReviewCopyName": {"ko": "검토 사본", "en": "Review copy", "ja": "レビュー用コピー", "zh-CN": "审阅副本"},
+  "createDOCXReviewCopy": {"ko": "검토 사본 만들기", "en": "Create review copy", "ja": "レビュー用コピーを作成", "zh-CN": "创建审阅副本"},
+  "docxComparisonResult": {"ko": "문단 {count}개의 변경을 기록했습니다", "en": "Tracked changes in {count} paragraphs", "ja": "{count}段落の変更を記録しました", "zh-CN": "已记录 {count} 个段落的修订"},
+  "docxComparisonSkipped": {"ko": "자동으로 반영하지 않은 본문 블록 번호입니다.", "en": "These body block numbers need manual review.", "ja": "自動で反映できなかった本文ブロックの番号です。", "zh-CN": "以下正文块编号需要人工审阅。"},
+  "docxComparisonAmbiguous": {"ko": "대응 관계를 확인할 수 없음", "en": "Uncertain match", "ja": "対応関係を特定できない", "zh-CN": "无法确定对应关系"},
+  "docxComparisonUnsupported": {"ko": "지원 범위를 벗어난 구조", "en": "Unsupported structure", "ja": "未対応の構造", "zh-CN": "不支持的结构"},
+  "openDOCXReviewCopy": {"ko": "검토 사본 열기", "en": "Open review copy", "ja": "レビュー用コピーを開く", "zh-CN": "打开审阅副本"},
   "openingDocument": {
     "ko": "문서를 여는 중",
     "en": "Opening document",
