@@ -14,6 +14,7 @@ import type {
   WorkbookOperation,
   WorkbookSnapshot,
   WorksheetOperation,
+  RuleOperation,
 } from '../contracts';
 import type { SpreadsheetEngine } from '../spreadsheet-engine';
 import { historyContentChanges } from '../spreadsheet/history-content';
@@ -40,6 +41,7 @@ export class WorkbookController {
   private saveQueue = Promise.resolve();
   private presenceTimer: number | undefined;
   private pendingSelection: SelectionChange | undefined;
+  private currentSelection: SelectionChange | undefined;
   private eventSubscription: EventSubscription | undefined;
   private engine: SpreadsheetEngine | undefined;
   private snapshot: WorkbookSnapshot | undefined;
@@ -113,6 +115,67 @@ export class WorkbookController {
         this.view.locate({ sheet: hit.sheet, range: hit.cell });
       },
     })) };
+  }
+
+  printCheckpoint(): { id: string; revision: number; name: string } | undefined {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.shouldWarnBeforeUnload() || this.disposed || this.recoveryRequired) return undefined;
+    return { id: snapshot.id, revision: snapshot.revision, name: snapshot.name };
+  }
+
+  ruleTarget() {
+    const sheets = this.snapshot?.sheets ?? [];
+    const selection = this.currentSelection;
+    return {
+      sheets,
+      sheet: selection && sheets.includes(selection.sheet) ? selection.sheet : sheets[0] ?? '',
+      range: selection?.range ?? 'A1',
+    };
+  }
+
+  async readRules(sheet: string, range: string) {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.exclusiveWritePending || this.pendingWrites || this.recoveryRequired) throw new Error(source('finishRuleWork'));
+    const data = await this.client.readRange(sheet, range);
+    const confirmed = await this.client.getWorkbook();
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
+      this.snapshot?.id !== confirmed.id || this.revision !== confirmed.revision || confirmed.revision !== snapshot.revision) {
+      throw new Error(source('ruleSnapshotChanged'));
+    }
+    return data;
+  }
+
+  async writeRule(operation: RuleOperation): Promise<void> {
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
+      this.fileActionBusy || !this.snapshot || !this.engine) throw new Error(source('finishRuleWork'));
+    await this.engine.finishEditing?.();
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites || this.fileActionBusy) {
+      throw new Error(source('finishRuleWork'));
+    }
+    this.exclusiveWritePending = true;
+    this.engine.setHistoryBusy?.(true);
+    this.syncHistoryControls();
+    this.view.clearError();
+    this.view.showRevision(source('savingWorkbookRule'), this.revision, 'pending');
+    let accepted = false;
+    try {
+      const result = await this.client.applyOperations(this.revision, [operation]);
+      accepted = true;
+      if (!await this.refreshWorksheetPreview(result.workbook)) throw new Error(source('ruleSaveRefreshFailed'));
+      this.view.showRevision('Saved', this.revision, 'success');
+    } catch (error) {
+      if (!accepted && error instanceof WorkbookRequestError && error.status === 400) {
+        this.view.showRevision('Ready', this.revision);
+      } else {
+        this.requireRecovery(error);
+      }
+      throw error;
+    } finally {
+      this.exclusiveWritePending = false;
+      this.engine.setHistoryBusy?.(this.recoveryRequired);
+      this.syncHistoryControls();
+      if (this.pendingViewport && !this.recoveryRequired) this.queueViewportLoad(this.pendingViewport);
+    }
   }
 
   async save(): Promise<boolean> {
@@ -430,6 +493,7 @@ export class WorkbookController {
 
   private queuePresence(selection: SelectionChange): void {
     if (this.recoveryRequired || this.disposed) return;
+    this.currentSelection = selection;
     this.pendingSelection = selection;
     window.clearTimeout(this.presenceTimer);
     this.presenceTimer = window.setTimeout(() => {

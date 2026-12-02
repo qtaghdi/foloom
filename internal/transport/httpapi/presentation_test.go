@@ -3,10 +3,12 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -119,6 +121,59 @@ func TestPresentationWorkspaceAndMCP(t *testing.T) {
 	w = request("GET", "/api/download"+scoped+"&session="+opened.ID+"&revision=7", "", nil, true)
 	if w.Code != http.StatusOK || !bytes.Equal(disk, w.Body.Bytes()) {
 		t.Fatal("redo download differs from original saved bytes", w.Code)
+	}
+
+	authoring := presentationWrite{DocumentID: opened.ID, BaseRevision: 7, Operations: []pptx.Operation{{Slide: 1,
+		Authoring: &pptx.SlideObjectEdit{Add: &pptx.ObjectAddition{Kind: "textBox", Text: "MCP 작성",
+			Geometry: pptx.Geometry{X: 360000, Y: 360000, CX: 1800000, CY: 720000}}}}}}
+	if result := call("apply_pptx_operations", authoring); result.IsError {
+		t.Fatalf("MCP authoring: %+v", result)
+	}
+	w = request("GET", "/api/pptx"+scoped, "", nil, true)
+	var authored pptx.Snapshot
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &authored) != nil || authored.Revision != 8 ||
+		authored.Slides[0].Runs[len(authored.Slides[0].Runs)-1] != "MCP 작성" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+
+	authoring.BaseRevision = authored.Revision
+	authoring.Operations[0].Authoring = &pptx.SlideObjectEdit{Add: &pptx.ObjectAddition{Kind: "picture",
+		Base64:   "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAIBDAQGsY2g5GNYawP1iA3drnjmp9PwAGBgYGBgYeE3A94HrA9YDrAdcDrgdcD7gecD3gesD1gOsB1wOuB1zvAbpZ6+Lh26exAAAAAElFTkSuQmCC",
+		Geometry: pptx.Geometry{X: 360000, Y: 360000, CX: 1800000, CY: 900000}}}
+	if result := call("apply_pptx_operations", authoring); result.IsError {
+		t.Fatalf("MCP picture authoring: %+v", result)
+	}
+	w = request("GET", "/api/pptx"+scoped, "", nil, true)
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &authored) != nil || authored.Revision != 9 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	last := authored.Slides[0].Objects[len(authored.Slides[0].Objects)-1]
+	if last.Kind != "picture" || !last.AspectLocked || last.Authoring == nil || !last.Authoring.Delete {
+		t.Fatalf("expected native picture: %+v", last)
+	}
+
+	pictureURL := "/api/pptx/picture" + scoped + "&slide=1&object=" + strconv.FormatUint(uint64(last.ID), 10)
+	if w := request("GET", pictureURL+"&revision=9", "", nil, false); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized picture: %d", w.Code)
+	}
+	if w := request("GET", pictureURL+"&revision=8", "", nil, true); w.Code != http.StatusConflict {
+		t.Fatalf("stale picture: %d", w.Code)
+	}
+	raw, err := base64.StdEncoding.DecodeString(authoring.Operations[0].Authoring.Add.Base64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = request("GET", pictureURL+"&revision=9", "", nil, true)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" ||
+		w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		!bytes.Equal(w.Body.Bytes(), raw) {
+		t.Fatalf("unexpected scoped picture response: %d, %v", w.Code, w.Header())
+	}
+	if w := request("GET", pictureURL+"&revision=9", "", nil, true); last.Preview == nil || last.Preview.Kind != "picture" || w.Code != http.StatusOK {
+		t.Fatalf("no picture preview: %+v", last)
+	}
+	if w := request("GET", "/api/pptx/picture"+scoped+"&slide=1&object=9999&revision=9", "", nil, true); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown picture: %d", w.Code)
 	}
 
 	w = request("DELETE", "/api/documents/"+opened.ID, "", nil, true)

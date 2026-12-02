@@ -5,11 +5,16 @@
 조건은 별도로 유지합니다. 아래 검사 기반을 추가했다고 편집기 전체를 완료하거나
 실험 기능을 production으로 승격하지 않습니다.
 
+후보마다 [공통 Office QA 목록](office-qa-checklist.md)을 사용합니다. 실제 앱에서
+수행한 편집과 헤드리스 재저장, Chromium의 가상 키보드·터치, 실제 OS 입력기·실기기
+검사를 각기 기록합니다. 리뉴얼 이후 [실행 근거](release-evidence/office-workbench-qa-2026-12-02.md)에서
+문서 편집 제한, Writer 차트 참조, 행렬·중첩 수식 검증을 확인할 수 있습니다.
+
 ## 자동 보존 검사
 
 ```sh
 make docx-compatibility-test
-make verify web-test compatibility-test package-test package-check
+FOLOOM_TEST_LIBREOFFICE=1 make verify web-test compatibility-test package-test package-smoke
 ```
 
 첫 명령은 corpus의 출처·권리·생성 앱·기능·native 상태·SHA-256을 검사합니다.

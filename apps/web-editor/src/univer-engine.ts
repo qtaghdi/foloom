@@ -606,8 +606,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
         const config = colorScaleConfig(format);
         if (!config) continue;
         const rule = base.setColorScale(config).setRanges([targetRange]).build();
-        worksheet.addConditionalFormattingRule(rule);
-        this.appliedConditionalFormats.add(key);
+        this.addPreviewConditionalRule(worksheet, key, format, rule);
         continue;
       }
       if (format.type === 'data_bar') {
@@ -622,8 +621,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
           nativeColor: '#dc2626',
           isShowValue: !format.barOnly,
         }).setRanges([targetRange]).build();
-        worksheet.addConditionalFormattingRule(rule);
-        this.appliedConditionalFormats.add(key);
+        this.addPreviewConditionalRule(worksheet, key, format, rule);
         continue;
       }
 
@@ -631,9 +629,27 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
       if (!builder) continue;
       applyConditionalStyle(builder, format);
       builder.setRanges([targetRange]);
-      worksheet.addConditionalFormattingRule(builder.build());
-      this.appliedConditionalFormats.add(key);
+      this.addPreviewConditionalRule(worksheet, key, format, builder.build());
     }
+  }
+
+  private addPreviewConditionalRule(worksheet: FWorksheet, key: string, format: ConditionalFormat, rule: IConditionFormattingRule): void {
+    const priority = format.priority;
+    if (priority === undefined) {
+      worksheet.addConditionalFormattingRule(rule);
+    } else {
+      const id = `foloom-priority-${priority}`;
+      const existing = worksheet.getConditionalFormattingRules().filter(candidate => Number.isFinite(conditionalRulePriority(candidate.cfId)));
+      const next = existing.find(candidate => conditionalRulePriority(candidate.cfId) > priority);
+      worksheet.addConditionalFormattingRule({ ...rule, cfId: id, stopIfTrue: format.stopIfTrue ?? false });
+      if (next) {
+        worksheet.moveConditionalFormattingRule(id, next.cfId, 'before');
+      } else {
+        const preceding = existing.at(-1);
+        if (preceding) worksheet.moveConditionalFormattingRule(id, preceding.cfId, 'after');
+      }
+    }
+    this.appliedConditionalFormats.add(key);
   }
 
   private async applySheetObjects(groups: SheetObjects[]): Promise<void> {
@@ -1043,7 +1059,12 @@ interface ConditionalHighlightBuilder {
 }
 
 function conditionalFormatKey(sheet: string, format: ConditionalFormat): string {
+  if (format.priority !== undefined) return `${sheet}!priority:${format.priority}`;
   return [sheet, format.range, format.type, format.criteria ?? '', format.value ?? '', format.minValue ?? '', format.midValue ?? '', format.maxValue ?? ''].join('!');
+}
+
+function conditionalRulePriority(id: string): number {
+  return id.startsWith('foloom-priority-') ? Number(id.slice('foloom-priority-'.length)) : Number.POSITIVE_INFINITY;
 }
 
 function highlightRuleBuilder(base: FConditionalFormattingBuilder, format: ConditionalFormat): ConditionalHighlightBuilder | undefined {

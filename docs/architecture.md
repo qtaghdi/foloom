@@ -99,9 +99,11 @@ symbolic link는 덮어쓰지 않습니다. 브라우저의 `POST /api/documents
 `/api/download`로 보관할 수 있고 닫으면 삭제합니다.
 
 DOCX는 `create_docx`, `open_docx`, `get_docx`, `apply_docx_operations`,
-`restore_docx_history` 전용 도구, `/api/docx`, `/api/docx/operations`,
+`restore_docx_history`, `compare_docx` 전용 도구, `/api/docx`, `/api/docx/operations`,
 `/api/docx/history`, `/api/docx/events`, `/docx` 브라우저를
 사용합니다. DOCX event는 별도 bounded replay와 sequence·revision을 가지며
+`compare_docx`와 `POST /api/documents/compare-docx`는 두 세션의 저장된 리비전을
+검증한 뒤 검토 사본을 별도 문서로 등록합니다.
 SSE 전송은 1초 간격으로 새로운 commit을 확인합니다. 확정 이력 복원 event는
 선택적인 `historyDirection` 필드에 `undo` 또는 `redo`를 담습니다.
 문서 교체나 gap은 reload를

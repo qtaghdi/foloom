@@ -3,9 +3,12 @@ import { render } from 'solid-js/web';
 import { z } from 'zod';
 import { downloadSavedDocument, startBrowserDownload } from '../transport/document-files';
 import { connectWorkspaceBridge, publishEditorState } from '../ui/workspace-bridge';
+import { OfficePrint } from '../ui/office-print';
 import { EditorHeader, buttonClass as button, primaryButtonClass as primary } from '../ui/editor-chrome';
 import { initializeI18n, source, t } from '../i18n';
+import { AddSlideObject, EditSlideObject, type AuthoringAction } from './object-authoring';
 import { PlacementBoard, emuPerMM, maxCoordinate, minCoordinate } from './placement-board';
+import { SlideThumbnail } from './slide-preview';
 import { objectSchema, type Geometry, type SlideObject } from './placement-types';
 import '../styles.css';
 import './presentation-desk.css';
@@ -26,9 +29,10 @@ type TextEdit = { slide: number; run: number; expectedText: string; text: string
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
 type StructureEdit = { structure: { append: true } | { delete: number } };
+type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type Edit = TextEdit | ObjectEdit | OrderEdit;
 type HistoryDirection = 'undo' | 'redo';
-type Commit = { operations: (Edit | StructureEdit)[] } | { direction: HistoryDirection };
+type Commit = { operations: (Edit | StructureEdit | AuthoringEdit)[] } | { direction: HistoryDirection };
 const geometryFields = [
   { key: 'x', label: 'slideObjectX' },
   { key: 'y', label: 'slideObjectY' },
@@ -38,6 +42,8 @@ const geometryFields = [
 
 const documentID = new URLSearchParams(window.location.search).get('document') ?? '';
 const scope = new URLSearchParams({ document: documentID });
+const pictureURL = (revision: number, slide: number, id: number) =>
+  `/api/pptx/picture?${new URLSearchParams({ document: documentID, revision: String(revision), slide: String(slide), object: String(id) })}`;
 async function request(path: string, init?: RequestInit): Promise<Snapshot> {
   const response = await fetch(`${path}?${scope}`, init);
   const body: unknown = await response.json();
@@ -175,6 +181,13 @@ function PresentationEditor() {
       setSnapshot(next);
       navigateSlide(Math.max(1, Math.min(position, next.slides.length)));
       if (history || change.operations.some(operation => 'structure' in operation)) setSelectedObject(undefined);
+      if (!history) {
+        const action = change.operations[0];
+        if (action && 'authoring' in action) {
+          if ('add' in action.authoring) setSelectedObject(next.slides[position - 1]?.objects.at(-1)?.id);
+          else if ('delete' in action.authoring) setSelectedObject(undefined);
+        }
+      }
       setDraft({});
       setMessage(source(history ? change.direction === 'undo' ? 'presentationUndoSaved' : 'presentationRedoSaved' : 'presentationSaved'));
     } catch (problem) {
@@ -206,6 +219,22 @@ function PresentationEditor() {
     else if (count > 1 && window.confirm(`슬라이드 ${currentSlide()} 삭제를 저장할까요?`)) {
       await commit(base, { operations: [{ structure: { delete: currentSlide() } }] }, Math.min(currentSlide(), count - 1));
     }
+  };
+
+  const authorObject = async (authoring: AuthoringAction) => {
+    const base = snapshot();
+    if (!base || base.readOnly || busy() || dirty()) return;
+    await commit(base, { operations: [{ slide: currentSlide(), authoring }] }, currentSlide());
+  };
+
+  const defaultObjectPosition = (size: { widthEmu: number; heightEmu: number }): Geometry => {
+    const offset = (slide()?.objects.length ?? 0) % 6;
+    return {
+      x: Math.floor(size.widthEmu * (20 + offset * 2) / 100),
+      y: Math.floor(size.heightEmu * (30 + offset * 3) / 100),
+      cx: Math.max(1, Math.floor(size.widthEmu * 0.44)),
+      cy: Math.max(1, Math.floor(size.heightEmu * 0.19)),
+    };
   };
 
   const download = async () => {
@@ -249,6 +278,7 @@ function PresentationEditor() {
           <button type="button" class={button} disabled={busy() || !documentID} onClick={() => void refresh()}>{t('presentationRefresh')}</button>
           <button type="button" class={primary} disabled={!dirty() || busy() || snapshot()?.readOnly} onClick={() => void save()}>{t('presentationSave')}</button>
           <button type="button" class={button} disabled={!snapshot() || dirty() || busy()} onClick={() => void download()}>{t('presentationDownload')}</button>
+          <OfficePrint format="pptx" checkpoint={snapshot} disabled={dirty() || busy()} />
         </>}/>
       <Show when={error()}><p role="alert" class="bg-red-50 p-3 text-sm text-red-900">{error()}</p></Show>
       <Show when={snapshot()}>{deck => (
@@ -261,12 +291,19 @@ function PresentationEditor() {
               </Show>
             </div>
             <div class="presentation-slides">
-              <For each={slideOrder()}>{(number, index) => (
-                <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
-                  <strong>{index() + 1}</strong>
-                  <span>{deck().slides[number - 1]?.runs.find(value => value.trim()) || t('slideWithoutText')}</span>
-                </button>
-              )}</For>
+              <For each={slideOrder()}>{(number, index) => {
+                const item = () => deck().slides[number - 1];
+                return <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
+                  <Show when={deck().slideSize && item()}>{itemPreview =>
+                    <SlideThumbnail size={deck().slideSize!} objects={itemPreview().objects}
+                      text={run => itemPreview().runs[run - 1] ?? ''} picture={id => pictureURL(deck().revision, number, id)}/>
+                  }</Show>
+                  <span class="presentation-slide-label">
+                    <strong>{index() + 1}</strong>
+                    <span>{item()?.runs.find(value => value.trim()) || t('slideWithoutText')}</span>
+                  </span>
+                </button>;
+              }}</For>
             </div>
           </nav>
           <Show when={slide()}>
@@ -284,10 +321,15 @@ function PresentationEditor() {
                   </div>
                 </Show>
               </div>
+              <Show when={!deck().readOnly && deck().slideSize}>{size =>
+                <AddSlideObject disabled={busy() || dirty()} geometry={defaultObjectPosition(size())} identity={`${deck().revision}:${currentSlide()}`} onChange={authorObject}/>
+              }</Show>
               <Show when={deck().slideSize} fallback={<p class="presentation-no-size">{t('slideLayoutUnavailable')}</p>}>{size =>
                 <Show when={slide()} keyed>{visible =>
                   <PlacementBoard size={size()} objects={visible.objects} editable={!busy() && !deck().readOnly}
-                    selectedID={selectedObject()} label={objectLabel} geometry={geometryValue} onSelect={setSelectedObject} onChange={stageGeometry}/>
+                    selectedID={selectedObject()} label={objectLabel} geometry={geometryValue}
+                    text={run => textValue(run, visible.runs[run - 1] ?? '')}
+                    picture={id => pictureURL(deck().revision, visible.number, id)} onSelect={setSelectedObject} onChange={stageGeometry}/>
                 }</Show>
               }</Show>
             </section>
@@ -319,6 +361,7 @@ function PresentationEditor() {
                       )}</For>
                     </div>
                     <Show when={object.aspectLocked}><p class="mt-2 text-xs text-slate-600">{t('slideObjectAspectLocked')}</p></Show>
+                    <EditSlideObject object={object} disabled={busy() || dirty() || deck().readOnly} onChange={authorObject}/>
                   </fieldset>
                 )}</For>
               </Show>

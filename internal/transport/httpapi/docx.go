@@ -150,6 +150,14 @@ func (s *Server) addDOCXTools(server *mcp.Server) {
 		url, err := s.docxLaunchURL(snapshot.ID)
 		return nil, docxOpenResponse{Document: snapshot, BrowserURL: url}, err
 	})
+	mcp.AddTool(server, &mcp.Tool{Name: "compare_docx", Title: "DOCX 판본 비교", Description: "Build a separate review copy from two open DOCX sessions at their current committed revisions. Supported body text is recorded as native tracked changes. The response reports ambiguous or unsupported body block ranges and neither source is modified.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &nonDestructive, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, input compareDOCXInput) (*mcp.CallToolResult, compareDOCXResponse, error) {
+		reply, _, err := s.compareDOCX(ctx, input)
+		if err != nil {
+			return nil, reply, err
+		}
+		reply.BrowserURL, err = s.docxLaunchURL(reply.Document.ID)
+		return nil, reply, err
+	})
 	mcp.AddTool(server, &mcp.Tool{Name: "get_docx", Title: "DOCX 확인", Description: "Inspect the active DOCX revision, session ID, ordered body paragraphs, tables, document protection, editable run IDs and compatibility warnings.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, docx.Snapshot, error) {
 		snapshot, err := s.docxSnapshot(ctx)
 		return nil, snapshot, err

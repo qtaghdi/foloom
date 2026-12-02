@@ -1,0 +1,168 @@
+import { For, Show, createSignal } from 'solid-js';
+import type { DataValidation, ValidationOperation, ValidationRule } from '../contracts';
+import { buttonClass, quietButtonClass } from './editor-chrome';
+import { t } from '../i18n';
+import { canonicalRuleRange, ruleField as field, ruleOperators as operators, ruleProblem } from './workbook-rule-fields';
+
+export interface ValidationActions {
+  target(): { sheets: string[]; sheet: string; range: string };
+  read(sheet: string, range: string): Promise<DataValidation[]>;
+  write(operation: ValidationOperation): Promise<void>;
+}
+
+export function WorkbookValidation(props: { actions: ValidationActions; disabled: boolean }) {
+  let dialog!: HTMLDialogElement;
+  const [sheets, setSheets] = createSignal<string[]>([]);
+  const [sheet, setSheet] = createSignal('');
+  const [range, setRange] = createSignal('A1');
+  const [type, setType] = createSignal<ValidationRule['type']>('list');
+  const [options, setOptions] = createSignal('');
+  const [operator, setOperator] = createSignal('between');
+  const [minimum, setMinimum] = createSignal('');
+  const [maximum, setMaximum] = createSignal('');
+  const [allowBlank, setAllowBlank] = createSignal(true);
+  const [busy, setBusy] = createSignal(false);
+  const [notice, setNotice] = createSignal('');
+  const [error, setError] = createSignal('');
+  const hasMaximum = () => operator() === 'between' || operator() === 'notBetween';
+
+  const resetRule = () => {
+    setType('list');
+    setOptions('');
+    setOperator('between');
+    setMinimum('');
+    setMaximum('');
+    setAllowBlank(true);
+  };
+
+  const open = () => {
+    const target = props.actions.target();
+    setSheets(target.sheets);
+    setSheet(target.sheet);
+    setRange(target.range);
+    setNotice('');
+    setError('');
+    resetRule();
+    dialog.showModal();
+  };
+
+  const action = async (work: () => Promise<void>) => {
+    if (busy()) return;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try { await work(); }
+    catch (cause) { setError(ruleProblem(cause)); }
+    finally { setBusy(false); }
+  };
+
+  const read = () => action(async () => {
+    const rules = await props.actions.read(sheet(), range());
+    const target = canonicalRuleRange(range());
+    const matching = rules.filter(rule => canonicalRuleRange(rule.range) === target);
+    if (matching.length !== 1) {
+      setNotice(rules.length ? t('workbookRuleOverlap') : t('workbookRuleMissing'));
+      return;
+    }
+    const rule = matching[0]!;
+    if (rule.type === 'list' && rule.formula1?.startsWith('"') && rule.formula1?.endsWith('"')) {
+      setType('list');
+      setOptions(rule.formula1.slice(1, -1).split(',').join('\n'));
+    } else if ((rule.type === 'whole' || rule.type === 'decimal') && rule.formula1 &&
+      Number.isFinite(Number(rule.formula1)) && (!rule.formula2 || Number.isFinite(Number(rule.formula2)))) {
+      setType(rule.type);
+      setOperator(rule.operator || 'between');
+      setMinimum(rule.formula1);
+      setMaximum(rule.formula2 ?? '');
+    } else {
+      setNotice(t('workbookRuleReadOnly'));
+      return;
+    }
+    setAllowBlank(Boolean(rule.allowBlank));
+    setNotice(t('workbookRuleLoaded'));
+  });
+
+  const write = (remove: boolean) => action(async () => {
+    const target = { sheet: sheet(), range: range().trim() };
+    if (!target.sheet || !target.range) throw new Error(t('workbookRuleTargetMissing'));
+    if (remove) {
+      await props.actions.write({ type: 'delete_data_validation', ...target });
+      resetRule();
+      setNotice(t('workbookRuleDeleted'));
+      return;
+    }
+    let validation: ValidationRule;
+    if (type() === 'list') {
+      validation = { type: 'list', options: options().split('\n').map(value => value.trim()).filter(Boolean), allowBlank: allowBlank() };
+      if (!validation.options.length) throw new Error(t('workbookRuleOptionsMissing'));
+    } else {
+      if (!minimum().trim() || (hasMaximum() && !maximum().trim())) throw new Error(t('workbookRuleValueMissing'));
+      validation = { type: type() as 'whole' | 'decimal', operator: operator(), minimum: Number(minimum()), allowBlank: allowBlank() };
+      if (hasMaximum()) validation.maximum = Number(maximum());
+    }
+    await props.actions.write({ type: 'set_data_validation', ...target, validation });
+    setNotice(t('workbookRuleSaved'));
+  });
+
+  return <>
+    <button type="button" class={quietButtonClass} disabled={props.disabled} onClick={open}>{t('workbookDataValidation')}</button>
+    <dialog ref={dialog} aria-labelledby="workbook-validation-title" onCancel={event => { if (busy()) event.preventDefault(); }}
+      class="m-auto max-h-[85dvh] w-[min(32rem,calc(100vw-1.5rem))] overflow-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl backdrop:bg-slate-900/30 sm:p-6">
+      <form class="grid gap-3" onSubmit={event => { event.preventDefault(); void write(false); }}>
+        <h2 id="workbook-validation-title" class="text-lg font-semibold">{t('workbookDataValidationRules')}</h2>
+        <fieldset class="grid gap-3" disabled={busy()}>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="grid gap-1 text-sm">{t('workbookRuleWorksheet')}
+              <select class={field} value={sheet()} onChange={event => setSheet(event.currentTarget.value)}>
+                <For each={sheets()}>{name => <option value={name}>{name}</option>}</For>
+              </select>
+            </label>
+            <label class="grid gap-1 text-sm">{t('workbookRuleRange')}
+              <input autofocus required class={field} placeholder="A1:A5" value={range()} onInput={event => setRange(event.currentTarget.value)}/>
+            </label>
+          </div>
+          <button type="button" class={buttonClass} onClick={() => void read()}>{t('loadWorkbookRule')}</button>
+          <label class="grid gap-1 text-sm">{t('workbookRuleType')}
+            <select class={field} value={type()} onChange={event => {
+              const value = event.currentTarget.value;
+              if (value === 'list' || value === 'whole' || value === 'decimal') setType(value);
+            }}>
+              <option value="list">{t('workbookRuleList')}</option>
+              <option value="whole">{t('workbookRuleInteger')}</option>
+              <option value="decimal">{t('workbookRuleDecimal')}</option>
+            </select>
+          </label>
+          <Show when={type() === 'list'} fallback={<>
+            <label class="grid gap-1 text-sm">{t('workbookRuleComparison')}
+              <select class={field} value={operator()} onChange={event => setOperator(event.currentTarget.value)}>
+                <For each={operators}>{([value, label]) => <option value={value}>{t(label)}</option>}</For>
+              </select>
+            </label>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <label class="grid gap-1 text-sm">{hasMaximum() ? t('workbookRuleMinimum') : t('workbookRuleValue')}
+                <input type="number" step="any" class={field} value={minimum()} onInput={event => setMinimum(event.currentTarget.value)} />
+              </label>
+              <Show when={hasMaximum()}><label class="grid gap-1 text-sm">{t('workbookRuleMaximum')}
+                <input type="number" step="any" class={field} value={maximum()} onInput={event => setMaximum(event.currentTarget.value)} />
+              </label></Show>
+            </div>
+          </>}>
+            <label class="grid gap-1 text-sm">{t('workbookRuleOptions')}
+              <textarea class={field} rows={3} placeholder={t('workbookRuleOptionsHint')} value={options()} onInput={event => setOptions(event.currentTarget.value)}/>
+            </label>
+          </Show>
+          <label class="flex min-h-10 items-center gap-2 text-sm">
+            <input type="checkbox" checked={allowBlank()} onChange={event => setAllowBlank(event.currentTarget.checked)} /> {t('workbookRuleAllowBlank')}
+          </label>
+        </fieldset>
+        <Show when={error()}>{text => <p role="alert" class="text-sm text-red-700">{text()}</p>}</Show>
+        <Show when={notice()}>{text => <p role="status" class="text-sm text-slate-700">{text()}</p>}</Show>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class={quietButtonClass} disabled={busy()} onClick={() => dialog.close()}>{t('workbookRuleClose')}</button>
+          <button type="button" class={buttonClass} disabled={busy()} onClick={() => void write(true)}>{t('workbookRuleDelete')}</button>
+          <button type="submit" class={buttonClass} disabled={busy()}>{busy() ? t('workbookRuleBusy') : t('workbookRuleSave')}</button>
+        </div>
+      </form>
+    </dialog>
+  </>;
+}

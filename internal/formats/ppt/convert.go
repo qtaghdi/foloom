@@ -7,29 +7,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
+
+	"github.com/qtaghdi/foloom/internal/localoffice"
 )
 
 const (
 	maxFileBytes      = 100 << 20
 	conversionTimeout = time.Minute
 )
-
-// Restrict the isolated LibreOffice profile without changing the user's settings.
-const conversionProfile = `<?xml version="1.0" encoding="UTF-8"?>
-<oor:items xmlns:oor="http://openoffice.org/2001/registry">
-  <item oor:path="/org.openoffice.Office.Common/Security/Scripting">
-    <prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop>
-    <prop oor:name="DisableActiveContent" oor:op="fuse"><value>true</value></prop>
-    <prop oor:name="BlockUntrustedRefererLinks" oor:op="fuse"><value>true</value></prop>
-  </item>
-</oor:items>`
 
 var compoundFileSignature = []byte{0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1}
 
@@ -69,11 +59,7 @@ func convert(ctx context.Context, source, destination string, run func(context.C
 	if err := stageSource(source, filepath.Join(stage, "presentation.ppt")); err != nil {
 		return fmt.Errorf("PPT 원본 읽기: %w", err)
 	}
-	profile := filepath.Join(stage, "profile", "user")
-	if err := os.MkdirAll(profile, 0o700); err != nil {
-		return fmt.Errorf("LibreOffice 임시 프로필 생성: %w", err)
-	}
-	if err := os.WriteFile(filepath.Join(profile, "registrymodifications.xcu"), []byte(conversionProfile), 0o600); err != nil {
+	if err := localoffice.PrepareProfile(stage); err != nil {
 		return fmt.Errorf("LibreOffice 임시 프로필 설정: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, conversionTimeout)
@@ -145,20 +131,12 @@ func stageSource(source, destination string) error {
 }
 
 func runLibreOffice(ctx context.Context, stage string) error {
-	executable, err := exec.LookPath("soffice")
-	if errors.Is(err, exec.ErrNotFound) && runtime.GOOS == "darwin" {
-		executable, err = exec.LookPath("/Applications/LibreOffice.app/Contents/MacOS/soffice")
-	}
+	executable, err := localoffice.Executable()
 	if err != nil {
 		return errors.New("LibreOffice를 설치하고 soffice를 PATH에 추가하세요")
 	}
-	profilePath := filepath.ToSlash(filepath.Join(stage, "profile"))
-	if !strings.HasPrefix(profilePath, "/") {
-		profilePath = "/" + profilePath
-	}
-	profile := url.URL{Scheme: "file", Path: profilePath}
 	command := exec.CommandContext(ctx, executable,
-		"-env:UserInstallation="+profile.String(),
+		localoffice.ProfileArgument(stage),
 		"--headless", "--infilter=MS PowerPoint 97",
 		"--convert-to", "pptx:Impress MS PowerPoint 2007 XML",
 		"--outdir", stage, filepath.Join(stage, "presentation.ppt"),

@@ -57,7 +57,8 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 | 행과 열 삽입 및 삭제 | 사람 editor와 AI 작업 경로 | 구조 편집 fixture 확대 |
 | 이미지 | 기존 이미지 표시, 이동, 크기, 삭제 저장 | 이미지 삽입 |
 | 차트 | 선택 유형 preview, 이동, 크기, 삭제, AI 제목 변경 | type, series, axis, legend, style, 렌더링 확대 |
-| validation 및 conditional formatting | 일반 규칙 표시 및 동작, 관련 없는 편집에서 validation 표시 속성의 명시 여부와 값 보존 | 고급 규칙과 작성 범위, XML attribute 순서와 quote 형태의 byte-level 보존 |
+| 데이터 유효성 | 리터럴 목록, 정수·숫자 규칙 작성·수정·삭제와 실행 취소, 중단형 규칙의 쓰기 검증 | 참조 목록·수식 규칙 작성·검증, Excel 직접 검증 |
+| 조건부 서식 | 숫자 조건과 단색 채우기 규칙 작성·수정·삭제·실행 취소, 기존 일반 규칙 표시 | 고급 규칙 작성, Excel 직접 검증 |
 | undo와 redo | 서버 소유, 리비전 기반, 제한된 영속 이력 | 무제한 이력이나 audit system이 아님 |
 | 보존 | 생성 및 LibreOffice fixture에서 관련 없는 편집과 reopen | Microsoft Excel fixture와 더 넓은 corpus |
 | 데스크톱 호스트 | MCP 전송, browser-first editor, 선택적 app resource | 호스트별 모드 인증 |
@@ -77,6 +78,44 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 [작업 계약](../internal/formats/xlsx/types.go),
 [전송 테스트](../internal/transport/httpapi/server_test.go),
 [호스트 인증](host-compatibility.md)을 참고하세요.
+
+### XLSX 데이터 유효성
+
+편집기의 **데이터 유효성**에서 시트와 단일 직사각형 범위를 선택합니다.
+**현재 규칙 불러오기**로 리터럴 규칙의 값을 확인하고 저장하거나 삭제할 수
+있습니다. 범위의 기존 규칙 전체가 정확히 일치해야 수정하거나 삭제합니다.
+겹친 범위, 확장 규칙, 사용자 정의 수식 및 참조를 사용하는 규칙은 보존합니다.
+
+MCP `apply_operations`의 `set_data_validation`은 `sheet`, `range` 및
+`validation`을 받습니다. 목록은 `type: "list"`와 `options`를 사용합니다.
+숫자는 `type: "whole"` 또는 `"decimal"`, `operator`, `minimum`과 필요한 경우
+`maximum`을 사용합니다. `delete_data_validation`은 같은 범위의 규칙을
+삭제합니다. 규칙 변경은 독립 요청에서 저장하며 기존 리비전과 실행 취소를
+사용합니다. 적용할 범위는 최대 10,000개 셀입니다.
+
+중단형 리터럴 규칙은 브라우저와 MCP가 공유하는 저장 경계에서 입력 및
+붙여넣기를 확인합니다. 결과를 검증할 수 없는 수식 입력은 해당 범위에서
+거부합니다. 기존 셀 값은 규칙 변경만으로 수정하지 않습니다.
+
+### XLSX 조건부 서식
+
+편집기의 **조건부 서식**에서 단일 직사각형 범위, 숫자 비교 조건과 단색
+채우기를 지정합니다. **현재 규칙 불러오기**에서 같은 범위의 지원 규칙을
+우선순위로 선택할 수 있습니다. 비어 있는 우선순위를 지정하거나 공란으로
+두어 기존 순서를 유지합니다. 새 규칙을 공란으로 저장하면 마지막에
+추가합니다. 점유된 우선순위는 기존 규칙을 밀어내지 않고 거부합니다.
+
+MCP `apply_operations`의 `set_conditional_format`은 `sheet`, `range`와
+`conditional`의 `operator`, `minimum`, `fill`을 받습니다. 범위 비교에는
+`maximum`도 사용합니다. `conditional.priority`는 새 우선순위입니다.
+기존 규칙을 변경하거나 `delete_conditional_format`으로 삭제할 때는 현재
+`rulePriority`를 지정합니다. `read_range`의 `conditionalRules`에서 편집할
+수 있는 규칙을 찾을 수 있습니다. 변경은 독립 요청으로 저장되며 실행을
+취소할 수 있습니다.
+
+다중 범위, 수식, 복합 서식, 중단 조건 및 확장 규칙은 읽기 전용입니다.
+기존 XML 규칙과 차등 서식의 번호를 보존하고, 선택한 워크시트와 새 색이
+필요한 경우의 스타일 파트만 변경합니다.
 
 ### XLSX 외부 데이터
 
@@ -103,7 +142,7 @@ engine, license, 예상 손실, 검증 증거를 기록한 뒤 노출합니다. 
 | --- | --- | --- |
 | DOCX에서 PDF | 계획 | page layout, font, table, image, 선택 가능한 text |
 | PPTX에서 PDF | 계획 | slide 크기, object 위치, font, animation 손실 고지 |
-| XLSX에서 PDF | 계획 | print area, scaling, page break, 수식 결과 정책 |
+| XLSX에서 PDF | 저장본의 인쇄 설정 목록과 Calc PDF 미리보기·다운로드 | [XLSX 인쇄](xlsx-print.md)의 지원 수식, 인쇄 요소 및 원본 앱 차이 |
 | HWPX에서 PDF | 연구 | 한글, font 가용성, table layout, 가능한 engine |
 | HWP에서 HWPX | 연구 | 가능성, 원본 보존, 손실 보고 |
 | PDF에서 편집 가능한 DOCX/HWPX | 연기 | 원본 복원이 아닌 파생 문서임을 명시 |
