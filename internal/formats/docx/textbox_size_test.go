@@ -125,13 +125,56 @@ func TestCompatibilityTextBoxFixedSizeAfterWriterResave(t *testing.T) {
 		t.Fatalf("Writer did not retain fixed frame, autofit mode, or text: %s", xml)
 	}
 	roundTrip := mustSnapshot(t, native)
+	var resizedRun Run
 	for _, run := range roundTrip.Blocks[1].Paragraph.Runs {
 		if run.Object != nil && run.Object.Kind == "textbox" && run.Object.Text == "Proof box text" {
-			if run.Object.TextBoxSize != nil && strings.Contains(xml, "AlternateContent") {
-				t.Fatal("Writer fallback must not be size-editable")
-			}
-			return
+			resizedRun = run
+			break
 		}
 	}
-	t.Fatal("resaved box could not be reopened in Foloom")
+	if resizedRun.Object == nil || resizedRun.Object.TextBoxSize == nil ||
+		*resizedRun.Object.TextBoxSize != (TextBoxSizeEdit{3175000, 762000}) {
+		t.Fatal("resaved fixed box did not expose its size in Foloom")
+	}
+	nativePath := filepath.Join(dir, filepath.Base(file))
+	originalNative := fileBytes(t, nativePath)
+	next := TextBoxSizeEdit{3556000, 1066800}
+	edited, err := native.Apply(ctx, ApplyInput{SessionID: roundTrip.ID, BaseRevision: roundTrip.Revision, Operations: []Operation{
+		{Type: "resize_textbox", TargetID: resizedRun.ID, TextBoxSize: &next},
+	}}, "human")
+	if err != nil || edited.Revision != roundTrip.Revision+1 {
+		t.Fatalf("could not resize Writer's fixed box: %v", err)
+	}
+	const newWidth = `cx="3556000" cy="1066800"`
+	rawEdited := string(native.pkg.document)
+	if strings.Count(rawEdited, newWidth) != 2 || !strings.Contains(rawEdited, "noAutofit") ||
+		(strings.Contains(xml, "AlternateContent") && (!strings.Contains(rawEdited, "width:280.0000pt;height:84.0000pt") ||
+			strings.Count(rawEdited, "Proof box text") != 2)) {
+		t.Fatalf("second size did not retain both presentations: %s", rawEdited)
+	}
+	secondDir := t.TempDir()
+	cmd = exec.CommandContext(ctx, writer, "-env:UserInstallation="+profile, "--headless",
+		"--convert-to", "docx:Office Open XML Text", "--outdir", secondDir, nativePath)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("Writer could not resave resized native box: %v %s", err, output)
+	}
+	secondNative, err := Open(ctx, filepath.Join(secondDir, filepath.Base(file)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondView := mustSnapshot(t, secondNative)
+	found := false
+	for _, run := range secondView.Blocks[1].Paragraph.Runs {
+		if run.Object != nil && run.Object.Kind == "textbox" && run.Object.Text == "Proof box text" &&
+			run.Object.TextBoxSize != nil && *run.Object.TextBoxSize == next {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("second Writer save lost the fixed dimensions or repeat edit capability")
+	}
+	historyRestore(t, native, "undo")
+	if !bytes.Equal(originalNative, fileBytes(t, nativePath)) {
+		t.Fatal("undo did not restore the Writer source byte-for-byte")
+	}
 }

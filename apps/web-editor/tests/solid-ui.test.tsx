@@ -463,6 +463,32 @@ it('edits the following paragraph style and keeps unsupported next links read-on
  }finally{show.mockRestore();close.mockRestore();}
 });
 
+it('removes only requested paragraph style overrides and allows a later explicit value',async()=>{
+ const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.open=true;});
+ const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});
+ try{
+  const f=docxFixture({...snapshot,styles:[{id:'Child',name:'Child',kind:'paragraph',editable:true,
+   paragraph:{align:'center',bidi:false,textDirection:'lrTb',after:100}}]});
+  const root=mount(()=><DocumentApp/>);await settle();button(root,'스타일 정의 편집').click();await settle();
+  const dialog=root.querySelector('dialog[aria-label="스타일 정의 편집"]')!;
+  const change=async(label:string,value:string)=>{
+   const control=dialog.querySelector<HTMLSelectElement>(`[aria-label="${label}"]`)!;
+   expect(control.querySelector<HTMLOptionElement>('[value="inherit"]')?.disabled).toBe(false);
+   control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}));await settle();
+   expect(control.value).toBe(value);
+  };
+  await change('문단 정렬','inherit');
+  await change('문단 읽기 방향','inherit');
+  await change('문단 정렬','end');
+  await change('문단 텍스트 방향','inherit');
+  button(root,'닫기').click();await settle();button(root,'저장').click();await settle();
+  const body=JSON.parse(f.fetcher.mock.calls.find(([,init])=>init?.method==='POST')![1]!.body as string);
+  expect(body.operations).toEqual([{type:'define_style',styleDefinition:{id:'Child',kind:'paragraph',
+   clearParagraph:['bidi','textDirection'],paragraph:{align:'end'},
+  }}]);
+ }finally{show.mockRestore();close.mockRestore();}
+});
+
 it('keeps several tab position edits in one style draft and submits only changed positions',async()=>{
  const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.open=true;});
  const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});

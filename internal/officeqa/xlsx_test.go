@@ -313,7 +313,7 @@ func TestCalcResavedFixedSumRefreshesInPlace(t *testing.T) {
 		value       any
 	}{
 		{"Sheet1", "A2", "changed group"},
-		{"Sheet1", "C2", 30}, // A distinct cache item cannot merge with another value index.
+		{"Sheet1", "C2", "30"}, // Only a stored number can fill a SUM value field.
 		{"Summary", "D6", 999},
 	} {
 		applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: scenario.sheet, Cell: scenario.cell, Value: scenario.value})

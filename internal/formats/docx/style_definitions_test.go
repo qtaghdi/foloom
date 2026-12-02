@@ -95,6 +95,78 @@ func TestStyleDefinitionsRejectCyclesUnknownAndWrongKindAtomically(t *testing.T)
 }
 func newString(s string) *string { return &s }
 
+func TestStyleParagraphPropertiesResumeInheritanceIndependently(t *testing.T) {
+	ctx := context.Background()
+	_, path := withDocument(t, bodyXML(`<w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr><w:r><w:t>child</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Child"/><w:bidi w:val="0"/><w:jc w:val="center"/><w:textDirection w:val="lrTb"/></w:pPr><w:r><w:t>direct</w:t></w:r></w:p>`))
+	styles := []byte(`<w:styles xmlns:w="` + wordNS + `" xmlns:x="urn:style-extensions">
+<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr><w:bidi/><w:jc w:val="end"/><w:textDirection w:val="tbRl"/></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/><w:pPr><w:bidi w:val="0"/><w:spacing w:after="100"/><w:jc w:val="center"/><w:textDirection w:val="lrTb"/></w:pPr><w:rPr><w:b/><w:lang w:val="en-US" w:eastAsia="ko-KR"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Protected"><w:name w:val="Protected"/><w:pPr><w:jc w:val="center" x:meta="keep"/></w:pPr></w:style>
+<w:style w:type="character" w:styleId="Character"><w:name w:val="Character"/></w:style>
+</w:styles>`)
+	rels := []byte(`<Relationships xmlns="` + packageRelNS + `"><Relationship Id="styles" Type="` + officeRelNS + `/styles" Target="styles.xml"/></Relationships>`)
+	rewritePackage(t, path, func(_ string, b []byte) []byte { return b }, map[string][]byte{"word/styles.xml": styles, documentRelationships: rels})
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, original, originalPackage := mustSnapshot(t, s), fileBytes(t, path), s.pkg
+	apply := func(view Snapshot, definition StyleDefinition) (Snapshot, error) {
+		return s.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{
+			{Type: "define_style", StyleDefinition: &definition},
+		}}, "human")
+	}
+	for _, bad := range []StyleDefinition{
+		{ID: "Child", Kind: "paragraph", ClearParagraph: []string{"align", "align"}},
+		{ID: "Child", Kind: "paragraph", ClearParagraph: []string{"unknown"}},
+		{ID: "Child", Kind: "paragraph", ClearParagraph: []string{"align"}, Paragraph: &ParagraphFormat{Align: "end"}},
+		{ID: "Protected", Kind: "paragraph", ClearParagraph: []string{"align"}},
+		{ID: "Character", Kind: "character", ClearParagraph: []string{"align"}},
+	} {
+		if _, err := apply(before, bad); err == nil || !bytes.Equal(original, fileBytes(t, path)) || mustSnapshot(t, s).Revision != before.Revision {
+			t.Fatal("invalid removal changed the package", bad)
+		}
+	}
+	operation := StyleDefinition{ID: "Child", Kind: "paragraph", ClearParagraph: []string{"align", "bidi", "textDirection"}}
+	after, err := apply(before, operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct := after.Blocks[1].Paragraph.Layout
+	if direct.Align != "center" || direct.Bidi || direct.TextDirection != "lrTb" {
+		t.Fatal("direct paragraph overrides changed", direct)
+	}
+	child := after.Blocks[0].Paragraph
+	if child.Layout.Align != "end" || !child.Layout.Bidi || child.Layout.TextDirection != "tbRl" ||
+		child.Layout.After == nil || *child.Layout.After != 100 || !child.Runs[0].Bold || child.Runs[0].EastAsiaLang != "ko-KR" {
+		t.Fatal("inheritance or unrelated properties were lost", child)
+	}
+	declared := after.Styles[2].Paragraph
+	if after.Styles[2].ID != "Child" || declared.Align != "" || declared.Bidi != nil || declared.TextDirection != "" {
+		t.Fatal("definition still advertises a direct override", declared)
+	}
+	for _, part := range originalPackage.parts {
+		if part.header.Name != "word/styles.xml" && !bytes.Equal(part.data, s.pkg.partData(part.header.Name, nil)) {
+			t.Fatal("unrelated part changed", part.header.Name)
+		}
+	}
+	if _, err := apply(before, operation); err == nil {
+		t.Fatal("stale removal accepted")
+	}
+	reopened, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reopened, want := mustSnapshot(t, reopened).Blocks[0].Paragraph.Layout, child.Layout; reopened.Align != want.Align || !reopened.Bidi || reopened.TextDirection != want.TextDirection {
+		t.Fatal("inheritance did not survive reopening")
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(original, fileBytes(t, path)) {
+		t.Fatal("undo did not restore exact bytes")
+	}
+}
+
 func TestFollowingStyleDefinitionPersistsRestoresAndPreservesUnchangedParts(t *testing.T) {
 	ctx := context.Background()
 	_, path := createTest(t)

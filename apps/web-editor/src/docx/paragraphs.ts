@@ -69,23 +69,23 @@ function sameParagraphPosition(a: Paragraph, b?: Paragraph): boolean {
     a.runs.every((run, i) => run.text === b.runs[i]?.text);
 }
 
-function sameBlockPosition(a: BodyBlock, b?: BodyBlock): boolean {
-  if (a.type === 'paragraph') return sameParagraphPosition(a.paragraph, bodyParagraph(b));
-  if (b?.type !== 'table' || b.rows.length !== a.rows.length) return false;
-  return a.rows.every((row, r) => {
-    const cells = b.rows[r]!.cells;
-    return row.cells.length === cells.length && row.cells.every((cell, c) => {
-      const targets = cells[c]!.paragraphs;
-      return targets.length === cell.paragraphs.length && cell.paragraphs.every((p, i) => sameParagraphPosition(p, targets[i]));
-    });
-  });
+function paragraphCount(snapshot: Snapshot): number {
+  let count = 0;
+  for (const block of snapshot.blocks) {
+    if (block.type === 'paragraph') count++;
+    else for (const row of block.rows) for (const cell of row.cells) count += cell.paragraphs.length;
+  }
+  return count;
 }
 
 // Infer committed split/join boundaries from native anchors in document order.
-// Every fragment and all intervening blocks must account for the entire change.
+// Every fragment and all intervening blocks must account for the entire change,
+// including consecutive paragraphs inside the same unchanged table cell.
 export function restoreSplitHistorySelection(previous: Snapshot, next: Snapshot, selection: TextSelection): TextSelection | undefined {
-  if (previous.id !== next.id || next.revision !== previous.revision + 1 || previous.blocks.length === next.blocks.length) return;
-  const wasSplit = previous.blocks.length > next.blocks.length;
+  if (previous.id !== next.id || next.revision !== previous.revision + 1) return;
+  const paragraphDelta = paragraphCount(previous) - paragraphCount(next);
+  if (!paragraphDelta) return;
+  const wasSplit = paragraphDelta > 0;
   const longer = wasSplit ? previous : next;
   const shorter = wasSplit ? next : previous;
   const longerIndex = indexParagraphs(longer);
@@ -96,45 +96,61 @@ export function restoreSplitHistorySelection(previous: Snapshot, next: Snapshot,
     if (!entry) return;
     added.add(id);
   }
-  if (added.size !== longer.blocks.length - shorter.blocks.length) return;
+  if (added.size !== Math.abs(paragraphDelta)) return;
 
   const groups: Array<{ joined: Paragraph; parts: Array<{ paragraph: Paragraph; start: number; end: number }> }> = [];
   const editable = (p: Paragraph) => p.structureEditable && !p.pageBreakBefore && !p.pageBreakAfter && !p.columnBreakAfter &&
     p.runs.length > 0 && p.runs.every(run => run.editable);
-  let cursor = 0;
-  for (const block of shorter.blocks) {
-    const candidate = longer.blocks[cursor++];
-    const left = bodyParagraph(candidate);
-    const following = bodyParagraph(longer.blocks[cursor]);
-    if (!following?.anchor || !added.has(following.anchor)) {
-      if (!sameBlockPosition(block, candidate)) return;
-      continue;
-    }
-    const joined = bodyParagraph(block);
-    if (!left || !joined || left.anchor !== joined.anchor ||
-      left.anchor && (!longerIndex.byAnchor.get(left.anchor) || !shorterIndex.byAnchor.get(left.anchor)) ||
-      !editable(left) || !editable(joined)) return;
+  const paragraphBlocks = (paragraphs: Paragraph[]): BodyBlock[] => paragraphs.map(paragraph =>
+    ({type:'paragraph', id:paragraph.id, paragraph}));
+  const matchBlocks = (shorterBlocks: BodyBlock[], longerBlocks: BodyBlock[]): boolean => {
+    let cursor = 0;
+    for (const block of shorterBlocks) {
+      const candidate = longerBlocks[cursor++];
+      if (block.type === 'table') {
+        if (candidate?.type !== 'table' || candidate.rows.length !== block.rows.length) return false;
+        for (const [r, row] of block.rows.entries()) {
+          const nextRow = candidate.rows[r]!;
+          if (row.height !== nextRow.height || row.cells.length !== nextRow.cells.length) return false;
+          for (const [c, cell] of row.cells.entries()) {
+            const target = nextRow.cells[c]!;
+            if (!matchBlocks(paragraphBlocks(cell.paragraphs), paragraphBlocks(target.paragraphs))) return false;
+          }
+        }
+        continue;
+      }
+      const left = bodyParagraph(candidate), following = bodyParagraph(longerBlocks[cursor]);
+      const joined = block.paragraph;
+      if (!following?.anchor || !added.has(following.anchor)) {
+        if (!sameParagraphPosition(joined, left)) return false;
+        continue;
+      }
+      if (!left || left.anchor !== joined.anchor ||
+        left.anchor && (!longerIndex.byAnchor.get(left.anchor) || !shorterIndex.byAnchor.get(left.anchor)) ||
+        !editable(left) || !editable(joined)) return false;
 
-    const fragments = [left];
-    while (cursor < longer.blocks.length) {
-      const part = bodyParagraph(longer.blocks[cursor]);
-      if (!part?.anchor || !added.has(part.anchor)) break;
-      if (part.sectionId !== left.sectionId || !editable(part)) return;
-      fragments.push(part);
-      cursor++;
+      const fragments = [left];
+      while (cursor < longerBlocks.length) {
+        const part = bodyParagraph(longerBlocks[cursor]);
+        if (!part?.anchor || !added.has(part.anchor)) break;
+        if (part.sectionId !== left.sectionId || !editable(part)) return false;
+        fragments.push(part);
+        cursor++;
+      }
+      const texts = fragments.map(paragraphText);
+      const joinedText = paragraphText(joined);
+      if (!joinedText || joinedText !== texts.join('')) return false;
+      let start = 0;
+      groups.push({ joined, parts: fragments.map((paragraph, index) => {
+        const end = start + texts[index]!.length;
+        const part = { paragraph, start, end };
+        start = end;
+        return part;
+      }) });
     }
-    const texts = fragments.map(paragraphText);
-    const joinedText = paragraphText(joined);
-    if (!joinedText || joinedText !== texts.join('')) return;
-    let start = 0;
-    groups.push({ joined, parts: fragments.map((paragraph, index) => {
-      const end = start + texts[index]!.length;
-      const part = { paragraph, start, end };
-      start = end;
-      return part;
-    }) });
-  }
-  if (cursor !== longer.blocks.length) return;
+    return cursor === longerBlocks.length;
+  };
+  if (!matchBlocks(shorter.blocks, longer.blocks)) return;
 
   let usedJoin = false;
   const locate = (point: TextPoint) => {

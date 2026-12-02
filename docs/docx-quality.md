@@ -86,6 +86,17 @@ Chrome과 MCP에서 인라인으로 전환했습니다. 그림의 크기·drawin
 기존 부동 그림의 저장 바이트를 복원했습니다. Microsoft Word의 직접
 편집·저장은 [#92](https://github.com/qtaghdi/foloom/issues/92)에서 추적합니다.
 
+### Writer 번호 캡션과 그림 다시 이동
+
+Writer 26.8.0.0.alpha0에서 다시 저장한 본문·단순 표 셀 DOCX를 열었습니다.
+Chrome 1280·1024·390px와 MCP에서 인라인 그림과 분할된 번호 캡션을
+같은 구역·같은 셀 안의 앞 문단 위로 옮기고 저장·재열기했습니다. 번호
+필드와 북마크, 본문 참조, 다른 셀과 미디어 바이트가 유지됐습니다. 실행
+취소가 원본 바이트를 복원했고, 다른 필드와 이동 경계는 거절했습니다.
+Writer 재저장과 PDF에서 번호가 1로 남았고 링크의 클릭 위치도 유지됐습니다.
+PDF 링크는 13.45pt 위로 옮겨진 캡션을 가리켰습니다.
+[보존 검사](../internal/formats/docx/picture_writer_caption_move_test.go)
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,
@@ -200,6 +211,18 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
    [Word 검증 #304](https://github.com/qtaghdi/foloom/issues/304),
    [SmartArt #299](https://github.com/qtaghdi/foloom/issues/299),
    [콘텐츠 컨트롤 #301](https://github.com/qtaghdi/foloom/issues/301).
+
+### Writer 고정 인라인 텍스트 상자 다시 편집
+
+LibreOfficeDev Writer 26.8.0.0.alpha0에서 재저장한 250×60pt 텍스트
+상자를 Chrome 1280·1024·390px와 MCP에서 280×84pt로 바꿨습니다.
+Foloom이 저장한 사본에서는 DrawingML의 두 크기와 VML의 크기만
+달라졌습니다. 원문, 서식, 고유 ID와 나머지 DOCX 부분을 비교했고
+실행 취소가 원본 바이트를 복원했습니다. Writer PDF에서 앞 문단 및
+상자의 한글·영문 위치가 유지됐고 뒤 문단은 24pt 아래로 이동했습니다.
+Writer를 한 번 더 거친 280×84pt 파일을 Foloom에서 열어 270×72pt로
+재편집했습니다. 크기가 다른 호환 표현이나 VML 자동 크기 조절은
+거절했습니다. [보존 검사](../internal/formats/docx/textbox_writer_size_test.go)
 
 ### Writer 표시 수식 이동
 

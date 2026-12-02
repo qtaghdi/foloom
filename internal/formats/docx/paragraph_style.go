@@ -145,17 +145,40 @@ func patchOpeningAttributes(opening, namespace string, values map[string]string,
 	out.WriteString(">")
 	return out.String(), nil
 }
-func paragraphProperties(props *node, data []byte, f *ParagraphFormat) (string, error) {
+func paragraphProperties(props *node, data []byte, f *ParagraphFormat, inherit ...string) (string, error) {
 	if err := validateParagraphFormat(f); err != nil {
 		return "", err
 	}
-	if f == nil {
+	if f == nil && len(inherit) == 0 {
 		if props == nil {
 			return "", nil
 		}
 		return string(data[props.start:props.end]), nil
 	}
+	if f == nil {
+		f = &ParagraphFormat{}
+	}
 	updates := map[string]string{}
+	seenClears := map[string]bool{}
+	for _, key := range inherit {
+		name := ""
+		conflict := false
+		switch key {
+		case "align":
+			name, conflict = "jc", f.Align != ""
+		case "bidi":
+			name, conflict = "bidi", f.Bidi != nil
+		case "textDirection":
+			name, conflict = "textDirection", f.TextDirection != ""
+		}
+		if name == "" || conflict || seenClears[name] || !removableParagraphProperty(props, name) {
+			return "", fmt.Errorf("invalid or protected DOCX paragraph style property to inherit")
+		}
+		seenClears[name] = true
+		if props.child(name) != nil {
+			updates[name] = ""
+		}
+	}
 	set := func(name string, values map[string]string, remove ...string) error {
 		if props != nil {
 			count := 0
@@ -279,7 +302,7 @@ func paragraphProperties(props *node, data []byte, f *ParagraphFormat) (string, 
 	chunks := []chunk{}
 	if props != nil {
 		for _, c := range props.children {
-			if _, changed := updates[c.name.Local]; !changed {
+			if _, changed := updates[c.name.Local]; c.name.Space != wordNS || !changed {
 				chunks = append(chunks, chunk{c.name.Local, string(data[c.start:c.end])})
 			}
 		}
@@ -300,4 +323,25 @@ func paragraphProperties(props *node, data []byte, f *ParagraphFormat) (string, 
 	}
 	content.WriteString(closing)
 	return content.String(), nil
+}
+
+func removableParagraphProperty(props *node, name string) bool {
+	property := props.child(name)
+	if property == nil {
+		return true
+	}
+	if countChild(props, name) != 1 || len(property.children) != 0 || strings.TrimSpace(property.text.String()) != "" {
+		return false
+	}
+	values := 0
+	for _, attr := range property.attrs {
+		if isNamespaceAttribute(attr) {
+			continue
+		}
+		if attr.Name.Space != wordNS || attr.Name.Local != "val" {
+			return false
+		}
+		values++
+	}
+	return values <= 1
 }
