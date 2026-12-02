@@ -1048,6 +1048,12 @@ HTTP·MCP의 `split_section_paragraph`에는 읽은 텍스트 구간 ID와 원�
 돌아갑니다. HTTP·MCP의 `merge_section_paragraph`에는 오른쪽 문단의 첫
 run ID와 현재 구간의 `expectedText`를 보냅니다. 앞 문단의 서식, 쪽 나눔,
 목록이나 참조가 합치기를 막으면 기존 문서는 그대로 유지됩니다.
+글자와 run이 없이 구역 속성만 가진 빈 문단도 Backspace로 정리할 수
+있습니다. 앞 문단의 직접 문단 서식과 ID를 유지하고 원래 `sectPr`만 그
+문단으로 옮깁니다. HTTP·MCP에는 해당 빈 run ID와 빈 `expectedText`를
+보냅니다. 앞 문단을 가로지르는 참조나 빈 문단에 별도 속성이 있으면
+보호합니다. Writer는 두 단과 용지 방향이 다른 구역을 다시 DOCX로
+저장할 때 빈 문단을 다시 생성할 수 있습니다.
 
 ### 쪽·단 나눔이 있는 문단 나누기
 

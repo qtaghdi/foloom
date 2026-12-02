@@ -63,3 +63,71 @@ func TestProtectedSectionMergesRefuseDifferentFormattingAndBoundaries(t *testing
 		}
 	}
 }
+
+func TestMergeEmptySectionParagraphKeepsPreviousProperties(t *testing.T) {
+	const format = `<w:pPr><w:pStyle w:val="Normal"/><w:jc w:val="center"/><w:rPr/></w:pPr>`
+	const leftOpen = `<w:p xmlns:w14="` + word2010NS + `" w14:paraId="12345678">`
+	const leftText = `<w:r><w:rPr><w:b/></w:rPr><w:t>Section content</w:t></w:r>`
+	const left = leftOpen + format + leftText + `</w:p>`
+	const closing = `<w:sectPr xmlns:r="` + officeRelNS + `"><w:headerReference w:type="default" r:id="Header"/><w:pgSz w:w="12240" w:h="15840"/><w:cols w:num="2" w:sep="1"/></w:sectPr>`
+	const right = `<w:p xmlns:w14="` + word2010NS + `"><w:pPr>` + closing + `</w:pPr></w:p>`
+	const next = `<w:p><w:r><w:t>Next section</w:t></w:r></w:p><w:sectPr><w:type w:val="nextPage"/><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr>`
+	ctx := context.Background()
+	s, filename := withDocument(t, bodyXML(left+right+next))
+	original := fileBytes(t, filename)
+	before := mustSnapshot(t, s)
+	empty := before.Blocks[1].Paragraph.Runs[0]
+	if !empty.MergeSectionParagraph || empty.SplitSectionParagraph || empty.Text != "" {
+		t.Fatalf("empty boundary did not expose only the merge capability: %+v", empty)
+	}
+	in := ApplyInput{SessionID: before.ID, BaseRevision: before.Revision, Operations: []Operation{
+		{Type: "merge_section_paragraph", TargetID: empty.ID},
+	}}
+	saved, err := s.Apply(ctx, in, "ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := bodyXML(leftOpen + strings.Replace(format, "</w:pPr>", closing+"</w:pPr>", 1) + leftText + "</w:p>" + next)
+	if string(s.pkg.document) != want || saved.Blocks[0].Paragraph.Anchor != "12345678" ||
+		len(saved.Sections) != 2 || saved.Sections[0].EndBlock != 0 || saved.Sections[1].StartBlock != 1 {
+		t.Fatal("deleting the empty placeholder changed surviving content or section settings")
+	}
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("undo changed the source package")
+	}
+
+	for name, raw := range map[string]string{
+		"own paragraph property": left + strings.Replace(right, "<w:pPr>", "<w:pPr><w:keepLines/>", 1) + next,
+		"range through both": `<w:p><w:bookmarkStart w:id="100" w:name="Protection"/></w:p>` + left + right +
+			`<w:p><w:bookmarkEnd w:id="100"/></w:p>` + next,
+		"tracked section": left + strings.Replace(right, "</w:sectPr>", `<w:sectPrChange w:id="5"/></w:sectPr>`, 1) + next,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, filename := withDocument(t, bodyXML(raw))
+			before := mustSnapshot(t, s)
+			id := ""
+			for _, block := range before.Blocks {
+				if p := block.Paragraph; p != nil {
+					for _, run := range p.Runs {
+						if run.MergeSectionParagraph {
+							t.Fatal("protected empty boundary exposed merge")
+						}
+						if run.Editable && run.Text == "" {
+							id = run.ID
+						}
+					}
+				}
+			}
+			if id == "" {
+				t.Fatal("missing virtual empty run")
+			}
+			original := fileBytes(t, filename)
+			if _, err := s.Apply(ctx, ApplyInput{SessionID: before.ID, BaseRevision: before.Revision, Operations: []Operation{
+				{Type: "merge_section_paragraph", TargetID: id},
+			}}, "ai"); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
+				t.Fatal("protected boundary was modified")
+			}
+		})
+	}
+}

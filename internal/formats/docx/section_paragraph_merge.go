@@ -9,6 +9,8 @@ import (
 
 func markSectionParagraphMerges(root *node, paragraphs map[*node]*Paragraph, targets map[string]target) {
 	body := root.child("body")
+	var ranges map[*node]bool
+	var rangesChecked, rangesValid bool
 	for i, right := range body.children {
 		if i == 0 || !right.is("p") || right.child("pPr").child("sectPr") == nil {
 			continue
@@ -22,8 +24,24 @@ func markSectionParagraphMerges(root *node, paragraphs map[*node]*Paragraph, tar
 		}
 		first := &b.Runs[0]
 		t := targets[first.ID]
-		if !t.splitSectionParagraph || t.run != right.children[1] ||
-			len(bytes.TrimSpace(root.source[left.end:right.start])) != 0 ||
+		if len(bytes.TrimSpace(root.source[left.end:right.start])) != 0 {
+			continue
+		}
+		if t.run == nil && removableEmptySectionParagraph(right, root.source) {
+			// In the empty form only the section properties need to move.
+			// Keep any direct paragraph formatting on the preceding text.
+			props := left.child("pPr")
+			if textContent(left) == "" || props != nil && len(props.attrs) != 0 {
+				continue
+			}
+			if !rangesChecked {
+				ranges, rangesValid = contentControlRanges(body)
+				rangesChecked = true
+			}
+			if !rangesValid || ranges[left] || ranges[right] {
+				continue
+			}
+		} else if !t.splitSectionParagraph || t.run != right.children[1] ||
 			!matchingSectionMergeProperties(left, right, root.source) {
 			continue
 		}
@@ -34,6 +52,14 @@ func markSectionParagraphMerges(root *node, paragraphs map[*node]*Paragraph, tar
 		t.mergeSectionPrevious = left
 		targets[first.ID] = t
 	}
+}
+
+func removableEmptySectionParagraph(p *node, data []byte) bool {
+	props := p.child("pPr")
+	section := props.child("sectPr")
+	return section != nil && len(p.children) == 1 && len(props.children) == 1 &&
+		len(props.attrs) == 0 && !section.has("sectPrChange") &&
+		structuralParagraphContents(p, data, "", section)
 }
 
 func matchingSectionMergeProperties(left, right *node, data []byte) bool {
@@ -109,13 +135,26 @@ func mergeSectionParagraph(data []byte, t target, op Operation) (replacement, er
 		return replacement{}, fmt.Errorf("DOCX section paragraphs have conflicting namespace scopes")
 	}
 	leftBody := left.inner
-	if properties := left.child("pPr"); properties != nil {
-		leftBody = properties.end
+	leftProps, rightProps := left.child("pPr"), right.child("pPr")
+	if leftProps != nil {
+		leftBody = leftProps.end
 	}
-	rightProps := right.child("pPr")
 	var result bytes.Buffer
 	result.WriteString(opening)
-	result.Write(data[rightProps.start:rightProps.end])
+	if t.run == nil && leftProps != nil {
+		// Retain the left paragraph properties and append the original
+		// section element as their last child.
+		section := rightProps.child("sectPr")
+		open, close := scopedOpeningWithin(leftProps, left, data, false)
+		result.WriteString(open)
+		if leftProps.inner < leftProps.endStart {
+			result.Write(data[leftProps.inner:leftProps.endStart])
+		}
+		result.Write(data[section.start:section.end])
+		result.WriteString(close)
+	} else {
+		result.Write(data[rightProps.start:rightProps.end])
+	}
 	result.Write(data[leftBody:left.endStart])
 	result.Write(data[left.end:right.start])
 	result.Write(data[rightProps.end:right.endStart])
