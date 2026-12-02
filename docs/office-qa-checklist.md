@@ -47,6 +47,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 가져온 도형 그룹 | 읽기 전용 하위 개체 순서·좌표 틀·문구·감싸기, 브라우저와 MCP에서 그룹 변경 거절 및 주변 편집 시 DrawingML·테마·VML 원본 유지, Writer 재저장 차이 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 조판 PDF | 브라우저·CLI에서 저장된 리비전, 혼합 용지와 실제 쪽 수·머리글·쪽 번호, 기존 출력 경로 보호, 실행 가능한 필드 거절 | [DOCX 편집](docx-editing.md) |
 | DOCX 구역·본문 분리 | 명시적 단 나눔의 실제 배치, 구역 끝 문단 분리와 sectPr 유지, 페이지·단 나눔이 오른쪽에 남는 분리, 커서 복원, 번호 재시작과 홀짝 빈 쪽 및 Writer PDF, 재저장 및 실행 취소 | [DOCX 편집](docx-editing.md) |
+| DOCX 연속·다음 단 구역 | 용지 설정이 같은 단일 단의 같은 쪽 이어쓰기, 다음 물리적 쪽과 뒤따르는 홀짝 빈 쪽, 구역 변경·재열기·실행 취소 및 Writer PDF | [DOCX 편집](docx-editing.md) |
 | DOCX 날짜 필드 | 세 가지 숫자 형식, UTC 날짜 갱신, 지원하지 않는 코드의 저장 거절, Writer 재저장 뒤 필드와 표시 비교, 지원 복합 필드의 명령·서식 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX Writer의 부동 그림 | Writer에서 재저장한 위아래 감싸기 그림의 가로 위치 변경, 세로 위치·감싸기·그림 파일·관계 유지, Chrome 재열기·실행 취소와 MCP의 범위 밖 요청 거절, Writer PDF 좌표 비교 | [DOCX 편집](docx-editing.md) |
 | DOCX 표의 그림과 캡션 | 같은 셀에서 그림과 번호 캡션을 함께 이동하고, 옆 셀·외부 번호 순서·그림 관계·원본 바이트 및 Writer 재저장 확인 | [DOCX 편집](docx-editing.md) |

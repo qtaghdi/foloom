@@ -49,6 +49,7 @@ type SectionInfo struct {
 	ColumnSpace      int                `json:"columnSpace"`
 	BreakType        string             `json:"breakType"`
 	Editable         bool               `json:"editable"`
+	SimplePageFlow   bool               `json:"simplePageFlow,omitempty"`
 }
 type sectionTarget struct {
 	info  SectionInfo
@@ -125,6 +126,7 @@ func inspectSections(root *node, session string, revision uint64) []sectionTarge
 			ColumnSpace:      space,
 			BreakType:        kind,
 			Editable:         editable,
+			SimplePageFlow:   editable && columns == 1 && simpleSectionPageFlow(props),
 		}, props, body})
 		start = end + 1
 	}
@@ -141,6 +143,71 @@ func inspectSections(root *node, session string, revision uint64) []sectionTarge
 	}
 	appendSection(body.child("sectPr"), index-1)
 	return out
+}
+
+// Unknown section properties must not cause the browser to collapse two
+// independent paper surfaces into one. Recognize Writer's neutral defaults.
+func simpleSectionPageFlow(props *node) bool {
+	if props == nil {
+		return true
+	}
+	seen := map[string]bool{}
+	for _, child := range props.children {
+		if child.name.Space != wordNS || len(child.children) != 0 || strings.TrimSpace(child.text.String()) != "" {
+			return false
+		}
+		name := child.name.Local
+		if seen[name] && name != "headerReference" && name != "footerReference" {
+			return false
+		}
+		seen[name] = true
+		switch name {
+		case "headerReference", "footerReference", "type", "titlePg":
+		case "pgSz":
+			if previewNumber(child.attr("w"), 2000, 50000) == nil || previewNumber(child.attr("h"), 2000, 50000) == nil {
+				return false
+			}
+			switch child.attr("orient") {
+			case "", "portrait", "landscape":
+			default:
+				return false
+			}
+		case "pgMar":
+			for _, name := range []string{"top", "right", "bottom", "left", "header", "footer"} {
+				if raw := child.attr(name); raw != "" && previewNumber(raw, 0, 50000) == nil {
+					return false
+				}
+			}
+		case "pgNumType":
+			for _, attr := range child.attrs {
+				if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS ||
+					attr.Name.Local != "start" && attr.Name.Local != "fmt") {
+					return false
+				}
+			}
+		case "cols":
+			if num := child.attr("num"); num != "" && num != "1" {
+				return false
+			}
+		case "formProt":
+			switch child.attr("val") {
+			case "0", "false", "off":
+			default:
+				return false
+			}
+		case "textDirection":
+			if child.attr("val") != "lrTb" {
+				return false
+			}
+		case "docGrid":
+			if child.attr("type") != "default" {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func (p *documentPackage) sectionReplacement(data []byte, root *node, session string, revision uint64, op Operation, changes map[string][]byte) (replacement, error) {

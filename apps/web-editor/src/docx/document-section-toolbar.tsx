@@ -86,7 +86,7 @@ export function DocumentSectionToolbar(props:{sections:SectionInfo[];disabled:bo
     <For each={Object.entries(numberFormats)}>{([format,label])=><option value={format}>{label}</option>}</For>
    </select>
    <button type="button" class={buttonClass} disabled={disabled()} onClick={apply}>선택 구역 적용</button>
-   <p class="basis-full text-slate-600">구역 미리보기는 경계를 분리해 표시합니다. 쪽 번호 설정과 머리글·바닥글 위치는 문서에 저장됩니다. 실제 페이지 조판은 문서 편집기에서 확인하세요.</p>
+   <p class="basis-full text-slate-600">같은 용지 설정의 지원 단일 단 연속 구역은 한 쪽에 표시합니다. 복합 경계는 구역별로 보여 줍니다. 쪽 번호와 머리글·바닥글 위치는 문서에 저장됩니다.</p>
    <Show when={error()}><p role="alert" class="basis-full text-red-700">{error()}</p></Show>
   </div>
  </details>;

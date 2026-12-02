@@ -206,6 +206,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	for index, target := range targets {
 		target.info.Gutter = sectionGutter(target.props, gutterSide != "")
 		target.info.GutterAtTop = target.info.Gutter != nil && gutterSide == "top"
+		target.info.SimplePageFlow = target.info.SimplePageFlow && settingsErr == nil && target.info.Gutter != nil
 		target.info.HeaderFooters = headers[index]
 		if n := target.props.child("titlePg"); n != nil {
 			target.info.FirstPage = onOff(n.attr("val"), true)

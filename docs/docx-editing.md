@@ -850,11 +850,19 @@ twip 단위로 사용합니다. 0은 용지 모서리이며 각 값은 0~31680 t
 한 개 넣습니다. 빈 쪽은 머리글과 바닥글을 표시하지 않으며 페이지 이동, 브라우저
 인쇄와 Writer PDF에도 포함됩니다. 첫 페이지 전용 내용이 우선합니다. 이후
 미리보기와 브라우저 인쇄의 머리글·바닥글은 구역의 번호 설정을 따르고, Writer
-PDF의 머리글 선택은 설치된 Writer가 조판합니다. 연속·다음 단 구역과 자동 조판의
-실제 쪽 수는 Word 계열 편집기에서 확인합니다.
+PDF의 머리글 선택은 설치된 Writer가 조판합니다.
 [Word 홀짝 머리글·바닥글 구현 규칙](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/e9535962-4cf3-4279-9367-637241e4b195)을 따릅니다.
 
 [Word 홀수·짝수 구역 유형](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sectiontype)을 참고하세요.
+
+용지·여백·제본 설정이 같은 지원 단일 단 구역에서는 `continuous`의
+다음 문단을 현재 쪽에 표시하고, `nextColumn`은 다음 물리적 쪽으로
+넘깁니다. 한 쪽을 공유하는 연속 구역은 머리글·바닥글과 번호 형식이
+이어져야 하며 새 시작 번호와 첫 페이지 전용 설정은 보호 범위입니다.
+본문의 `연속 구역` 위치 표시는 편집 화면에만 표시합니다. 여러 단,
+설정이 달라지는 경계, 지원 밖 구역 속성과 자동 페이지 조판은 외부 편집기에서
+확인합니다. Writer는 재저장 시 지원 단일 단 `nextColumn`을
+`nextPage`로 변환할 수 있습니다.
 
 ### 구역별 쪽 번호
 
