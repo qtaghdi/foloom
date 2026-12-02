@@ -353,7 +353,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var controlIDs map[int64]bool
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
-		if op.ControlDateFormat != "" && (op.Type != "insert_control_date" || controlDateLayouts[op.ControlDateFormat] == "") {
+		if op.ControlDateFormat != "" && (op.Type != "insert_control_date" || wordNumericDateLayouts[op.ControlDateFormat] == "") {
 			return nil, fmt.Errorf("unsupported DOCX date content control display format")
 		}
 		if op.EmbeddedBase64 != "" && op.Type != "update_embedded_package" {
