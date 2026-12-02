@@ -785,6 +785,14 @@ HTTP·MCP에서 `define_list`의 `listDefinition: { key, sourceId, level, start 
 명시한 문단 정지점은 유지됩니다. MCP의 `update_default_tab_stop`은
 `defaultTabStop`을 1~32767 트윕 단위로 받는 단일 작업입니다.
 
+여러 문단에 같은 탭 정지점을 적용하려면 `스타일 정의 편집`에서 문단 스타일을
+고르고 `스타일 탭 위치·정렬`을 엽니다. 해당 스타일이 직접 지정한 탭 위치와
+해제한 위치가 표시됩니다. 같은 위치의 상속을 끊으려면 위치를 지정해
+`이 위치 해제`를 누릅니다. 스타일에 직접 지정한 위치보다 문단에서 같은 위치에
+지정한 탭이 우선합니다. 변경한 스타일과 상속하는 문단의 본문 배치는 저장한 뒤
+갱신됩니다. HTTP·MCP에서는 `define_style.styleDefinition.paragraph.tabs`에
+변경할 위치만 보냅니다.
+
 `탭 문자 삽입`은 공백 여러 개가 아닌 실제 Word 탭을 넣습니다. 일반 Tab 키는
 초점 이동, 목록의 Tab/Shift+Tab은 수준 변경을 유지합니다. 저장할 때는 `w:tab`
 요소를 사용하고, 줄 나눔은 `w:br`로 보관합니다. 탭 위치와 내용은 기존 저장·
@@ -810,7 +818,8 @@ snapshot의 `sections`는 최대 128개 구역의 현재 리비전 ID, 본문 bl
 `update_section` operation은 `sectionId`와 `section`을 받습니다. 용지 폭·높이는
 2000~50000 twip, 방향은 portrait/landscape, 여백은 0 이상이며 내용 영역은
 최소 1200 twip입니다. 단 수는 1~12, 간격은 0~14400 twip이고 각 단에 최소
-240 twip을 남겨야 합니다. 나누기는 nextPage, continuous, evenPage, oddPage,
+240 twip을 남겨야 합니다. 용지 폭이나 좌우 여백만 바꾸는 요청에도 이미 저장된
+같은 폭 단의 수와 간격을 반영해 공간을 검증합니다. 나누기는 nextPage, continuous, evenPage, oddPage,
 nextColumn을 사용합니다. 생략한 속성, 머리글·바닥글 참조, 쪽 번호와 custom
 속성은 변경하지 않습니다. 기존 서로 다른 폭의 단과 변경 추적 구역은 보호합니다.
 
@@ -1166,14 +1175,22 @@ HTTP·MCP는 `update_image`에 `action: "set_placement"`,
 현재 세로 위치가 유지되며 0을 보내면 문단 위쪽으로 돌아갑니다.
 이 규칙은 `importedAnchor`가 표시된 위아래 감싸기 그림에 적용됩니다.
 
+가져온 위아래 감싸기 또는 사각 감싸기 그림에 **인라인** 선택지가 보이면
+본문의 같은 문단에서 인라인으로 바꿀 수 있습니다. 그림의 크기, ID,
+대체 텍스트와 관계, 인접 캡션·문단을 보존하고 부동 좌표와 감싸기를
+제거합니다. 여러 단·구역, 보호 범위, 효과가 있는 그림은 이 전환의
+대상에서 제외됩니다. HTTP·MCP에서는 `restoreInline`이 표시된 현재 그림
+run ID와 `image: { action: "set_placement", placement: "inline" }` 한 건을
+`update_image`로 보냅니다.
+
 Writer가 다시 저장한 단일 열 본문의 전용 사각 감싸기 그림은 `그림 배치`에서
 왼쪽과 오른쪽을 바꿀 수 있습니다. 지원 그림은 단 기준 정렬, 문단 상단 위치와
 반대편 텍스트 감싸기를 사용합니다. 기존 anchor에서 가로 정렬과 텍스트가 흐르는
 쪽만 함께 바꿉니다. HTTP·MCP는 `update_image`의 `set_placement`에
 `square_left` 또는 `square_right`를 보냅니다. 해당 그림은 `importedAnchor`와
-`squareWrap`으로 표시됩니다. 이 그림에서 인라인·다른 감싸기로 바꾸거나 거리를
-직접 지정하는 동작은 보호됩니다. 페이지 기준 위치, 양쪽·윤곽 감싸기, 여러 단·구역
-및 회전이나 효과가 있는 그림도 보호됩니다.
+`squareWrap`으로 표시됩니다. 인라인 전환은 `restoreInline` 조건을 따릅니다.
+다른 감싸기로 바꾸거나 거리를 직접 지정하는 동작은 보호됩니다. 페이지 기준
+위치, 양쪽·윤곽 감싸기, 여러 단·구역 및 회전이나 효과가 있는 그림도 보호됩니다.
 
 [Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)를 사용합니다.
 

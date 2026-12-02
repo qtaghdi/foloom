@@ -237,18 +237,21 @@ func sameDrawingName(n *node, name string) bool {
 }
 
 func (p *documentPackage) setPicturePlacement(t target, placement string, offset, verticalOffset *int) (replacement, error) {
-	if t.importedPictureOffset != nil {
-		return p.moveImportedPicture(t, placement, offset, verticalOffset)
-	}
 	fail := func() (replacement, error) {
 		return replacement{}, fmt.Errorf("unsupported DOCX picture placement or unchanged layout")
 	}
 	if placement != "floating_offset" && (offset != nil || verticalOffset != nil) {
 		return fail()
 	}
-	if t.importedPictureAlign != nil {
-		if offset != nil || verticalOffset != nil {
-			return fail()
+	if t.importedPictureOffset != nil || t.importedPictureAlign != nil {
+		if placement == inlinePlacement {
+			if !t.restoreImportedInline {
+				return fail()
+			}
+			return p.restoreImportedPictureInline(t)
+		}
+		if t.importedPictureOffset != nil {
+			return p.moveImportedPicture(t, placement, offset, verticalOffset)
 		}
 		return p.flipImportedSquarePicture(t, placement)
 	}
@@ -288,31 +291,15 @@ func (p *documentPackage) setPicturePlacement(t target, placement string, offset
 		return replacement{}, err
 	}
 	_, first, rest := picturePlacementContent(frame, p.document)
-	token, err := xml.NewDecoder(strings.NewReader(string(p.document[frame.start:frame.inner]))).RawToken()
-	if err != nil {
-		return replacement{}, err
-	}
-	element, ok := token.(xml.StartElement)
-	if !ok {
-		return fail()
-	}
-	prefix := ""
-	if element.Name.Space != "" {
-		prefix = element.Name.Space + ":"
-	}
-	kind := "inline"
+	kind := inlinePlacement
 	if placement != inlinePlacement {
 		kind = "anchor"
 	}
 	side := strings.TrimPrefix(strings.TrimPrefix(placement, "floating_"), "square_")
 	var raw strings.Builder
-	raw.WriteString("<" + prefix + kind)
-	for _, attr := range element.Attr {
-		if attr.Name.Space == "xmlns" {
-			raw.WriteString(` xmlns:` + attr.Name.Local + `="` + escapeText(attr.Value) + `"`)
-		} else if attr.Name.Space == "" && attr.Name.Local == "xmlns" {
-			raw.WriteString(` xmlns="` + escapeText(attr.Value) + `"`)
-		}
+	prefix, err := writePictureFrameOpening(&raw, frame, p.document, kind)
+	if err != nil {
+		return replacement{}, err
 	}
 	if kind == "inline" {
 		raw.WriteString(">")
@@ -340,4 +327,30 @@ func (p *documentPackage) setPicturePlacement(t target, placement string, offset
 	raw.Write(rest)
 	raw.WriteString("</" + prefix + kind + ">")
 	return replacement{frame.start, frame.end, []byte(raw.String())}, nil
+}
+
+// Retain locally declared prefixes when changing the frame's name. The
+// caller writes the chosen frame's geometry and closing tag.
+func writePictureFrameOpening(raw *strings.Builder, frame *node, data []byte, name string) (string, error) {
+	token, err := xml.NewDecoder(strings.NewReader(string(data[frame.start:frame.inner]))).RawToken()
+	if err != nil {
+		return "", err
+	}
+	element, ok := token.(xml.StartElement)
+	if !ok {
+		return "", fmt.Errorf("invalid DOCX picture frame")
+	}
+	prefix := ""
+	if element.Name.Space != "" {
+		prefix = element.Name.Space + ":"
+	}
+	raw.WriteString("<" + prefix + name)
+	for _, attr := range element.Attr {
+		if attr.Name.Space == "xmlns" {
+			raw.WriteString(` xmlns:` + attr.Name.Local + `="` + escapeText(attr.Value) + `"`)
+		} else if attr.Name.Space == "" && attr.Name.Local == "xmlns" {
+			raw.WriteString(` xmlns="` + escapeText(attr.Value) + `"`)
+		}
+	}
+	return prefix, nil
 }

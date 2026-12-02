@@ -44,6 +44,9 @@ export function validateDrafts(sessionId: string, revision: number, operations: 
       if(!Number.isInteger(operation.defaultTabStop)||operation.defaultTabStop<1||operation.defaultTabStop>32767) return '기본 탭 간격은 0.05~1638.35pt여야 합니다.';
       continue;
     }
+    if(operation.type==='define_style' && (operation.styleDefinition.paragraph?.tabs?.length??0)>32) {
+      return '한 스타일의 탭 위치는 한 번에 32개까지 변경할 수 있습니다. 실행 취소 후 나누어 저장하세요.';
+    }
     const texts = operation.type==='update_section' ? (operation.section.headerFooters??[]).flatMap(slot=>slot.text===undefined?[]:[slot.text]) : operation.type === 'define_style' || operation.type === 'update_header_parity' || operation.type === 'update_boundary' ? [] : operation.type === 'replace_paragraphs' ? operation.paragraphs.flatMap(p => p.runs.map(r => r.text)) : [operation.text];
     for (const text of texts) { const error = validateRunText(text); if (error) return error; textBytes += utf8Length(text); }
     if(operation.type!=='define_style'&&operation.type!=='update_section'&&operation.type!=='update_header_parity'&&operation.type!=='update_boundary')textBytes += utf8Length(operation.expectedText);

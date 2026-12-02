@@ -114,7 +114,7 @@ export function DocumentImageToolbar(props: {
               <button type="submit" class={buttonClass} disabled={disabled()}>비율 유지 크기 변경</button>
             </form>
             </Show>
-            <Show when={picture.picture?.placement&&(!picture.picture.importedAnchor||picture.picture.placement.startsWith('square_'))&&picture.picture.placement}>{current=>
+            <Show when={picture.picture?.placement&&(!picture.picture.importedAnchor||picture.picture.restoreInline||picture.picture.placement.startsWith('square_'))&&picture.picture.placement}>{current=>
               <form class="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event=>{
                 event.preventDefault();
                 if(disabled())return;
@@ -127,11 +127,13 @@ export function DocumentImageToolbar(props: {
               }}>
                 <label class="flex min-w-0 flex-col gap-1">그림 배치
                   <select name="placement" class="editor-select min-h-11" value={current()} disabled={disabled()}>
-                    <Show when={!picture.picture?.importedAnchor}>
+                    <Show when={!picture.picture?.importedAnchor||picture.picture.restoreInline}>
                       <option value="inline">인라인</option>
-                      <Show when={current()==='floating_offset'}>
-                        <option value="floating_offset" disabled>직접 지정한 가로 위치</option>
-                      </Show>
+                    </Show>
+                    <Show when={current()==='floating_offset'}>
+                      <option value="floating_offset" disabled>직접 지정한 가로 위치</option>
+                    </Show>
+                    <Show when={!picture.picture?.importedAnchor}>
                       <option value="floating_left">위아래 감싸기 · 왼쪽</option>
                       <option value="floating_center">위아래 감싸기 · 가운데</option>
                       <option value="floating_right">위아래 감싸기 · 오른쪽</option>

@@ -375,6 +375,7 @@ type PictureInfo struct {
 
 	SquareWrap       bool       `json:"squareWrap,omitempty"`
 	ImportedAnchor   bool       `json:"importedAnchor,omitempty"`
+	RestoreInline    bool       `json:"restoreInline,omitempty"`
 	CaptionReference bool       `json:"captionReference,omitempty"`
 	Placement        string     `json:"placement,omitempty"`
 	Align            string     `json:"align,omitempty"`
@@ -500,6 +501,7 @@ func (s *Session) addPicturePreviews(blocks []Block, targets map[string]target) 
 				info.Preview = true
 				info.Placement = source.picturePlacement
 				info.ImportedAnchor = source.importedPictureOffset != nil || source.importedPictureAlign != nil
+				info.RestoreInline = source.restoreImportedInline && s.pkg.protection == ""
 				info.OffsetLimitEMU = source.pictureOffsetLimit
 				info.VerticalOffsetLimitEMU = source.pictureVerticalOffsetLimit
 				if info.Placement == "floating_offset" {

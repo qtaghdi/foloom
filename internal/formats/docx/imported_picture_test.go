@@ -58,7 +58,7 @@ func TestImportedPictureOffsetsPreserveNativeFrame(t *testing.T) {
 	base := mustSnapshot(t, s)
 	run := base.Blocks[0].Paragraph.Runs[0]
 	info := run.Picture
-	if info == nil || !info.Preview || !info.ImportedAnchor || info.VerticalOffsetLimitEMU == nil ||
+	if info == nil || !info.Preview || !info.ImportedAnchor || !info.RestoreInline || info.VerticalOffsetLimitEMU == nil ||
 		info.HorizontalOffsetEMU == nil || *info.HorizontalOffsetEMU != horizontal || info.VerticalOffsetEMU == nil || *info.VerticalOffsetEMU != vertical {
 		t.Fatalf("unexpected imported anchor preview: %+v", info)
 	}
@@ -69,7 +69,7 @@ func TestImportedPictureOffsetsPreserveNativeFrame(t *testing.T) {
 	outside := *info.OffsetLimitEMU + 1
 	outsideY := *info.VerticalOffsetLimitEMU + 1
 	for _, edit := range []ImageEdit{
-		{Action: "set_placement", Placement: "inline"},
+		{Action: "set_placement", Placement: "inline", HorizontalOffsetEMU: &horizontal},
 		{Action: "set_placement", Placement: "floating_center"},
 		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &horizontal},
 		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &outside},
@@ -154,6 +154,9 @@ func TestImportedPictureOffsetsPreserveNativeFrame(t *testing.T) {
 		t.Fatal("vertical edits did not restore original bytes on undo")
 	}
 
+	assertImportedPictureRestoresInline(t, reopened, filename)
+	assertRangeProtectsImportedInline(t, filename, writer)
+
 	for name, raw := range map[string]string{
 		"page-relative":        strings.Replace(writer, `relativeFrom="column"`, `relativeFrom="page"`, 1),
 		"unsupported wrap":     strings.Replace(writer, `<wp:wrapTopAndBottom/>`, `<wp:wrapSquare wrapText="bothSides"/>`, 1),
@@ -225,7 +228,7 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 	assertPlacement := func(snapshot Snapshot, placement string) {
 		t.Helper()
 		info := snapshot.Blocks[0].Paragraph.Runs[0].Picture
-		if info == nil || !info.Preview || !info.ImportedAnchor || !info.SquareWrap || info.Placement != placement ||
+		if info == nil || !info.Preview || !info.ImportedAnchor || !info.RestoreInline || !info.SquareWrap || info.Placement != placement ||
 			info.OffsetLimitEMU != nil || info.Alt != "Existing square picture" {
 			t.Fatalf("unexpected imported square picture: %+v", info)
 		}
@@ -234,7 +237,7 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 	if !base.Blocks[1].Paragraph.StructureEditable {
 		t.Fatal("Writer's explicitly disabled autoSpaceDE prevented browser text flow")
 	}
-	for _, mode := range []string{"square_left", "inline", "floating_center", "floating_offset"} {
+	for _, mode := range []string{"square_left", "floating_center", "floating_offset"} {
 		if _, err := apply(base, mode); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
 			t.Fatalf("unsupported placement changed imported picture: %s, %v", mode, err)
 		}
@@ -263,6 +266,8 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 		t.Fatal("undo did not restore the native file")
 	}
 
+	assertImportedPictureRestoresInline(t, s, filename)
+
 	for name, raw := range map[string]string{
 		"both sides":         strings.Replace(writer, `wrapText="right"`, `wrapText="bothSides"`, 1),
 		"page relative":      strings.Replace(writer, `relativeFrom="column"`, `relativeFrom="page"`, 1),
@@ -284,5 +289,88 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func assertImportedPictureRestoresInline(t *testing.T, session *Session, filename string) {
+	t.Helper()
+	initial := mustSnapshot(t, session)
+	run := initial.Blocks[0].Paragraph.Runs[0]
+	original := fileBytes(t, filename)
+	before := session.pkg
+	operation := Operation{Type: "update_image", TargetID: run.ID, Image: &ImageEdit{Action: "set_placement", Placement: "inline"}}
+	input := ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{operation, operation}}
+	if _, err := session.Apply(context.Background(), input, "ai"); err == nil ||
+		!bytes.Equal(original, fileBytes(t, filename)) || mustSnapshot(t, session).Revision != initial.Revision {
+		t.Fatal("imported picture inline conversion must reject batch placement changes")
+	}
+	input.Operations = []Operation{operation}
+	saved, err := session.Apply(context.Background(), input, "ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	image := saved.Blocks[0].Paragraph.Runs[0].Picture
+	if image == nil || !image.Preview || image.ImportedAnchor || image.RestoreInline ||
+		image.WidthEMU != run.Picture.WidthEMU || image.HeightEMU != run.Picture.HeightEMU || image.Alt != run.Picture.Alt {
+		t.Fatalf("conversion lost image details: %+v", image)
+	}
+	originalXML := string(before.document)
+	start, finish := strings.Index(originalXML, "<wp:anchor"), strings.Index(originalXML, "</wp:anchor>")
+	extent := strings.Index(originalXML, "<wp:extent")
+	wrap := strings.Index(originalXML, "<wp:wrap")
+	docPr := strings.Index(originalXML, "<wp:docPr")
+	expected := originalXML[:start] + "<wp:inline>" + originalXML[extent:wrap] +
+		originalXML[docPr:finish] + "</wp:inline>" + originalXML[finish+len("</wp:anchor>"):]
+	if string(session.pkg.document) != expected || saved.Revision != initial.Revision+1 {
+		t.Fatal("conversion changed something other than the known floating frame")
+	}
+	for _, part := range before.parts {
+		if part.header.Name != "word/document.xml" && !bytes.Equal(part.data, session.pkg.partData(part.header.Name, nil)) {
+			t.Fatalf("inline conversion changed unrelated part: %s", part.header.Name)
+		}
+	}
+	if _, err := session.Apply(context.Background(), input, "ai"); err == nil {
+		t.Fatal("stale anchor conversion unexpectedly succeeded")
+	}
+	reopened, err := Open(context.Background(), filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if picture := mustSnapshot(t, reopened).Blocks[0].Paragraph.Runs[0].Picture; picture == nil || !picture.Preview || picture.ImportedAnchor {
+		t.Fatal("inline conversion did not survive reopening")
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("undo did not recover exact native anchor bytes")
+	}
+}
+
+func assertRangeProtectsImportedInline(t *testing.T, filename, nativeXML string) {
+	t.Helper()
+	// Both range markers are outside the picture paragraph. Its original
+	// offset editing remains available, but the inline conversion cannot
+	// change the placement context of its bookmark.
+	guarded := strings.Replace(nativeXML, "<w:body>", `<w:body><w:p><w:bookmarkStart w:id="1" w:name="ProtectedAnchor"/></w:p>`, 1)
+	guarded = strings.Replace(guarded, "</w:body>", `<w:p><w:bookmarkEnd w:id="1"/></w:p></w:body>`, 1)
+	rewritePackage(t, filename, func(name string, data []byte) []byte {
+		if name == "word/document.xml" {
+			return []byte(guarded)
+		}
+		return data
+	}, nil)
+	reopened, err := Open(context.Background(), filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := mustSnapshot(t, reopened)
+	run := view.Blocks[1].Paragraph.Runs[0]
+	if run.Picture == nil || !run.Picture.ImportedAnchor || run.Picture.RestoreInline {
+		t.Fatalf("protected picture has the wrong conversion capability: %+v", run.Picture)
+	}
+	original := fileBytes(t, filename)
+	operation := Operation{Type: "update_image", TargetID: run.ID, Image: &ImageEdit{Action: "set_placement", Placement: "inline"}}
+	if _, err := reopened.Apply(context.Background(), ApplyInput{SessionID: view.ID, BaseRevision: view.Revision,
+		Operations: []Operation{operation}}, "human"); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("conversion accepted a protected native picture")
 	}
 }

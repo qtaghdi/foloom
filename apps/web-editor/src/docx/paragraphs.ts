@@ -1,5 +1,11 @@
-import type { Paragraph, Snapshot } from './contracts';
+import type { Paragraph, Snapshot, TabStop } from './contracts';
 import { isTextBoundary, type TextPoint, type TextSelection } from './selection';
+
+export function mergeTabStops(previous: TabStop[] | undefined, changes: TabStop[]): TabStop[] {
+  const stops = new Map(previous?.map(stop => [stop.position, stop]));
+  for (const stop of changes) stops.set(stop.position, stop);
+  return [...stops.values()].sort((a,b) => a.position - b.position);
+}
 
 export function paragraphs(snapshot: Snapshot) {
   return snapshot.blocks.flatMap((block, index) => block.type === 'paragraph'
