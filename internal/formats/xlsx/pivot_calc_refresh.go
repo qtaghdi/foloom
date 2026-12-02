@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/xml"
 	"fmt"
@@ -138,6 +139,9 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 	if err != nil {
 		return nil, err
 	}
+	if err := independentPivotWorksheets(parts, op.Sheet, output, existing.sheetPath); err != nil {
+		return nil, err
+	}
 	recordsPath, err := localPartReference(parts, existing.cachePath, cache.RecordsID, "pivotCacheRecords")
 	if err != nil || path.Dir(recordsPath) != "xl/pivotCache" {
 		return nil, problem
@@ -234,6 +238,54 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 		return nil, err
 	}
 	return replaceZIPParts(content, map[string][]byte{existing.sheetPath: newSheet, existing.cachePath: newCache})
+}
+
+func independentPivotWorksheets(parts map[string]*zip.File, source, output, outputPath string) error {
+	problem := fmt.Errorf("the imported pivot needs uniquely registered local worksheets for its source and report")
+	workbook, err := readPackageXML[workbookPackage](parts, pivotWorkbookPath)
+	if err != nil {
+		return err
+	}
+	workbookRels, err := readPackageXML[packageRelationships](parts, pivotWorkbookRels)
+	if err != nil {
+		return err
+	}
+	registered := make(map[string]string, 2)
+	for _, sheet := range workbook.Sheets {
+		if !strings.EqualFold(sheet.Name, source) && !strings.EqualFold(sheet.Name, output) {
+			continue
+		}
+		if (sheet.Name != source && sheet.Name != output) || registered[sheet.Name] != "" {
+			return problem
+		}
+		target, err := localPartReference(parts, pivotWorkbookPath, sheet.RID, "worksheet")
+		if err != nil || path.Dir(target) != "xl/worksheets" {
+			return problem
+		}
+		registrations := 0
+		for _, current := range workbook.Sheets {
+			if current.RID == sheet.RID {
+				registrations++
+			}
+		}
+		owners := 0
+		for _, rel := range workbookRels.Items {
+			if resolvePackageTarget(pivotWorkbookPath, rel.Target) == target {
+				if rel.ID != sheet.RID || (rel.Mode != "" && rel.Mode != "Internal") {
+					return problem
+				}
+				owners++
+			}
+		}
+		if owners != 1 || registrations != 1 {
+			return problem
+		}
+		registered[sheet.Name] = target
+	}
+	if registered[source] == "" || registered[output] != outputPath || registered[source] == outputPath {
+		return problem
+	}
+	return nil
 }
 
 func calcKnownTree(data []byte, allowed map[string]string) bool {

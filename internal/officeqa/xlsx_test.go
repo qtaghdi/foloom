@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -286,6 +287,27 @@ func TestCalcResavedFixedSumRefreshesInPlace(t *testing.T) {
 	checkCell(t, imported, "Summary", "D6", "69")
 	checkCell(t, imported, "Independent", "D5", "2")
 	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Summary"}
+	for _, fixture := range []struct{ name, from, to string }{
+		{"alias", `Target="worksheets/sheet3.xml"`, `Target="worksheets/sheet2.xml"`},
+		{"mode", `Target="worksheets/sheet2.xml"`, `Target="worksheets/sheet2.xml" TargetMode="Other"`},
+	} {
+		parts := xlsxZIPParts(t, documentBytes(t, resaved))
+		const relationships = "xl/_rels/workbook.xml.rels"
+		if bytes.Count(parts[relationships], []byte(fixture.from)) != 1 {
+			t.Fatal("expected a unique worksheet relationship")
+		}
+		parts[relationships] = bytes.Replace(parts[relationships], []byte(fixture.from), []byte(fixture.to), 1)
+		filename := filepath.Join(t.TempDir(), fixture.name+".xlsx")
+		writeXLSXZIPParts(t, filename, parts)
+		invalid := openWorkbook(t, filename)
+		before, rev := documentBytes(t, filename), invalid.Snapshot().Revision
+		if _, err := invalid.Apply(rev, "office-qa", []xlsx.Operation{refresh}); err == nil || !strings.Contains(err.Error(), "uniquely registered local worksheets") {
+			t.Fatalf("refresh accepted malformed worksheet registration %s: %v", fixture.name, err)
+		}
+		if invalid.Snapshot().Revision != rev || !bytes.Equal(before, documentBytes(t, filename)) {
+			t.Fatalf("refresh changed workbook with malformed worksheet registration %s", fixture.name)
+		}
+	}
 	for _, scenario := range []struct {
 		sheet, cell string
 		value       any
@@ -319,11 +341,16 @@ func TestCalcResavedFixedSumRefreshesInPlace(t *testing.T) {
 			changed = append(changed, part)
 		}
 	}
-	slices.Sort(changed)
-	if len(beforeParts) != len(afterParts) || !slices.Equal(changed, []string{"xl/pivotCache/pivotCacheDefinition1.xml", "xl/worksheets/sheet2.xml"}) {
+	reportPart := "xl/worksheets/sheet2.xml"
+	var cachePart string
+	for _, part := range changed {
+		if strings.HasPrefix(part, "xl/pivotCache/pivotCacheDefinition") && bytes.Contains(beforeParts[part], []byte(`ref="A1:C4"`)) {
+			cachePart = part
+		}
+	}
+	if len(beforeParts) != len(afterParts) || len(changed) != 2 || !slices.Contains(changed, reportPart) || cachePart == "" {
 		t.Fatalf("unrelated Calc parts changed: %v", changed)
 	}
-	reportPart := "xl/worksheets/sheet2.xml"
 	expectedReport := beforeParts[reportPart]
 	for _, cell := range []struct{ address, old, new string }{{"B3", "12", "13"}, {"D3", "12", "13"}, {"B6", "42", "43"}, {"D6", "69", "70"}} {
 		value := regexp.MustCompile(`(<c r="` + cell.address + `"[^>]*><v>)` + cell.old + `(<\/v><\/c>)`)
@@ -335,7 +362,6 @@ func TestCalcResavedFixedSumRefreshesInPlace(t *testing.T) {
 	if !bytes.Equal(expectedReport, afterParts[reportPart]) {
 		t.Fatal("refresh modified more than the four numeric worksheet payloads")
 	}
-	cachePart := "xl/pivotCache/pivotCacheDefinition1.xml"
 	expectedCache := bytes.Replace(beforeParts[cachePart], []byte(`minValue="12"`), []byte(`minValue="13"`), 1)
 	expectedCache = bytes.Replace(expectedCache, []byte(`<n v="12"/>`), []byte(`<n v="13"/>`), 1)
 	if !bytes.Equal(expectedCache, afterParts[cachePart]) {
@@ -373,4 +399,25 @@ func xlsxZIPParts(t *testing.T, content []byte) map[string][]byte {
 		}
 	}
 	return parts
+}
+
+func writeXLSXZIPParts(t *testing.T, filename string, parts map[string][]byte) {
+	t.Helper()
+	var output bytes.Buffer
+	archive := zip.NewWriter(&output)
+	for name, payload := range parts {
+		part, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filename, output.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
