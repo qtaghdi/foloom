@@ -139,3 +139,81 @@ func TestStyleCreationHandlesSelfClosingRoot(t *testing.T) {
 		t.Fatalf("invalid style root %s %v", out, err)
 	}
 }
+
+func TestStyleDefinitionsEditScriptFontsWithoutFlatteningInheritedOrDirectFormatting(t *testing.T) {
+	ctx := context.Background()
+	_, filename := withDocument(t, bodyXML(`<w:p><w:pPr><w:pStyle w:val="BodyDerived"/></w:pPr>
+<w:r><w:t>Inherited 한글</w:t></w:r>
+<w:r><w:rPr><w:rStyle w:val="Accent"/></w:rPr><w:t>Styled 한글</w:t></w:r>
+<w:r><w:rPr><w:rStyle w:val="Accent"/><w:rFonts w:eastAsia="Direct Korean"/></w:rPr><w:t>Direct 한글</w:t></w:r></w:p>`))
+	styles := []byte(`<w:styles xmlns:w="` + wordNS + `">
+<w:style w:type="paragraph" w:styleId="BodyBase"><w:name w:val="Body base"/><w:rPr>
+<w:rFonts w:ascii="Body Latin" w:hAnsi="Body Latin" w:eastAsia="Body Korean" w:cs="Body complex" w:cstheme="minorBidi" w:hint="eastAsia"/>
+<w:lang w:val="en-US" w:eastAsia="ko-KR" w:bidi="ar-SA"/>
+</w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="BodyDerived"><w:name w:val="Body derived"/><w:basedOn w:val="BodyBase"/></w:style>
+<w:style w:type="character" w:styleId="Accent"><w:name w:val="Accent"/><w:rPr>
+<w:rFonts w:ascii="Accent Latin" w:hAnsi="Accent Latin" w:asciiTheme="majorAscii" w:hAnsiTheme="majorHAnsi" w:eastAsia="Accent Korean" w:cs="Accent complex"/>
+<w:i/>
+</w:rPr></w:style></w:styles>`)
+	rels := []byte(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)
+	rewritePackage(t, filename, func(_ string, data []byte) []byte { return data }, map[string][]byte{
+		"word/styles.xml": styles, "word/_rels/document.xml.rels": rels,
+	})
+	session, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := fileBytes(t, filename)
+	original := session.pkg
+	current := mustSnapshot(t, session)
+	assertStyles := func(v Snapshot, bodyKorean, accentKorean string) {
+		t.Helper()
+		catalog := map[string]StyleInfo{}
+		for _, style := range v.Styles {
+			catalog[style.ID] = style
+		}
+		if catalog["BodyBase"].Run.EastAsiaFont != bodyKorean || catalog["Accent"].Run.EastAsiaFont != accentKorean ||
+			catalog["BodyDerived"].BasedOn != "BodyBase" {
+			t.Fatal("catalog lost imported or inherited style properties", catalog)
+		}
+	}
+	assertStyles(current, "Body Korean", "Accent Korean")
+	v, err := session.Apply(ctx, ApplyInput{SessionID: current.ID, BaseRevision: current.Revision, Operations: []Operation{
+		{Type: "define_style", StyleDefinition: &StyleDefinition{ID: "BodyBase", Kind: "paragraph", Run: &InlineStyle{LatinFont: "New Latin"}}},
+		{Type: "define_style", StyleDefinition: &StyleDefinition{ID: "Accent", Kind: "character", Run: &InlineStyle{EastAsiaFont: "New Korean"}}},
+	}}, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertStyles(v, "Body Korean", "New Korean")
+	runs := v.Blocks[0].Paragraph.Runs
+	if runs[0].Font != "New Latin" || runs[0].EastAsiaFont != "Body Korean" || runs[1].EastAsiaFont != "New Korean" ||
+		!runs[1].Italic || runs[2].EastAsiaFont != "Direct Korean" {
+		t.Fatalf("font update lost inheritance, character styling or direct override: %+v", runs)
+	}
+	for _, part := range original.parts {
+		if name := part.header.Name; name != "word/styles.xml" && !bytes.Equal(part.data, session.pkg.partData(name, nil)) {
+			t.Fatal("unrelated package member changed", name)
+		}
+	}
+	base := session.pkg.styles.byID["BodyBase"].child("rPr")
+	baseFonts := base.child("rFonts")
+	accent := session.pkg.styles.byID["Accent"].child("rPr").child("rFonts")
+	if baseFonts.attr("ascii") != "New Latin" || baseFonts.attr("hAnsi") != "New Latin" ||
+		baseFonts.attr("cs") != "Body complex" || baseFonts.attr("cstheme") != "minorBidi" ||
+		baseFonts.attr("hint") != "eastAsia" || base.child("lang").attr("bidi") != "ar-SA" ||
+		accent.attr("asciiTheme") != "majorAscii" || accent.attr("hAnsiTheme") != "majorHAnsi" ||
+		accent.attr("cs") != "Accent complex" {
+		t.Fatal("scoped edit lost unrelated font, theme or language metadata")
+	}
+	reopened, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertStyles(mustSnapshot(t, reopened), "Body Korean", "New Korean")
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore imported style package bytes")
+	}
+}

@@ -15,7 +15,7 @@ func directInlineStyle(props *node) *InlineStyle {
 	}
 	r := Run{}
 	directRun(&r, props)
-	s := &InlineStyle{Color: r.Color, Font: r.Font, Highlight: r.Highlight, Vertical: r.Vertical, ProofingLang: r.ProofingLang, EastAsiaLang: r.EastAsiaLang}
+	s := &InlineStyle{Color: r.Color, Font: r.Font, EastAsiaFont: r.EastAsiaFont, Highlight: r.Highlight, Vertical: r.Vertical, ProofingLang: r.ProofingLang, EastAsiaLang: r.EastAsiaLang}
 	if props.child("b") != nil {
 		s.Bold = &r.Bold
 	}

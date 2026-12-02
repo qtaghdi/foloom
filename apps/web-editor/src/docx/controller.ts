@@ -326,8 +326,11 @@ export class DocumentController {
       const original=styles.get(definition.id),paragraph={...original?.paragraph,...definition.paragraph};
       if(definition.paragraph?.firstLine!==undefined)delete paragraph.hanging;
       if(definition.paragraph?.hanging!==undefined)delete paragraph.firstLine;
+      const run={...(definition.run?.reset?{}:original?.run),...definition.run};
+      if(definition.run?.latinFont)run.font=definition.run.latinFont;
+      if(definition.run?.font)run.eastAsiaFont=definition.run.eastAsiaFont??definition.run.font;
       styles.set(definition.id,{id:definition.id,outlineLevel:original?.outlineLevel,name:definition.name??original?.name??definition.id,kind:definition.kind,editable:original?.editable??true,
-        basedOn:definition.basedOn??original?.basedOn,run:{...(definition.run?.reset?{}:original?.run),...definition.run},paragraph});
+        basedOn:definition.basedOn??original?.basedOn,run,paragraph});
     }
     return [...styles.values()];
   }
@@ -337,7 +340,12 @@ export class DocumentController {
     const paragraph=definition.paragraph?{...previous?.paragraph,...definition.paragraph}:previous?.paragraph;
     if(definition.paragraph?.firstLine!==undefined&&paragraph)delete paragraph.hanging;
     if(definition.paragraph?.hanging!==undefined&&paragraph)delete paragraph.firstLine;
-    this.styleDrafts.set(definition.id,{...previous,...definition,run:definition.run?.reset?definition.run:definition.run?{...previous?.run,...definition.run}:previous?.run,paragraph});
+    const run=definition.run?{...(definition.run.reset?{}:previous?.run),...definition.run}:previous?.run;
+    if(definition.run?.font&&run){
+      if(definition.run.latinFont===undefined)delete run.latinFont;
+      if(definition.run.eastAsiaFont===undefined)delete run.eastAsiaFont;
+    }
+    this.styleDrafts.set(definition.id,{...previous,...definition,run,paragraph});
     this.remember(before);if(!this.blocked)this.view.status('미저장 변경','pending');this.updateSave();return true;
   }
   hasStyleDrafts():boolean {return this.styleDrafts.size>0 || this.pendingOperations().some(op=>op.type==='replace_paragraphs'&&op.paragraphs.some(p=>p.format?.styleId!==undefined||p.runs.some(r=>r.style?.styleId!==undefined)));}
