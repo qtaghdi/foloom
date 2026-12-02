@@ -117,6 +117,15 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 스타일 연결 번호 #89](https://github.com/qtaghdi/foloom/issues/89) | 한 상위 항목의 마지막 하위 항목을 Chrome·MCP로 1.7과 1.8에서 재시작했습니다. 별도의 다음 상위·하위 번호와 기존 스타일은 유지했고 Writer가 재저장한 사본을 Foloom에서 다시 열어 번호를 비교했습니다. |
 | [DOCX 반복 구역 작성 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP에서 제목과 초기 항목을 작성하고 새 항목을 재편집했습니다. 고유 ID·설정·원본 복원을 확인했습니다. Writer PDF와 재저장본에 문구는 남았고 반복 구역 표식은 제거됐습니다. |
 
+## 조판과 작성의 교환 검증
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 앞 쪽 나눔 #83](https://github.com/qtaghdi/foloom/issues/83) | Chrome 1024px·390px와 MCP에서 앞 쪽 나눔이 있는 문단을 분리했습니다. 기존 나눔과 왼쪽 ID를 보존하고 오른쪽은 같은 쪽에서 시작합니다. Writer PDF와 재저장본에서 둘째 쪽의 두 문단·기울임·가운데 정렬이 유지됐습니다. 잘못된 대상, 오래된 요청, 실행 취소를 확인했습니다. |
+| [DOCX 입력 중 서식 #87](https://github.com/qtaghdi/foloom/issues/87) | Chrome 390px·1200px에서 문단 가운데의 서식 커서에 라틴 문자와 한글을 차례로 입력했습니다. 해당 글자에만 굵게가 적용됐고 양옆 run, 글꼴·언어가 유지됐습니다. Chrome과 MCP의 저장 결과가 같았으며 Writer 재저장 뒤 Chrome 800px에서도 재확인했습니다. |
+| [DOCX 그림 세로 위치 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1024px·390px와 MCP에서 Writer 그림의 세로 좌표와 위쪽 감싸기 간격을 함께 조정했습니다. Writer PDF에서 그림과 뒤 문단이 20pt 이동했고 가로 위치·크기·앞 문단은 유지됐습니다. Writer는 0을 1트윕으로 반올림했고 사본은 다시 편집할 수 있었습니다. |
+| [DOCX 분리된 Word 참조 #412](https://github.com/qtaghdi/foloom/issues/412) | Word 문서 사양에 맞춘 분리 명령, 가져온 숨은 북마크와 `MERGEFORMAT`을 Chrome 390px 및 실제 MCP로 갱신·변경·연결 해제했습니다. Foloom 저장은 명령 조각, 하이퍼링크 유무, 기울임과 페이지 값을 유지했습니다. Writer가 재저장한 원본·편집본은 캐시 값과 대상을 유지하면서 명령을 합치고 링크를 추가하고 기울임과 스위치를 제거했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |

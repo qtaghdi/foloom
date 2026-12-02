@@ -492,6 +492,8 @@ controller에 알리며 조합 최종값 확정 전에는 저장하지 않습니
 속성별 혼합 상태로 표시합니다. 미선택 속성은 바꾸지 않습니다.
 
 선택이 접혀 있으면 빈 서식 run을 만들고 이후 입력을 그 위치에 이어 붙입니다.
+문단 가운데에서 새 서식을 선택해도 첫 입력과 이후 입력은 커서의 서식을
+따르며, 앞뒤 글자에는 기존 서식이 남습니다.
 문단 분리는 해당 run 서식을 이어받습니다. 병합은 원래 run별 서식을 유지합니다.
 서식 적용·취소와 원본 형식 저장은 같은 문단 source plan과 batch 이력을 사용합니다.
 각 동작은 저장 전 초안이며 저장 성공 전에는 원본 저장 완료로 표시하지 않습니다.
@@ -946,6 +948,12 @@ HTTP·MCP의 `split_section_paragraph`에는 읽은 텍스트 구간 ID와 원�
 유지되고, 실제 쪽·단 나눔은 오른쪽 문단 끝에 한 번만 남습니다. 저장 후 커서는
 오른쪽 문단의 처음으로 이동합니다. 목록, 참조, 복합 run은 보호합니다.
 
+문단 속성에 직접 적용된 쪽 나눔으로 시작하는 단순 문단도 같은 방식으로
+나눌 수 있습니다. 원래 쪽 나눔과 문단 ID는 왼쪽 문단에 남고, 오른쪽
+문단은 같은 쪽에서 시작합니다. 기존 스타일에도 쪽 나눔이 있으면 오른쪽
+문단에만 해제값을 저장합니다. 양쪽의 일반 문단·글자 서식과 주변
+문단의 나눔은 유지합니다.
+
 HTTP·MCP의 `split_layout_paragraph`에는 현재 구간 ID와 `expectedText` 및
 분리점 앞까지의 원문 `text`를 단독 작업으로 보냅니다.
 
@@ -1077,15 +1085,17 @@ HTTP·MCP 값은 `square_left`와 `square_right`입니다. 기존 위아래 감�
 `verticalOffsetEmu`를 함께 보냅니다. 생략하면 0입니다. 브라우저 편집 화면에서
 자동 페이지 나눔은 적용되지 않습니다.
 
-Writer가 다시 저장한 위아래 감싸기 그림 중 본문의 전용 문단에 있고 단
-기준 가로 오프셋을 가진 그림은 `그림 위치 적용`에서 가로 위치를 바꿀 수
-있습니다. 이 경우 문단 기준 세로 위치와 그림 위아래 간격, 그림 파일, 관계는
-그대로 유지됩니다. HTTP·MCP는 `update_image`의 `image`에
-`action: "set_placement"`, `placement: "floating_offset"`,
-`horizontalOffsetEmu`를 보내고 `verticalOffsetEmu`는 생략합니다.
-미리보기에서 `importedAnchor`가 표시된 그림에 이 규칙이 적용됩니다.
-페이지 기준 위치, 여러 단·구역, 사각·윤곽 감싸기와 회전·효과가 있는 가져온
-그림의 위치는 보호됩니다.
+Writer가 다시 저장한 위아래 감싸기 그림 중 단 기준 가로 오프셋과 문단 기준
+세로 오프셋을 가진 전용 본문 그림은 `그림 위치 적용`에서 두 거리를 바꿀 수
+있습니다. 세로 위치를 바꾸면 그림 위 감싸기 간격도 함께 갱신하며, Writer가
+기록한 1트윕 이내의 반올림 차이를 적용합니다. 가로 거리만 바꾸면 기존 세로
+위치와 감싸기 간격을 보존합니다. 그림 파일과 관계, 배치 방식은 유지됩니다.
+HTTP·MCP는 `update_image`에 `action: "set_placement"`,
+`placement: "floating_offset"`, `horizontalOffsetEmu`와 선택 사항인
+`verticalOffsetEmu`를 보냅니다. 가져온 그림의 `verticalOffsetEmu`를 생략하면
+현재 세로 위치가 유지되며 0을 보내면 문단 위쪽으로 돌아갑니다.
+이 규칙은 `importedAnchor`가 표시된 그림에 적용됩니다. 페이지 기준 위치,
+여러 단·구역, 사각·윤곽 감싸기와 회전·효과가 있는 가져온 그림은 보호합니다.
 
 [Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)를 사용합니다.
 
@@ -1229,18 +1239,24 @@ HTTP·MCP는 북마크 문단 ID와 `reference: { action: "delete_bookmark", boo
 `reference: { action: "insert_bookmark_ref", bookmark }`를 적용합니다.
 브라우저에서 참조의 텍스트를 확인하고 대상 문단으로 이동할 수 있습니다.
 북마크 이름을 바꾸면 지원 REF의 대상도 바뀝니다. 북마크를 지울 때는 해당
-참조의 표시 글자를 남깁니다. 복합 필드나 다른 story의 참조는 보호합니다. 북마크 문구가 바뀌면 브라우저는
+참조의 표시 글자를 남깁니다. 지원 범위 밖의 복합 필드와 다른 story의 참조는 보호합니다. 북마크 문구가 바뀌면 브라우저는
 현재 문구를 보여 줍니다. `갱신할 텍스트 상호 참조`에서 변경된 필드를 고른 뒤
 `참조 표시값 갱신`을 적용하고 저장하면 Word 파일에 들어 있는 표시 문구도
 바뀝니다. HTTP·MCP는 해당 필드 run ID에
 `reference: { action: "refresh_bookmark_ref" }`를 단독 작업으로 보냅니다.
 [Word 참조 필드 갱신](https://support.microsoft.com/en-us/word/some-fields-are-updated-while-other-fields-are-not)을 참고할 수 있습니다.
 
-Writer가 재저장한 단일 본문 복합 REF 또는 PAGEREF도 지원합니다. 저장된
-페이지 값은 그대로 표시하고, 텍스트 표시값은 같은 `참조 표시값 갱신`으로
-저장합니다. 북마크의 이름을 바꾸면 명령의 대상만 바뀝니다. 북마크를
-삭제하면 텍스트 값과 마지막 페이지 값의 run 서식이 유지됩니다. 여러 문단에
-걸친 필드, 잠금, 중첩 및 복합 명령은 보호합니다.
+Word·Writer의 단일 본문 복합 REF와 PAGEREF를 지원합니다. Word가 여러
+텍스트 구간에 나눠 저장한 필드 명령, 가져온 `_Ref` 북마크와
+`\* MERGEFORMAT`을 인식합니다. 하이퍼링크 스위치가 없는 참조는 일반
+텍스트로 표시하며, 저장된 페이지 값은 그대로 사용합니다. 갱신은 REF의 표시
+문구만 바꿉니다. 북마크의 이름을 바꾸면 나뉜 명령에서도 대상만 교체하고,
+삭제하면 마지막 표시 문구와 서식을 남깁니다. 여러 문단에 걸친 필드, 잠금,
+중첩 및 지원하지 않는 스위치는 보호합니다.
+Writer 26.8은 시험 파일을 다시 저장할 때 참조 명령을 합치고 링크를 추가하며
+`MERGEFORMAT`과 캐시의 기울임을 제거했습니다.
+[Word 상호 참조](https://support.microsoft.com/en-us/word/create-a-cross-reference)와
+[필드 결과 서식](https://support.microsoft.com/en-us/word/format-field-results)을 참고하세요.
 
 같은 메뉴의 `쪽 번호 상호 참조 삽입`에서 평문 북마크를 선택하면 Word PAGEREF
 필드를 추가합니다. HTTP·MCP는 문단 ID에

@@ -52,7 +52,7 @@ func TestRenameBookmarkUpdatesInternalLinksAndPreservesRuns(t *testing.T) {
 
 func TestRenameBookmarkRejectsOpaqueFieldReferences(t *testing.T) {
 	ctx := context.Background()
-	s, filename := withDocument(t, bodyXML(`<w:p><w:bookmarkStart w:id="3" w:name="Old"/><w:r><w:t>x</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p><w:p><w:fldSimple w:instr=" REF Old "><w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>`))
+	s, filename := withDocument(t, bodyXML(`<w:p><w:bookmarkStart w:id="3" w:name="Old"/><w:r><w:t>x</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p><w:p><w:fldSimple w:instr=" REF Old \* Upper "><w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>`))
 	before := fileBytes(t, filename)
 	v := mustSnapshot(t, s)
 	if _, err := s.Apply(ctx, ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{

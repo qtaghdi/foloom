@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-func TestImportedPictureHorizontalOffsetPreservesNativeFrame(t *testing.T) {
+func TestImportedPictureOffsetsPreserveNativeFrame(t *testing.T) {
 	ctx := context.Background()
 	s, filename := withDocument(t, bodyXML(`<w:p/><w:p><w:r><w:t>Following text</w:t></w:r></w:p>`))
 	var media bytes.Buffer
@@ -58,7 +58,7 @@ func TestImportedPictureHorizontalOffsetPreservesNativeFrame(t *testing.T) {
 	base := mustSnapshot(t, s)
 	run := base.Blocks[0].Paragraph.Runs[0]
 	info := run.Picture
-	if info == nil || !info.Preview || !info.ImportedAnchor || info.VerticalOffsetLimitEMU != nil ||
+	if info == nil || !info.Preview || !info.ImportedAnchor || info.VerticalOffsetLimitEMU == nil ||
 		info.HorizontalOffsetEMU == nil || *info.HorizontalOffsetEMU != horizontal || info.VerticalOffsetEMU == nil || *info.VerticalOffsetEMU != vertical {
 		t.Fatalf("unexpected imported anchor preview: %+v", info)
 	}
@@ -67,12 +67,13 @@ func TestImportedPictureHorizontalOffsetPreservesNativeFrame(t *testing.T) {
 	}
 	updated := 1270000
 	outside := *info.OffsetLimitEMU + 1
+	outsideY := *info.VerticalOffsetLimitEMU + 1
 	for _, edit := range []ImageEdit{
 		{Action: "set_placement", Placement: "inline"},
 		{Action: "set_placement", Placement: "floating_center"},
 		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &horizontal},
 		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &outside},
-		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &updated, VerticalOffsetEMU: &vertical},
+		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &updated, VerticalOffsetEMU: &outsideY},
 	} {
 		if _, err := save(edit); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
 			t.Fatalf("unsupported imported anchor operation wrote data: %+v", edit)
@@ -107,6 +108,50 @@ func TestImportedPictureHorizontalOffsetPreservesNativeFrame(t *testing.T) {
 	historyRestore(t, reopened, "undo")
 	if !bytes.Equal(original, fileBytes(t, filename)) {
 		t.Fatal("undo failed to restore the original imported file")
+	}
+
+	verticalOnly := func(session *Session, x, y int) (Snapshot, error) {
+		current := mustSnapshot(t, session)
+		run := current.Blocks[0].Paragraph.Runs[0]
+		return session.Apply(ctx, ApplyInput{SessionID: current.ID, BaseRevision: current.Revision, Operations: []Operation{
+			{Type: "update_image", TargetID: run.ID, Image: &ImageEdit{
+				Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &x, VerticalOffsetEMU: &y,
+			}},
+		}}, "human")
+	}
+	checkCoordinates := func(snapshot Snapshot, x, y int, reserve string) {
+		t.Helper()
+		picture := snapshot.Blocks[0].Paragraph.Runs[0].Picture
+		if picture == nil || !picture.ImportedAnchor || picture.HorizontalOffsetEMU == nil || picture.VerticalOffsetEMU == nil ||
+			*picture.HorizontalOffsetEMU != x || *picture.VerticalOffsetEMU != y {
+			t.Fatalf("unexpected imported picture after edit: %+v", picture)
+		}
+		raw := string(reopened.pkg.document)
+		if !strings.Contains(raw, `distT="`+reserve+`"`) || !strings.Contains(raw, `<wp:wrapTopAndBottom/>`) ||
+			!strings.Contains(raw, `relativeHeight="2"`) || !strings.Contains(raw, `layoutInCell="0"`) ||
+			!strings.Contains(raw, `<a:noFill/>`) || !strings.Contains(raw, `Following text`) {
+			t.Fatal("vertical edit changed Writer's frame metadata, geometry, or surrounding text")
+		}
+		for _, part := range before.parts {
+			if part.header.Name != "word/document.xml" && !bytes.Equal(part.data, reopened.pkg.partData(part.header.Name, nil)) {
+				t.Fatalf("vertical edit changed unrelated package part: %s", part.header.Name)
+			}
+		}
+	}
+	after, err = verticalOnly(reopened, horizontal, 571500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCoordinates(after, horizontal, 571500, "570865")
+	after, err = verticalOnly(reopened, updated, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCoordinates(after, updated, 0, "0")
+	historyRestore(t, reopened, "undo")
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("vertical edits did not restore original bytes on undo")
 	}
 
 	for name, raw := range map[string]string{

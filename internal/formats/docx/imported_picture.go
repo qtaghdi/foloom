@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// A horizontal edit can retain a native Writer-style anchor even when its
+// Editing coordinates can retain a native Writer-style anchor even when its
 // metadata makes conversion to our inline/floating presets unsafe.
 func importedPictureOffset(t target, data []byte, layout ParagraphLayout) (*node, int) {
 	if !dedicatedDrawingParagraph(t, data) || !plainImportedPictureParagraph(t.paragraph) ||
@@ -144,17 +144,54 @@ func plainImportedPictureGraphic(frame *node) bool {
 		emptyDrawingProperties(size, map[string]string{"cx": attribute(extent, "", "cx"), "cy": attribute(extent, "", "cy")})
 }
 
-func (p *documentPackage) moveImportedPictureHorizontally(t target, placement string, horizontal, vertical *int) (replacement, error) {
-	offset := t.importedPictureOffset
-	if placement != "floating_offset" || horizontal == nil || vertical != nil ||
-		t.pictureOffsetLimit == nil || *horizontal < 0 || *horizontal > *t.pictureOffsetLimit ||
-		strconv.Itoa(*horizontal) == offset.text.String() {
-		return replacement{}, fmt.Errorf("protected or unchanged DOCX imported picture offset")
+func (p *documentPackage) moveImportedPicture(t target, placement string, horizontal, vertical *int) (replacement, error) {
+	xNode := t.importedPictureOffset
+	if placement != "floating_offset" || horizontal == nil || t.pictureOffsetLimit == nil ||
+		*horizontal < 0 || *horizontal > *t.pictureOffsetLimit {
+		return replacement{}, fmt.Errorf("invalid DOCX imported picture horizontal offset")
 	}
-	frame := offset.parent.parent
+	frame := xNode.parent.parent
+	yNode, currentY := drawingAnchorOffsetNode(frame, p.document, "positionV", "paragraph", maxPictureVerticalOffset)
+	if vertical != nil && (yNode == nil || t.pictureVerticalOffsetLimit == nil ||
+		*vertical < 0 || *vertical > *t.pictureVerticalOffsetLimit) {
+		return replacement{}, fmt.Errorf("invalid DOCX imported picture vertical offset")
+	}
+	currentX, err := strconv.Atoi(xNode.text.String())
+	if err != nil {
+		return replacement{}, fmt.Errorf("invalid DOCX imported picture horizontal coordinate")
+	}
+	moveX, moveY := *horizontal != currentX, vertical != nil && *vertical != currentY
+	if !moveX && !moveY {
+		return replacement{}, fmt.Errorf("DOCX imported picture offset is unchanged")
+	}
 	_, relationship := pictureFrameInfo(frame)
 	if _, _, err := imageConfig(p.partData(p.picturePartMap()[relationship], nil), maxImageReadBytes); err != nil {
 		return replacement{}, err
 	}
-	return replacement{offset.inner, offset.endStart, []byte(strconv.Itoa(*horizontal))}, nil
+	if !moveY {
+		return replacement{xNode.inner, xNode.endStart, []byte(strconv.Itoa(*horizontal))}, nil
+	}
+
+	// Keep the native frame and the small rounding difference used by Writer
+	// between the vertical coordinate and the reserved distance above it.
+	oldDistance := previewNumber(attribute(frame, "", "distT"), 0, maxPictureVerticalOffset)
+	if oldDistance == nil || currentY < *oldDistance || currentY-*oldDistance > 635 {
+		return replacement{}, fmt.Errorf("unsupported DOCX imported picture top distance")
+	}
+	distance := max(0, *vertical-(currentY-*oldDistance))
+	opening, err := patchOpeningAttributes(string(p.document[frame.start:frame.inner]), "", map[string]string{"distT": strconv.Itoa(distance)}, nil)
+	if err != nil {
+		return replacement{}, err
+	}
+	var updated strings.Builder
+	updated.WriteString(opening)
+	updated.Write(p.document[frame.inner:xNode.inner])
+	if moveX {
+		updated.WriteString(strconv.Itoa(*horizontal))
+	} else {
+		updated.Write(p.document[xNode.inner:xNode.endStart])
+	}
+	updated.Write(p.document[xNode.endStart:yNode.inner])
+	updated.WriteString(strconv.Itoa(*vertical))
+	return replacement{frame.start, yNode.endStart, []byte(updated.String())}, nil
 }

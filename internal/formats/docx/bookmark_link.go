@@ -19,7 +19,7 @@ func plainHyperlinkRun(run *node) bool {
 
 func changeBookmarkLink(data []byte, target target, edit ReferenceEdit, bookmarks *bookmarkIndex) ([]replacement, error) {
 	if target.kind != "hyperlink" || !target.linkAnchorEditable || edit.Text != "" || edit.URL != "" ||
-		!bookmarkName.MatchString(edit.Bookmark) {
+		!validBookmarkTarget(edit.Bookmark) {
 		return nil, fmt.Errorf("invalid DOCX bookmark link update")
 	}
 	link := target.node

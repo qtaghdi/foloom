@@ -232,7 +232,7 @@ func sameDrawingName(n *node, name string) bool {
 
 func (p *documentPackage) setPicturePlacement(t target, placement string, offset, verticalOffset *int) (replacement, error) {
 	if t.importedPictureOffset != nil {
-		return p.moveImportedPictureHorizontally(t, placement, offset, verticalOffset)
+		return p.moveImportedPicture(t, placement, offset, verticalOffset)
 	}
 	fail := func() (replacement, error) {
 		return replacement{}, fmt.Errorf("unsupported DOCX picture placement or unchanged layout")

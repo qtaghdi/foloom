@@ -466,3 +466,41 @@ it('edits Latin and East Asian style fonts independently and previews the latest
   ]);
  }finally{show.mockRestore();close.mockRestore();}
 });
+
+it('types into the formatted caret run when Chromium reports the neighboring run',async()=>{
+ const initial:Snapshot={...snapshot,blocks:[{id:'p',type:'paragraph',paragraph:{id:'p',structureEditable:true,runs:[
+  {id:'r',text:'BeforeAfter',editable:true,bold:false,italic:false,font:'Latin',eastAsiaFont:'한글'},
+ ]}}]};
+ const f=docxFixture(initial);const root=mount(()=><DocumentApp/>);await settle();
+ selectRich(root,0,6);
+ rich(root).dispatchEvent(new KeyboardEvent('keydown',{key:'b',ctrlKey:true,bubbles:true,cancelable:true}));await settle();
+ expect(spans(root).map(run=>run.textContent)).toEqual(['Before','','After']);
+ const getTargetRanges=()=>{
+  const previous=spans(root)[0]!.firstChild!;
+  return [{startContainer:previous,startOffset:6,endContainer:previous,endOffset:6}];
+ };
+ const insert=(inputType:string,data:string)=>{
+  const event=new InputEvent('beforeinput',{inputType,data,bubbles:true,cancelable:true});
+  Object.defineProperty(event,'getTargetRanges',{value:getTargetRanges});
+  rich(root).dispatchEvent(event);
+  return event;
+ };
+ expect(insert('insertReplacementText','Correction').defaultPrevented).toBe(false);
+ expect(insert('insertText','LAT ').defaultPrevented).toBe(true);
+ await settle();
+ expect(spans(root).map(run=>run.textContent)).toEqual(['Before','LAT ','After']);
+ expect(spans(root)[1]!.style.fontWeight).toBe('700');
+ expect(readTextSelection(rich(root))?.focus).toEqual({runId:spans(root)[1]!.dataset.docxRun,offset:4});
+ typeRich(root,1,'LAT 한글');
+ rich(root).dispatchEvent(new InputEvent('beforeinput',{inputType:'historyUndo',bubbles:true,cancelable:true}));
+ await settle();
+ expect(spans(root).map(run=>run.textContent)).toEqual(['Before','','After']);
+ rich(root).dispatchEvent(new InputEvent('beforeinput',{inputType:'historyRedo',bubbles:true,cancelable:true}));
+ await settle();
+ expect(spans(root).map(run=>run.textContent)).toEqual(['Before','LAT 한글','After']);
+ button(root,'저장').click();await settle();
+ const body=JSON.parse(f.fetcher.mock.calls.find(([,init])=>init?.method==='POST')![1]!.body as string);
+ expect(body.operations[0].paragraphs[0].runs).toEqual([
+  {sourceId:'r',text:'Before'}, {sourceId:'r',text:'LAT 한글',style:{bold:true}}, {sourceId:'r',text:'After'},
+ ]);
+});

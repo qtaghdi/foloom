@@ -135,7 +135,7 @@ func figureReferenceNumberEdits(body *node, data []byte, values []*node, at int)
 			instruction := strings.Fields(n.attr("instr"))
 			if len(instruction) >= 2 && strings.EqualFold(instruction[0], "REF") {
 				if desired := renumbered[strings.ToLower(instruction[1])]; desired != "" {
-					kind, _ := bookmarkFieldTarget(n)
+					kind, _, _ := bookmarkFieldTarget(n)
 					if kind != "REF" || !canRefreshBookmarkReference(n, data) {
 						return fmt.Errorf("protected DOCX picture caption reference")
 					}
