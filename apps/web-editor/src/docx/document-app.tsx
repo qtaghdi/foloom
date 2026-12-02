@@ -6,6 +6,7 @@ import type { RecoveryStatus } from './recovery';
 import { DocumentHeaderFooter } from './document-header-footer';
 import { DocumentSectionToolbar } from './document-section-toolbar';
 import { FileActions } from '../ui/file-actions';
+import { OfficePrint } from '../ui/office-print';
 import { warningMessage } from '../ui/messages';
 import { DiagnosticDetails } from '../i18n/diagnostic-details';
 import { t, localizeMessage } from '../i18n';
@@ -206,7 +207,7 @@ export function DocumentApp() {
   };
   const printReady = () => {
     state().message; draftVersion();
-    return Boolean(state().snapshot) && !state().error && !state().loading && !controller.hasDrafts() && !printing();
+    return Boolean(state().snapshot) && !state().error && !state().loading && !state().saving && !state().composing && !controller.hasDrafts() && !printing();
   };
   const requestPrint = async () => {
     const article = document.getElementById('document-content');
@@ -410,7 +411,7 @@ export function DocumentApp() {
     <Show when={state().snapshot}>{snapshot=><style media="print">{printPaperRules(snapshot())}</style>}</Show>
     <EditorHeader name={state().snapshot?.name ?? t('openingDocument')} kind={t('document')} nameId="document-name" statusId="save-status"
       message={state().message} status={state().status} onActivity={activity.toggle} activityOpen={activity.open()}
-      actions={<><SaveDOCXCopyAction name={state().snapshot?.name??'document.docx'} disabled={!state().snapshot||state().saving||state().loading||Boolean(state().composing||state().validation)} onExport={name=>controller.exportCopy(name)}/><FileActions saveID="save-document" saveDisabled={Boolean(protection() && !state().canSave)} disabled={!state().snapshot || state().saving || state().loading || Boolean(state().error || state().validation)} downloadAvailable onSave={() => controller.save()} onDownload={() => controller.download()}/><button type="button" class={buttonClass} disabled={!printReady()} onClick={()=>void requestPrint()} title="저장된 문서를 인쇄하거나 PDF로 저장합니다.">인쇄·PDF</button><DocumentSearch version={`${state().snapshot?.id}:${state().snapshot?.revision}:${state().message}:${state().saving}:${draftVersion()}`} docxEditing={!protection()} search={async (query,options) => searchDocument(document.getElementById('document-content'),query,options,(ranges,text)=>{
+      actions={<><SaveDOCXCopyAction name={state().snapshot?.name??'document.docx'} disabled={!state().snapshot||state().saving||state().loading||Boolean(state().composing||state().validation)} onExport={name=>controller.exportCopy(name)}/><FileActions saveID="save-document" saveDisabled={Boolean(protection() && !state().canSave)} disabled={!state().snapshot || state().saving || state().loading || Boolean(state().error || state().validation)} downloadAvailable onSave={() => controller.save()} onDownload={() => controller.download()}/><OfficePrint format="docx" checkpoint={() => state().snapshot} disabled={!printReady()} onBrowserPrint={() => void requestPrint()}/><DocumentSearch version={`${state().snapshot?.id}:${state().snapshot?.revision}:${state().message}:${state().saving}:${draftVersion()}`} docxEditing={!protection()} search={async (query,options) => searchDocument(document.getElementById('document-content'),query,options,(ranges,text)=>{
       const changed=controller.replaceSearchMatches(ranges,text);
       if(changed)setDraftVersion(version=>version+1);
       return changed;

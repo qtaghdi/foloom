@@ -142,6 +142,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/xlsx/print-plan", s.requireSession(http.HandlerFunc(s.printOfficePDF)))
 	s.mux.Handle("POST /api/xlsx/print-pdf", s.requireSession(http.HandlerFunc(s.printOfficePDF)))
 	s.mux.Handle("POST /api/pptx/print-pdf", s.requireSession(http.HandlerFunc(s.printOfficePDF)))
+	s.mux.Handle("POST /api/docx/print-pdf", s.requireSession(http.HandlerFunc(s.printOfficePDF)))
 	s.mux.Handle("GET /api/search", s.requireSession(http.HandlerFunc(s.searchWorkbook)))
 	s.mux.Handle("GET /api/range", s.requireSession(http.HandlerFunc(s.getRange)))
 	s.mux.Handle("GET /api/pivot", s.requireSession(http.HandlerFunc(s.getPivot)))

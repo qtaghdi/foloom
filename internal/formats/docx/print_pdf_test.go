@@ -1,0 +1,68 @@
+package docx
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/qtaghdi/foloom/internal/localoffice"
+)
+
+func TestWriterPrintFieldSafety(t *testing.T) {
+	const begin = `<w:r><w:fldChar w:fldCharType="begin"/></w:r>`
+	const separate = `<w:r><w:fldChar w:fldCharType="separate"/></w:r>`
+	const end = `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	for _, test := range []struct {
+		name    string
+		content string
+		allowed bool
+	}{
+		{"simple page", `<w:fldSimple w:instr=" PAGE "><w:r><w:t>3</w:t></w:r></w:fldSimple>`, true},
+		{"complex page", begin + `<w:r><w:instrText>NUM</w:instrText></w:r><w:r><w:instrText>PAGES</w:instrText></w:r>` + separate + end, true},
+		{"external field", `<w:fldSimple w:instr="INCLUDETEXT"/>`, false},
+		{"split external field", begin + `<w:r><w:instrText>DD</w:instrText></w:r><w:r><w:instrText>E</w:instrText></w:r>` + separate + end, false},
+		{"unbalanced field", begin + `<w:r><w:instrText>PAGE</w:instrText></w:r>` + separate, false},
+		{"subdocument", `<w:subDoc/>`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, file := withDocument(t, bodyXML(`<w:p>`+test.content+`</w:p>`))
+			err := validatePrintDocument(fileBytes(t, file))
+			if test.allowed && err != nil || !test.allowed && !errors.Is(err, localoffice.ErrUnsafe) {
+				t.Fatalf("unexpected PDF preflight: %v", err)
+			}
+		})
+	}
+}
+
+func TestWriterPrintPDFWithLibreOffice(t *testing.T) {
+	if os.Getenv("FOLOOM_TEST_LIBREOFFICE") != "1" {
+		t.Skip("set FOLOOM_TEST_LIBREOFFICE=1 to run Writer")
+	}
+	ctx := context.Background()
+	session, source := headerDocument(t)
+	initial := mustSnapshot(t, session)
+	title, footer, yes := "Layout proof", "", true
+	input := headerBatch(initial, 0, HeaderFooterUpdate{Kind: "header", Variant: "default", Text: &title},
+		HeaderFooterUpdate{Kind: "footer", Variant: "default", Text: &footer, PageNumber: &yes, TotalPages: &yes})
+	if _, err := session.Apply(ctx, input, "human"); err != nil {
+		t.Fatal(err)
+	}
+	before := fileBytes(t, source)
+	output := filepath.Join(t.TempDir(), "Separate result.pdf")
+	if err := ExportPrintPDF(ctx, source, output); err != nil {
+		t.Fatal(err)
+	}
+	pdf, err := os.ReadFile(output)
+	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
+		t.Fatalf("Writer output failed: %v", err)
+	}
+	if err := ExportPrintPDF(ctx, source, output); err == nil {
+		t.Fatal("an existing destination should not be overwritten")
+	}
+	if !bytes.Equal(fileBytes(t, source), before) {
+		t.Fatal("DOCX source changed during export")
+	}
+}
