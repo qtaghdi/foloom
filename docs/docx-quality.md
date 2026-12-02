@@ -139,6 +139,17 @@ MCP에서 한 각주의 내용을 수정했을 때 `word/footnotes.xml`만 변�
 리비전 거절과 실행 취소는 각각 확정본과 원본 바이트를 유지했습니다.
 [구역 번호 회귀 검사](../internal/formats/docx/note_numbering_test.go)
 
+### Writer의 문단 스타일 들여쓰기와 간격
+
+Writer 26.8.3.1이 내보낸 문서에서 기준 스타일 연결을 복구하고 본문 중복
+설정을 제거해 스타일 상속 사례를 만들었습니다. Chrome 1440px·390px와
+MCP에서 자식 스타일의 시작 들여쓰기, 첫 줄, 앞 간격과 줄 간격을 해제했습니다.
+자식의 끝 들여쓰기·뒤 간격과 직접 본문 들여쓰기는 유지됐습니다. Foloom은
+스타일 part만 변경했고, 오래된 리비전과 같은 속성의 동시 지정 요청은 거절했습니다.
+Writer PDF에서 자식 문단의 시작 위치가 기준 문단과 같아졌으며, Writer가 다시
+저장한 뒤에도 PDF의 네 기준 문구 위치가 일치했습니다.
+[스타일 상속 검사](../internal/formats/docx/style_definitions_test.go)
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,

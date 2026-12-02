@@ -3,6 +3,7 @@ package docx
 import (
 	"encoding/xml"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -160,7 +161,12 @@ func paragraphProperties(props *node, data []byte, f *ParagraphFormat, inherit .
 	}
 	updates := map[string]string{}
 	seenClears := map[string]bool{}
+	var clearIndent, clearSpacing []string
 	for _, key := range inherit {
+		if seenClears[key] {
+			return "", fmt.Errorf("duplicate DOCX paragraph style property to inherit")
+		}
+		seenClears[key] = true
 		name := ""
 		conflict := false
 		switch key {
@@ -170,28 +176,63 @@ func paragraphProperties(props *node, data []byte, f *ParagraphFormat, inherit .
 			name, conflict = "bidi", f.Bidi != nil
 		case "textDirection":
 			name, conflict = "textDirection", f.TextDirection != ""
+		case "left":
+			clearIndent = append(clearIndent, "left", "start", "leftChars", "startChars")
+			conflict = f.Left != nil
+		case "right":
+			clearIndent = append(clearIndent, "right", "end", "rightChars", "endChars")
+			conflict = f.Right != nil
+		case "firstLine":
+			clearIndent = append(clearIndent, "firstLine", "firstLineChars", "hanging", "hangingChars")
+			conflict = f.FirstLine != nil || f.Hanging != nil
+		case "before":
+			clearSpacing = append(clearSpacing, "before", "beforeLines", "beforeAutospacing")
+			conflict = f.Before != nil
+		case "after":
+			clearSpacing = append(clearSpacing, "after", "afterLines", "afterAutospacing")
+			conflict = f.After != nil
+		case "line":
+			clearSpacing = append(clearSpacing, "line", "lineRule")
+			conflict = f.Line != nil
+		default:
+			return "", fmt.Errorf("unknown DOCX paragraph style property to inherit")
 		}
-		if name == "" || conflict || seenClears[name] || !removableParagraphProperty(props, name) {
+		if conflict || name != "" && !removableParagraphProperty(props, name) {
 			return "", fmt.Errorf("invalid or protected DOCX paragraph style property to inherit")
 		}
-		seenClears[name] = true
-		if props.child(name) != nil {
+		if name != "" && props.child(name) != nil {
 			updates[name] = ""
 		}
 	}
 	set := func(name string, values map[string]string, remove ...string) error {
-		if props != nil {
-			count := 0
-			for _, child := range props.children {
-				if child.is(name) {
-					count++
+		if countChild(props, name) > 1 {
+			return fmt.Errorf("duplicate DOCX paragraph property cannot be changed")
+		}
+		existing := props.child(name)
+		if len(values) == 0 {
+			if existing == nil {
+				return nil
+			}
+			if len(existing.children) != 0 || strings.TrimSpace(existing.text.String()) != "" {
+				return fmt.Errorf("opaque DOCX property cannot be changed")
+			}
+			changed, remaining := false, false
+			for _, attr := range existing.attrs {
+				if attr.Name.Space == wordNS && slices.Contains(remove, attr.Name.Local) {
+					changed = true
+				} else if !isNamespaceAttribute(attr) {
+					remaining = true
 				}
 			}
-			if count > 1 {
-				return fmt.Errorf("duplicate DOCX paragraph property cannot be changed")
+			if !changed {
+				return nil
+			}
+			if !remaining {
+				updates[name] = ""
+				return nil
 			}
 		}
-		value, err := patchProperty(props.child(name), data, name, values, remove)
+		value, err := patchProperty(existing, data, name, values, remove)
 		if err == nil {
 			updates[name] = value
 		}
@@ -235,7 +276,7 @@ func paragraphProperties(props *node, data []byte, f *ParagraphFormat, inherit .
 		}
 	}
 	ind := map[string]string{}
-	remove := []string{}
+	remove := clearIndent
 	for _, pair := range []struct {
 		name    string
 		value   *int
@@ -246,13 +287,13 @@ func paragraphProperties(props *node, data []byte, f *ParagraphFormat, inherit .
 			remove = append(remove, pair.aliases...)
 		}
 	}
-	if len(ind) > 0 {
+	if len(ind) > 0 || len(clearIndent) > 0 {
 		if err := set("ind", ind, remove...); err != nil {
 			return "", err
 		}
 	}
 	spacing := map[string]string{}
-	remove = nil
+	remove = clearSpacing
 	if f.Before != nil {
 		spacing["before"] = strconv.Itoa(*f.Before)
 		remove = append(remove, "beforeLines", "beforeAutospacing")
@@ -269,7 +310,7 @@ func paragraphProperties(props *node, data []byte, f *ParagraphFormat, inherit .
 		}
 		spacing["lineRule"] = rule
 	}
-	if len(spacing) > 0 {
+	if len(spacing) > 0 || len(clearSpacing) > 0 {
 		if err := set("spacing", spacing, remove...); err != nil {
 			return "", err
 		}
