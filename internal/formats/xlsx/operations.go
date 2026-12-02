@@ -33,7 +33,7 @@ func (s *Session) validateOperation(op Operation) error {
 	if isWorksheetOperation(op.Type) {
 		return s.validateWorksheetOperation(op)
 	}
-	if op.Type != "set_cell" && op.Type != "set_formula" && op.Type != "paste_range" && op.Type != "set_format" && op.Type != "merge_cells" && op.Type != "unmerge_cells" && !isStructuralOperation(op.Type) && !isObjectOperation(op.Type) && !isValidationOperation(op.Type) && !isConditionalOperation(op.Type) && op.Type != "create_table" && !isTableFilterOperation(op.Type) && !isTableManagementOperation(op.Type) && op.Type != "create_pivot" {
+	if op.Type != "set_cell" && op.Type != "set_formula" && op.Type != "paste_range" && op.Type != "set_format" && op.Type != "merge_cells" && op.Type != "unmerge_cells" && !isStructuralOperation(op.Type) && !isObjectOperation(op.Type) && !isValidationOperation(op.Type) && !isConditionalOperation(op.Type) && op.Type != "create_table" && !isTableFilterOperation(op.Type) && !isTableManagementOperation(op.Type) && !isPivotOperation(op.Type) {
 		return fmt.Errorf("unsupported type %q", op.Type)
 	}
 	if !s.hasSheet(op.Sheet) {
@@ -57,6 +57,13 @@ func (s *Session) validateOperation(op Operation) error {
 	if op.Type == "create_pivot" {
 		return s.validatePivot(op)
 	}
+	if op.Type == "refresh_pivot" {
+		if op.Range != "" || op.Cell != "" {
+			return fmt.Errorf("pivot refresh only accepts a report sheet")
+		}
+		return nil
+	}
+
 	if isTableManagementOperation(op.Type) {
 		return validateTableManagement(op)
 	}
