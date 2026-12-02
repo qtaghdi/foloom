@@ -15,6 +15,7 @@ import type {
   WorkbookSnapshot,
   WorksheetOperation,
   RuleOperation,
+  CreateTableOperation,
 } from '../contracts';
 import type { SpreadsheetEngine } from '../spreadsheet-engine';
 import { historyContentChanges } from '../spreadsheet/history-content';
@@ -145,7 +146,7 @@ export class WorkbookController {
     return data;
   }
 
-  async writeRule(operation: RuleOperation): Promise<void> {
+  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation): Promise<void> {
     if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
       this.fileActionBusy || !this.snapshot || !this.engine) throw new Error(source('finishRuleWork'));
     await this.engine.finishEditing?.();
@@ -156,7 +157,7 @@ export class WorkbookController {
     this.engine.setHistoryBusy?.(true);
     this.syncHistoryControls();
     this.view.clearError();
-    this.view.showRevision(source('savingWorkbookRule'), this.revision, 'pending');
+    this.view.showRevision(source(operation.type === 'create_table' ? 'workbookTableSaving' : 'savingWorkbookRule'), this.revision, 'pending');
     let accepted = false;
     try {
       const result = await this.client.applyOperations(this.revision, [operation]);

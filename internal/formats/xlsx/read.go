@@ -73,7 +73,11 @@ func (s *Session) ReadRange(sheet, ref string) (Range, error) {
 	if err != nil {
 		return Range{}, err
 	}
-	return Range{Sheet: sheet, Ref: ref, Rows: rows, Merges: merges, Validations: validations, ConditionalFormatting: conditionalFormatting, ConditionalRules: editableRules}, nil
+	tables, err := s.tablesInRange(sheet, c1, r1, c2, r2)
+	if err != nil {
+		return Range{}, err
+	}
+	return Range{Sheet: sheet, Ref: ref, Rows: rows, Merges: merges, Validations: validations, ConditionalFormatting: conditionalFormatting, ConditionalRules: editableRules, Tables: tables}, nil
 }
 
 func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataValidation, error) {

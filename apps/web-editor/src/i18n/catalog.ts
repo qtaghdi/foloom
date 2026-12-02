@@ -1304,7 +1304,13 @@ export const catalog = {
   "finishRuleWork": {"ko": "현재 작업을 마친 뒤 다시 시도하세요.", "en": "Finish the current edit, then try again.", "ja": "現在の編集を終えてから、もう一度お試しください。", "zh-CN": "请完成当前编辑后重试。"},
   "ruleSnapshotChanged": {"ko": "통합 문서가 변경되었습니다. 규칙을 다시 불러오세요.", "en": "The workbook changed. Reload the rules.", "ja": "ブックが変更されました。ルールを再読み込みしてください。", "zh-CN": "工作簿已更改。请重新加载规则。"},
   "savingWorkbookRule": {"ko": "통합 문서 규칙 저장 중", "en": "Saving workbook rule", "ja": "ブックのルールを保存中", "zh-CN": "正在保存工作簿规则"},
-  "ruleSaveRefreshFailed": {"ko": "저장 결과를 불러오지 못했습니다.", "en": "Could not load the save result.", "ja": "保存結果を読み込めませんでした。", "zh-CN": "无法加载保存结果。"}
+  "ruleSaveRefreshFailed": {"ko": "저장 결과를 불러오지 못했습니다.", "en": "Could not load the save result.", "ja": "保存結果を読み込めませんでした。", "zh-CN": "无法加载保存结果。"},
+  "createWorkbookTable": {"ko":"표 만들기","en":"Create table","ja":"テーブルを作成","zh-CN":"创建表格"},
+  "workbookTableName": {"ko":"표 이름","en":"Table name","ja":"テーブル名","zh-CN":"表格名称"},
+  "workbookTableFilter": {"ko":"필터 단추 포함","en":"Include filter buttons","ja":"フィルターボタンを含める","zh-CN":"包含筛选按钮"},
+  "workbookTableHeaders": {"ko":"첫 행에는 서로 다른 텍스트 머리글을 입력하세요.","en":"Enter a different text header in each cell of the first row.","ja":"最初の行の各セルに異なるテキスト見出しを入力します。","zh-CN":"在第一行的每个单元格中输入不同的文本标题。"},
+  "workbookTableSaving": {"ko":"표 저장 중","en":"Saving table","ja":"テーブルを保存中","zh-CN":"正在保存表格"},
+  "workbookTableSaved": {"ko":"표를 저장했습니다.","en":"Table saved.","ja":"テーブルを保存しました。","zh-CN":"已保存表格。"}
 } as const;
 export type MessageKey = keyof typeof catalog;
 export type Locale = keyof (typeof catalog)[MessageKey];
