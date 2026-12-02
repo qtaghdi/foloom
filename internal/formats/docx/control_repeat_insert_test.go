@@ -46,10 +46,10 @@ func TestInsertRepeatingSectionAddsWordCompatibilityAndNativeIdentities(t *testi
 		t.Fatal(err)
 	}
 	section := root.child("body").children[1]
-	sectionID, _ := readRepeatID(section.child("sdtPr").child("id"))
+	sectionID, _ := readControlID(section.child("sdtPr").child("id"))
 	ids, seen := []int64{sectionID}, map[string]bool{}
 	for _, item := range section.child("sdtContent").children {
-		id, _ := readRepeatID(item.child("sdtPr").child("id"))
+		id, _ := readControlID(item.child("sdtPr").child("id"))
 		ids = append(ids, id)
 		paraID := attribute(item.child("sdtContent").child("p"), word2010NS, "paraId")
 		if len(paraID) != 8 || seen[paraID] {

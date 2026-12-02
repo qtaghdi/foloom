@@ -8,15 +8,17 @@ import (
 	"strings"
 )
 
-func (p *documentPackage) contentControlIDs() (map[int64]bool, error) {
-	used := map[int64]bool{}
+type controlIDCounts map[int64]int
+
+func (p *documentPackage) contentControlIDs() (controlIDCounts, error) {
+	used := controlIDCounts{}
 	var visit func(*node)
 	visit = func(n *node) {
 		if n.is("sdtPr") && n.parent != nil && n.parent.is("sdt") {
 			for _, property := range n.children {
 				if property.is("id") {
-					if id, err := strconv.ParseInt(property.attr("val"), 10, 32); err == nil {
-						used[id] = true
+					if id, err := parseControlID(property); err == nil {
+						used[id]++
 					}
 				}
 			}
@@ -37,6 +39,76 @@ func (p *documentPackage) contentControlIDs() (map[int64]bool, error) {
 		visit(root)
 	}
 	return used, nil
+}
+
+func readControlID(n *node) (int64, bool) {
+	if n == nil || len(n.children) != 0 || strings.TrimSpace(n.text.String()) != "" {
+		return 0, false
+	}
+	for _, attr := range n.attrs {
+		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "val") {
+			return 0, false
+		}
+	}
+	id, err := parseControlID(n)
+	return id, err == nil
+}
+
+func parseControlID(n *node) (int64, error) {
+	return strconv.ParseInt(strings.Trim(n.attr("val"), " \t\r\n"), 10, 32)
+}
+
+func (ids controlIDCounts) allowsEdit(control *node) bool {
+	if !ids.unique(control) {
+		return false
+	}
+	if isRepeatSection(control) {
+		for _, item := range control.child("sdtContent").children {
+			if !ids.unique(item) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (ids controlIDCounts) unique(control *node) bool {
+	props := control.child("sdtPr")
+	count := countChild(props, "id")
+	if count == 0 {
+		// Word permits an omitted ID. Keep it absent for otherwise editable controls.
+		return true
+	}
+	id, valid := readControlID(props.child("id"))
+	return count == 1 && valid && ids[id] == 1
+}
+
+func (p *documentPackage) protectAmbiguousControlEdits(blocks []Block, targets map[string]target) {
+	var ids controlIDCounts
+	var err error
+	for _, block := range blocks {
+		if block.Paragraph == nil {
+			continue
+		}
+		for _, run := range block.Paragraph.Runs {
+			control := targets[run.ID].node
+			if run.Object == nil || control == nil || !control.is("sdt") {
+				continue
+			}
+			if ids == nil && err == nil {
+				ids, err = p.contentControlIDs()
+			}
+			if err == nil && ids.allowsEdit(control) {
+				continue
+			}
+			run.Object.Editable = false
+			if repeat := run.Object.RepeatSection; repeat != nil {
+				repeat.Editable, repeat.StructuralEditable = false, false
+			}
+			// Later projections use the target to enable typed controls and bindings.
+			delete(targets, run.ID)
+		}
+	}
 }
 
 func inlinePlainControl(id int64, text string) string {

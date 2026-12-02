@@ -72,7 +72,7 @@ func (p *documentPackage) insertRepeatSection(t target, input *RepeatSectionInse
 	var currentID int64
 	nextID := func() int64 {
 		currentID++
-		for used[currentID] {
+		for used[currentID] != 0 {
 			currentID++
 		}
 		return currentID
