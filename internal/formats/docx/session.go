@@ -1085,10 +1085,11 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.Type == "update_boundary" {
 			key := "boundary:" + op.TargetID
 			target, ok := targets[op.TargetID]
+			removeTrailing := op.Boundary == "no_page_after" || op.Boundary == "no_column_after"
 			supported := target.kind == "replace_paragraphs" ||
-				target.kind == "update_boundary" && (op.Boundary == "page_before" || op.Boundary == "no_page_before" || op.Boundary == "no_page_after" || op.Boundary == "remove_section") ||
-				target.kind == "update_trailing_boundary" && op.Boundary == "no_page_after" ||
-				target.kind == "update_section_boundary" && (op.Boundary == "remove_section" || op.Boundary == "no_page_after" || op.Boundary == "move_section_earlier" || op.Boundary == "move_section_later")
+				target.kind == "update_boundary" && (op.Boundary == "page_before" || op.Boundary == "no_page_before" || removeTrailing || op.Boundary == "remove_section") ||
+				target.kind == "update_trailing_boundary" && removeTrailing ||
+				target.kind == "update_section_boundary" && (op.Boundary == "remove_section" || removeTrailing || op.Boundary == "move_section_earlier" || op.Boundary == "move_section_later")
 			if seen[key] || !ok || !supported || op.ExpectedText != "" || op.EndTargetID != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil || op.Paragraphs != nil || op.Text != "" || op.StyleDefinition != nil {
 				return nil, fmt.Errorf("invalid or stale DOCX boundary target")
 			}

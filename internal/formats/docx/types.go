@@ -139,6 +139,7 @@ type Paragraph struct {
 	StructureEditable  bool                 `json:"structureEditable"`
 	PageBreakBefore    bool                 `json:"pageBreakBefore,omitempty"`
 	PageBreakAfter     bool                 `json:"pageBreakAfter,omitempty"`
+	ColumnBreakAfter   bool                 `json:"columnBreakAfter,omitempty"`
 	ID                 string               `json:"id"`
 	Runs               []Run                `json:"runs"`
 	Layout             *ParagraphLayout     `json:"layout,omitempty"`
@@ -274,7 +275,7 @@ type Operation struct {
 	Comment           *CommentEdit          `json:"comment,omitempty"`
 	Reference         *ReferenceEdit        `json:"reference,omitempty"`
 	Image             *ImageEdit            `json:"image,omitempty"`
-	Boundary          string                `json:"boundary,omitempty" jsonschema:"page_before, no_page_before, no_page_after, section_next_page, section_continuous, section_even_page, section_odd_page, remove_section, move_section_earlier, or move_section_later"`
+	Boundary          string                `json:"boundary,omitempty" jsonschema:"page_before, no_page_before, no_page_after, column_after, no_column_after, section_next_page, section_continuous, section_even_page, section_odd_page, remove_section, move_section_earlier, or move_section_later"`
 	DefaultTabStop    *int                  `json:"defaultTabStop,omitempty" jsonschema:"Document-wide automatic tab interval in twips (1 through 32767) for update_default_tab_stop"`
 	EvenAndOddHeaders *bool                 `json:"evenAndOddHeaders,omitempty" jsonschema:"Document-wide odd/even header and footer setting for update_header_parity"`
 	SectionID         string                `json:"sectionId,omitempty"`

@@ -190,7 +190,8 @@ export function DocumentApp() {
     const block = snapshot?.blocks[index];
     if (block?.type !== 'paragraph') return undefined;
     const section = snapshot?.sections?.find(section => section.id === block.paragraph.sectionId);
-    return {paragraph: block.paragraph, canSplit: Boolean(section?.editable && index < section.endBlock)};
+    const canSplit = Boolean(section?.editable && index < section.endBlock);
+    return {paragraph: block.paragraph, canSplit, canInsertColumn: canSplit && (section?.columns ?? 1) > 1};
   };
   const sectionBreaks = createMemo(() => {
     const snapshot = state().snapshot;
@@ -232,8 +233,9 @@ export function DocumentApp() {
     finally { setPrinting(false); }
   };
   const previewBlocks = createMemo(() => state().snapshot?.blocks);
-  const pages = createMemo(() => previewPages(previewBlocks() ?? []));
-  const pageLayout = createMemo(() => layoutPreviewPages(pages(),state().snapshot?.sections,state().snapshot?.evenAndOddHeaders));
+  const previewSections = createMemo(() => state().snapshot?.sections);
+  const pages = createMemo(() => previewPages(previewBlocks() ?? [], previewSections()));
+  const pageLayout = createMemo(() => layoutPreviewPages(pages(),previewSections(),state().snapshot?.evenAndOddHeaders));
   const locatePage = (number: number) => {
     const page = document.querySelector<HTMLElement>(`#document-content [data-docx-page="${number}"]`);
     if (!page) return;
@@ -524,7 +526,7 @@ export function DocumentApp() {
       block.type==='paragraph'&&(block.paragraph.moveNoteUp||block.paragraph.moveNoteDown)?[block.paragraph]:[])??[]}
       pending={standalonePending()} disabled={state().saving||state().loading||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
-    <DocumentBoundaryToolbar sectionBreaks={sectionBreaks()} target={boundaryParagraph()} trailingBreaks={state().snapshot?.blocks.flatMap(block=>block.type==='paragraph' && block.paragraph.pageBreakAfter ? [block.paragraph] : []) ?? []} pending={boundaryPending()}
+    <DocumentBoundaryToolbar sectionBreaks={sectionBreaks()} target={boundaryParagraph()} trailingBreaks={state().snapshot?.blocks.flatMap(block=>block.type==='paragraph' && (block.paragraph.pageBreakAfter || block.paragraph.columnBreakAfter) ? [block.paragraph] : []) ?? []} pending={boundaryPending()}
       disabled={state().saving||state().loading||Boolean(state().error)||Boolean(state().composing)} onApply={stageBoundary}/>
     </div>
     <div id="docx-tools-recovery" hidden={toolGroup()!=='recovery'}>

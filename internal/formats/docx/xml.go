@@ -251,8 +251,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		out := Paragraph{ID: id(), Anchor: anchors[p], Runs: []Run{}}
 		var trailingBreak *node
 		if kind == "replace_run_text" {
-			trailingBreak = trailingPageBreak(p)
-			out.PageBreakAfter = trailingBreak != nil
+			trailingBreak = trailingLayoutBreak(p)
+			if trailingBreak != nil {
+				out.PageBreakAfter = trailingBreak.attr("type") == "page"
+				out.ColumnBreakAfter = trailingBreak.attr("type") == "column"
+			}
 		}
 		props := p.child("pPr")
 		styleID := props.child("pStyle").attr("val")
@@ -580,7 +583,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			targets[out.ID] = target{node: p, paragraph: p, text: textContent(p), kind: "update_boundary"}
 		} else if allowed && p.parent == body && props.child("sectPr") != nil {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_section_boundary"}
-		} else if allowed && p.parent == body && out.PageBreakAfter {
+		} else if allowed && p.parent == body && (out.PageBreakAfter || out.ColumnBreakAfter) {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_trailing_boundary"}
 		}
 		return out

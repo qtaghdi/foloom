@@ -200,3 +200,82 @@ func TestInsertParitySectionBoundary(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeColumnBoundaryKeepsSectionAndParagraphBytes(t *testing.T) {
+	ctx := context.Background()
+	const left = `<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> first </w:t></w:r></w:p>`
+	const right = `<w:p><w:r><w:t>next</w:t></w:r></w:p>`
+	const properties = `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgNumType w:start="25"/><w:cols w:num="2" w:space="720"/></w:sectPr>`
+	s, filename := withDocument(t, bodyXML(left+right+properties))
+	apply := func(session *Session, block int, mode string) (Snapshot, error) {
+		initial := mustSnapshot(t, session)
+		return session.Apply(ctx, ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{
+			{Type: "update_boundary", TargetID: initial.Blocks[block].ID, Boundary: mode},
+		}}, "ai")
+	}
+	before := fileBytes(t, filename)
+	if _, err := apply(s, 1, "column_after"); err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("a column break at the end of a section should be refused unchanged")
+	}
+	v, err := apply(s, 0, "column_after")
+	if err != nil || len(v.Sections) != 1 || v.Sections[0].Columns != 2 {
+		t.Fatalf("could not add a column break: %v, %+v", err, v.Sections)
+	}
+	inserted := fileBytes(t, filename)
+	marked := v.Blocks[0].Paragraph
+	if !marked.ColumnBreakAfter || marked.PageBreakAfter || marked.StructureEditable ||
+		len(marked.Runs) != 1 || !marked.Runs[0].Editable || !marked.Runs[0].Bold || marked.Runs[0].Text != " first " {
+		t.Fatalf("unexpected paragraph preview: %+v", marked)
+	}
+	expected := bodyXML(string(bytes.Replace([]byte(left), []byte("</w:p>"), []byte(nativeColumnBreakRun+"</w:p>"), 1)) + right + properties)
+	if string(s.pkg.document) != expected {
+		t.Fatal("changed more than the native break run")
+	}
+	reopened, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mustSnapshot(t, reopened).Blocks[0].Paragraph.ColumnBreakAfter {
+		t.Fatal("column break missing after reopen")
+	}
+	for _, mode := range []string{"column_after", "no_page_after"} {
+		if _, err := apply(reopened, 0, mode); err == nil || !bytes.Equal(inserted, fileBytes(t, filename)) {
+			t.Fatalf("%s should not change a stored column break", mode)
+		}
+	}
+	v, err = apply(reopened, 0, "no_column_after")
+	if err != nil || v.Blocks[0].Paragraph.ColumnBreakAfter || string(reopened.pkg.document) != bodyXML(left+right+properties) {
+		t.Fatalf("could not remove only the original break run: %v", err)
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(inserted, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore the inserted break bytes")
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore the entire source")
+	}
+}
+
+func TestColumnBoundaryProtectsUnsupportedPlacementAndMarkup(t *testing.T) {
+	ctx := context.Background()
+	const section = `<w:sectPr><w:cols w:num="2"/></w:sectPr>`
+	for _, example := range []struct{ name, body, mode string }{
+		{"single column", `<w:p/><w:p/>`, "column_after"},
+		{"embedded break", `<w:p><w:r><w:br w:type="column"/><w:t>next</w:t></w:r></w:p>` + section, "no_column_after"},
+		{"opaque trailing break", `<w:p><w:r><w:br w:type="column" w:clear="all"/></w:r></w:p>` + section, "no_column_after"},
+		{"tracked", `<w:p><w:ins w:id="4"><w:r><w:t>inserted</w:t></w:r></w:ins></w:p><w:p/>` + section, "column_after"},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			s, filename := withDocument(t, bodyXML(example.body))
+			before := fileBytes(t, filename)
+			v := mustSnapshot(t, s)
+			_, err := s.Apply(ctx, ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{
+				{Type: "update_boundary", TargetID: v.Blocks[0].ID, Boundary: example.mode},
+			}}, "human")
+			if err == nil || !bytes.Equal(before, fileBytes(t, filename)) || mustSnapshot(t, s).Revision != v.Revision {
+				t.Fatal("unsupported column break changed the original")
+			}
+		})
+	}
+}

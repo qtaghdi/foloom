@@ -1,9 +1,12 @@
 package docx
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
 )
+
+const nativeColumnBreakRun = `<dwb:r xmlns:dwb="` + wordNS + `"><dwb:br dwb:type="column"/></dwb:r>`
 
 func boundaryReplacements(root *node, data []byte, session string, revision uint64, p *node, mode string) ([]replacement, error) {
 	body := root.child("body")
@@ -32,16 +35,37 @@ func boundaryReplacements(root *node, data []byte, session string, revision uint
 		return nil, fmt.Errorf("tracked, ambiguous or final DOCX section boundary is protected")
 	case "move_section_earlier", "move_section_later":
 		return relocateSectionBoundary(root, data, session, revision, p, mode)
-	case "no_page_after":
-		trailing := trailingPageBreak(p)
-		if trailing == nil || len(trailing.children) != 0 || strings.TrimSpace(trailing.text.String()) != "" ||
-			strings.Contains(string(data[trailing.start:trailing.end]), "<!--") {
-			return nil, fmt.Errorf("DOCX trailing page break is unavailable")
+	case "column_after":
+		if !structuralParagraph(p, data) {
+			return nil, fmt.Errorf("DOCX column break requires an editable paragraph without a trailing layout break")
+		}
+		index := paragraphBlockIndex(body, p)
+		for _, section := range inspectSections(root, session, revision) {
+			if section.info.Editable && section.info.Columns >= 2 && index >= section.info.StartBlock && index < section.info.EndBlock {
+				return []replacement{appendParagraphContent(data, p, nativeColumnBreakRun)}, nil
+			}
+		}
+		return nil, fmt.Errorf("DOCX column break requires following content in the same multi-column section")
+	case "no_page_after", "no_column_after":
+		kind := "page"
+		if mode == "no_column_after" {
+			kind = "column"
+		}
+		trailing := trailingLayoutBreak(p)
+		if trailing == nil || trailing.attr("type") != kind || len(trailing.children) != 0 ||
+			strings.TrimSpace(trailing.text.String()) != "" || strings.Contains(string(data[trailing.start:trailing.end]), "<!--") {
+			return nil, fmt.Errorf("DOCX trailing %s break is unavailable", kind)
 		}
 		for _, attr := range trailing.attrs {
 			if !isNamespaceAttribute(attr) && !(attr.Name.Space == wordNS && attr.Name.Local == "type") {
-				return nil, fmt.Errorf("opaque DOCX page break is protected")
+				return nil, fmt.Errorf("opaque DOCX %s break is protected", kind)
 			}
+		}
+		// The insertion action owns this exact standalone run. Drop it as a
+		// unit, but preserve any surrounding or imported run markup.
+		run := trailing.parent
+		if kind == "column" && bytes.Equal(data[run.start:run.end], []byte(nativeColumnBreakRun)) {
+			return []replacement{{start: run.start, end: run.end}}, nil
 		}
 		return []replacement{{start: trailing.start, end: trailing.end}}, nil
 	case "page_before", "no_page_before":
@@ -91,15 +115,7 @@ func boundaryReplacements(root *node, data []byte, session string, revision uint
 	if len(sections) >= 128 || sectionChildCount(body, "sectPr") > 1 || props.child("sectPr") != nil {
 		return nil, fmt.Errorf("existing or ambiguous DOCX section boundary")
 	}
-	index := 0
-	for _, block := range body.children {
-		if block == p {
-			break
-		}
-		if block.is("p") || block.is("tbl") {
-			index++
-		}
-	}
+	index := paragraphBlockIndex(body, p)
 	for _, section := range sections {
 		if section.info.StartBlock > index || index > section.info.EndBlock {
 			continue
@@ -125,6 +141,19 @@ func boundaryReplacements(root *node, data []byte, session string, revision uint
 		return []replacement{{props.endStart, props.endStart, []byte(left)}, sectionEdit}, nil
 	}
 	return nil, fmt.Errorf("DOCX paragraph section unavailable")
+}
+
+func paragraphBlockIndex(body, paragraph *node) int {
+	index := 0
+	for _, block := range body.children {
+		if block == paragraph {
+			return index
+		}
+		if block.is("p") || block.is("tbl") {
+			index++
+		}
+	}
+	return -1
 }
 
 func relocateSectionBoundary(root *node, data []byte, session string, revision uint64, paragraph *node, mode string) ([]replacement, error) {

@@ -16,21 +16,27 @@ import type { Snapshot, Run, Paragraph, TextOperation, StructureAction, SectionI
 
 type PageGroup = { blocks: Array<{block:Snapshot['blocks'][number];index:number}>; sectionId?:string };
 
-export function previewPages(blocks:Snapshot['blocks']): PageGroup[] {
+export function previewPages(blocks:Snapshot['blocks'], sections?:SectionInfo[]): PageGroup[] {
   let page:PageGroup = {blocks:[]};
   const pages = [page];
+  const columnsBySection = new Map(sections?.map(section=>[section.id,section.columns]));
   let nextPage = false;
+  let usedColumns = 1;
   blocks.forEach((block,index)=>{
     const paragraph = block.type==='paragraph' ? block.paragraph : undefined;
     const sectionId = block.type==='table' ? block.rows[0]?.cells[0]?.paragraphs[0]?.sectionId : paragraph?.sectionId;
     if ((nextPage || paragraph?.pageBreakBefore || sectionId !== page.sectionId) && page.blocks.length) {
       page = {blocks:[],sectionId};
       pages.push(page);
+      usedColumns = 1;
     } else if (!page.blocks.length) {
       page.sectionId = sectionId;
     }
     page.blocks.push({block,index});
-    nextPage = Boolean(paragraph?.pageBreakAfter);
+    const columns = sectionId === undefined ? 1 : columnsBySection.get(sectionId) ?? 1;
+    const nextColumn = columns > 1 && paragraph?.columnBreakAfter;
+    if (nextColumn) usedColumns++;
+    nextPage = Boolean(paragraph?.pageBreakAfter || usedColumns > columns);
   });
   return pages;
 }
@@ -104,6 +110,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
       'writing-mode': p.layout?.textDirection==='tbRl'?'vertical-rl':p.layout?.textDirection==='btLr'?'vertical-lr':undefined,
       'margin-block-start': p.layout?.before === undefined ? undefined : `${p.layout.before / 20}pt`,
       'margin-block-end': p.layout?.after === undefined ? undefined : `${p.layout.after / 20}pt`,
+      'break-after': p.columnBreakAfter ? 'column' : undefined,
     }}>
     <For each={(p.layout?.tabs??[]).filter(tab=>tab.align==='bar')}>{tab=><span contentEditable={false} aria-hidden="true" class="pointer-events-none absolute top-0 bottom-0 border-l border-slate-500" style={{left:`calc(${tab.position/20}pt - ${p.layout?.left===undefined?p.listLabel?36+(p.list?.level??0)*18:0:p.layout.left/20}pt)`}}/>}</For>
     <div class="min-w-0" classList={{ 'pr-12': props.changes.has(key) }} style={{ 'text-align': paragraphAlignment(p) }}>
@@ -137,6 +144,8 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
         </Show>}</For>
       </Show>
     </div>
+    <Show when={p.columnBreakAfter}><span contentEditable={false} data-docx-print-hide data-docx-column-break
+      class="my-1 block select-none border-t border-dashed border-slate-300 pt-1 text-xs text-slate-600">단 나눔</span></Show>
     <Show when={props.changes.get(key)}>{(entry) => <button contentEditable={false} type="button" class="editor-action change-marker" aria-label={t('viewAI', { location: localizeMessage(entry().location ?? '') })} aria-expanded={props.selected?.documentChange?.key === key}
       onClick={() => props.onChangeSelect(entry())}>AI</button>}</Show>
     <Show when={props.selected?.documentChange?.key === key ? props.selected : undefined}>{(entry) =>
