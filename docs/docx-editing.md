@@ -1194,9 +1194,10 @@ Word TOC 필드를 추가합니다. HTTP·MCP는 문단 ID에
 [Word의 그림 및 표 목록](https://support.microsoft.com/en-gb/word/insert-a-table-of-figures)을 참고하세요.
 
 같은 메뉴의 `날짜 필드 삽입`을 적용하고 저장하면 일반 본문 문단 끝에 Word DATE
-필드를 넣습니다. 화면에 표시된 날짜는 저장 시점의 서버 UTC 날짜이며 형식은
-`yyyy-MM-dd`입니다. 날짜 값과 필드 코드를 함께 저장합니다. HTTP·MCP는
-본문 문단 ID에 `reference: { action: "insert_date_field" }`를 적용합니다.
+필드를 넣습니다. 저장 시점의 서버 UTC 날짜를 `yyyy-MM-dd`, `yyyy.MM.dd`,
+`MM/dd/yyyy` 중 하나로 표시합니다. 날짜 값과 필드 코드를 함께 저장합니다.
+HTTP·MCP는 본문 문단 ID에 `reference: { action: "insert_date_field", dateFormat: "yyyy.MM.dd" }`를
+적용합니다. `dateFormat`을 생략하면 `yyyy-MM-dd`를 사용합니다.
 `기존 날짜 필드`에서 해당 필드를 선택하고 `오늘 날짜로 갱신`을 적용해
 저장하면 필드 코드와 문서 서식을 유지한 채 저장된 날짜만 바뀝니다.
 HTTP·MCP는 필드 run ID에 `reference: { action: "refresh_date_field" }`를
@@ -1372,7 +1373,7 @@ HTTP·MCP는 기존 수식 run ID에 `math: { action: "replace_fraction", fracti
 | 행렬·중첩 분수와 제곱근 | 지원 행렬과 중첩 구조 표시 | 2~4행·열 행렬 작성, 셀·행·열 변경, 지원 중첩 구조의 분자·분모 편집 | OMML |
 | 기본 인라인 사각형 | 크기, 채우기와 테두리 | 삽입·색상 및 크기 변경·삭제 | Word 도형 |
 | 기본 인라인 선 | 치수, 기울기와 선 색상 | 좌상단에서 우하단으로 이어지는 선 삽입 | Word 도형 |
-| 도형·그룹·텍스트 상자 | 유형, 지원되는 상자의 텍스트 | 독립 상자의 평문 수정 | Word |
+| 도형·그룹·텍스트 상자 | 유형, 그룹의 하위 개체·좌표 틀과 지원되는 상자의 텍스트 | 독립 상자의 평문 수정 | Writer 또는 Word |
 | 기본 막대·선·원형 차트 | 지원 제목, 인라인 크기, 직접 수치와 참조를 확인한 계열 | 원형·세로 막대·선 생성, 제목과 지원 계열 값 편집, 인라인 크기·이동·삭제 | Word 차트 |
 | 그 밖의 차트 | 유형 | 미지원 | Word 또는 원래 연결 편집기 |
 | SmartArt | 내부 데이터에 있는 도형 문구 | 미지원 | Word |
@@ -1478,6 +1479,19 @@ EMU 단위의 `rectangleSize: { widthEmu, heightEmu }`를 받습니다. 색상�
 HTTP·MCP는 `moveShapeUp` 또는 `moveShapeDown`이 있는 도형 run ID에
 `move_shape_up` 또는 `move_shape_down` 한 건을 보냅니다.
 [DrawingML 사전 정의 도형](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.presetgeometry)을 사용합니다.
+
+가져온 [Word 도형 그룹](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/c89701a2-99ac-4948-b84f-1eaecc69dfa0)은
+문서에서 읽기 전용으로 표시합니다. 배치와 텍스트 감싸기, 대체 표현 유무,
+하위 개체의 순서·유형·이름과 개별 텍스트 상자의 내용을 확인할 수 있습니다.
+좌표가 확인되는 최상위 하위 개체는 회전 적용 전의 상대 좌표 틀을 표시합니다.
+HTTP·MCP의 `object.shapeGroup`은 그룹과 하위 그룹의 `childSpace`와 각
+개체의 `bounds`를 EMU 단위로 반환합니다. 좌표가 없는 경우 해당 필드를 생략합니다.
+목록은 최대 32개 하위 개체와 루트 아래 5단계까지 표시합니다. 도형의
+그룹 해제나 이동, 회전·테마 렌더링과 복합 앵커 편집은 Writer 또는 Word에서
+확인합니다. Foloom에서 주변 문구를 저장해도 DrawingML과 VML 대체 표현은 유지됩니다.
+LibreOfficeDev 26.8 alpha Writer 재저장본에서는 하위 그룹·텍스트와 사각형 감싸기,
+테마 강조색 참조를 다시 확인했습니다. Writer는 그룹 좌표를 다시 계산하고 일부
+도형 ID와 VML 대체 표현을 재작성했습니다.
 
 수식의 `제곱근 삽입`에서 단순한 피제곱근을 입력해 Word 수식을 만듭니다.
 `제곱근 바꾸기`는 기존 제곱근의 피제곱근만 바꾸고 수식 자리와 원본 서식을

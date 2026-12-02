@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
-import type { Paragraph, Run, ReferenceEdit, ReferenceOperation, Snapshot } from './contracts';
+import type { ControlDateFormat, Paragraph, Run, ReferenceEdit, ReferenceOperation, Snapshot } from './contracts';
 
 function safeWebAddress(address:string):boolean {
   try {
@@ -31,6 +31,7 @@ export function DocumentReferenceToolbar(props:{
   const [referenceID,setReferenceID]=createSignal('');
   const selectedReference=()=>props.pendingReferences.find(field=>field.id===referenceID());
   const [dateFieldID,setDateFieldID]=createSignal('');
+  const [dateFormat,setDateFormat]=createSignal<ControlDateFormat>('yyyy-MM-dd');
   const selectedDateField=()=>props.dateFields.find(field=>field.id===dateFieldID());
   const [editBookmark,setEditBookmark]=createSignal('');
   const renameableBookmarks=()=>regularBookmarks().filter(item=>item.renameEditable);
@@ -51,7 +52,7 @@ export function DocumentReferenceToolbar(props:{
     }else if(mode()==='figureList'||mode()==='tableList'){
       reference={action:mode()==='figureList'?'insert_figure_list':'insert_table_list'};
     }else if(mode()==='dateField'){
-      reference={action:'insert_date_field'};
+      reference={action:'insert_date_field',dateFormat:dateFormat()};
     }else if(mode()==='figureReference'){
       const figure=figureTarget();
       if(!figure){setError('번호 캡션이 있는 그림을 선택하세요.');return;}
@@ -108,6 +109,16 @@ export function DocumentReferenceToolbar(props:{
           class="min-h-11 rounded border border-slate-300 px-2"
           disabled={disabled()} value={text()} onInput={event=>setText(event.currentTarget.value)}/>
       </Show>
+      </Show>
+      <Show when={mode()==='dateField'}>
+        <label class="flex min-w-0 flex-col gap-1">날짜 필드 표시 형식
+          <select class="editor-select min-h-11" value={dateFormat()} disabled={disabled()}
+            onChange={event=>setDateFormat(event.currentTarget.value as ControlDateFormat)}>
+            <option value="yyyy-MM-dd">YYYY-MM-DD</option>
+            <option value="yyyy.MM.dd">YYYY.MM.DD</option>
+            <option value="MM/dd/yyyy">MM/DD/YYYY</option>
+          </select>
+        </label>
       </Show>
       <Show when={mode()==='figureReference'}>
         <label class="flex min-w-0 flex-col gap-1">참조할 그림 캡션

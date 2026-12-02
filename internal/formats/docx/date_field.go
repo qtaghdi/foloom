@@ -7,25 +7,44 @@ import (
 )
 
 const (
-	dateFieldInstruction = `DATE \@ "yyyy-MM-dd"`
-	dateFieldLayout      = "2006-01-02"
+	defaultWordDateFormat = "yyyy-MM-dd"
+	dateFieldLayout       = time.DateOnly
 )
 
-func supportedDateInstruction(field *node) bool {
-	if !field.is("fldSimple") {
-		return false
-	}
-	parts := strings.Fields(field.attr("instr"))
-	return len(parts) == 3 && strings.EqualFold(parts[0], "DATE") && parts[1] == `\@` && parts[2] == `"yyyy-MM-dd"`
+var wordNumericDateLayouts = map[string]string{
+	defaultWordDateFormat: dateFieldLayout,
+	"yyyy.MM.dd":          "2006.01.02",
+	"MM/dd/yyyy":          "01/02/2006",
 }
 
-func dateFieldXML(now time.Time) string {
-	return `<w:fldSimple xmlns:w="` + wordNS + `" w:instr="` + escapeText(dateFieldInstruction) + `"><w:r><w:t>` +
-		now.UTC().Format(dateFieldLayout) + `</w:t></w:r></w:fldSimple>`
+func dateFieldDisplayLayout(field *node) string {
+	if !field.is("fldSimple") {
+		return ""
+	}
+	parts := strings.Fields(field.attr("instr"))
+	if len(parts) != 3 || !strings.EqualFold(parts[0], "DATE") || parts[1] != `\@` ||
+		len(parts[2]) < 2 || parts[2][0] != '"' || parts[2][len(parts[2])-1] != '"' {
+		return ""
+	}
+	return wordNumericDateLayouts[parts[2][1:len(parts[2])-1]]
+}
+
+func dateFieldXML(now time.Time, format string) (string, error) {
+	if format == "" {
+		format = defaultWordDateFormat
+	}
+	layout := wordNumericDateLayouts[format]
+	if layout == "" {
+		return "", fmt.Errorf("unsupported DOCX date field format")
+	}
+	instruction := `DATE \@ "` + format + `"`
+	return `<w:fldSimple xmlns:w="` + wordNS + `" w:instr="` + escapeText(instruction) + `"><w:r><w:t>` +
+		now.UTC().Format(layout) + `</w:t></w:r></w:fldSimple>`, nil
 }
 
 func dateFieldCache(field *node, data []byte) *node {
-	if !supportedDateInstruction(field) || field.parent == nil || !field.parent.is("p") ||
+	layout := dateFieldDisplayLayout(field)
+	if layout == "" || field.parent == nil || !field.parent.is("p") ||
 		field.parent.parent == nil || !field.parent.parent.is("body") || len(field.children) != 1 {
 		return nil
 	}
@@ -48,10 +67,11 @@ func dateFieldCache(field *node, data []byte) *node {
 	// Replace just the canonical numeric text so container formatting and XML
 	// comments outside the date are preserved.
 	value := cache.text.String()
-	if len(value) != len(dateFieldLayout) || string(data[cache.inner:cache.endStart]) != value {
+	if len(value) != len(layout) || string(data[cache.inner:cache.endStart]) != value {
 		return nil
 	}
-	if _, err := time.Parse(dateFieldLayout, value); err != nil {
+	date, err := time.Parse(layout, value)
+	if err != nil || date.Year() < 1 || date.Format(layout) != value {
 		return nil
 	}
 	return cache
@@ -65,7 +85,7 @@ func refreshDateField(data []byte, target target, now time.Time) ([]replacement,
 	if cache == nil {
 		return nil, fmt.Errorf("protected DOCX date field")
 	}
-	value := now.UTC().Format(dateFieldLayout)
+	value := now.UTC().Format(dateFieldDisplayLayout(target.node))
 	if value == cache.text.String() {
 		return nil, nil
 	}

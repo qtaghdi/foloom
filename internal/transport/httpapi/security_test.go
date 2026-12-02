@@ -59,6 +59,7 @@ func TestBrowserRoutesRejectMissingInvalidAndCrossRoleCredentials(t *testing.T) 
 		{http.MethodPost, "/api/save?document=test", `{ "sessionId": "test", "baseRevision": 1 }`},
 		{http.MethodGet, "/api/search?query=private", ""},
 		{http.MethodGet, "/api/range?sheet=Sheet1&range=A1", ""},
+		{http.MethodGet, "/api/pivot?sheet=Sheet1", ""},
 		{http.MethodGet, "/api/sheet-objects?sheet=Sheet1", ""},
 		{http.MethodGet, "/api/events", ""},
 		{http.MethodPost, "/api/operations", `{"baseRevision":1,"operations":[]}`},

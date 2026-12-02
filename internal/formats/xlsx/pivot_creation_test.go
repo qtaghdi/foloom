@@ -202,6 +202,37 @@ func TestRefreshNativePivotAfterSourceChangeAndRejectEditedReport(t *testing.T) 
 	if session.Snapshot().Revision != noChange {
 		t.Fatal("no-op refresh made an undo step")
 	}
+	settings, err := session.ReadPivot("Summary")
+	if err != nil || settings.SourceSheet != "Sheet1" || settings.SourceRange != "A1:D5" ||
+		settings.Revision != noChange || settings.Pivot.Rows != 1 || settings.Pivot.Filter != 4 ||
+		strings.Join(settings.Fields, ",") != "Team,Region,Units,Quarter" {
+		t.Fatalf("the original field assignments are unavailable: %+v %v", settings, err)
+	}
+	configure := Operation{Type: "configure_pivot", Sheet: "Summary",
+		Pivot: &PivotSpec{Rows: 2, Columns: 1, Values: 3, Aggregate: "count"}}
+	if _, err := session.Apply(noChange-1, "ai", []Operation{configure}); err == nil {
+		t.Fatal("a stale revision is not safe to reconfigure")
+	}
+	apply(configure)
+	changed, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertOtherPartsEqual(t, after, changed, "xl/worksheets/sheet2.xml", pivotTablePath)
+	settings, err = session.ReadPivot("Summary")
+	if err != nil || settings.Pivot.Rows != 2 || settings.Pivot.Columns != 1 || settings.Pivot.Filter != 0 || settings.Pivot.Aggregate != "count" {
+		t.Fatalf("new field assignments were not saved: %+v %v", settings, err)
+	}
+	grid, err = session.ReadRange("Summary", "A1:E5")
+	if err != nil || grid.Rows[1][0].Value != "Region" || grid.Rows[4][4].Value != "4" {
+		t.Fatalf("wrong reconfigured grid or grand total: %+v %v", grid, err)
+	}
+	noChange = session.Snapshot().Revision
+	apply(configure)
+	apply(Operation{Type: "refresh_pivot", Sheet: "Summary"})
+	if session.Snapshot().Revision != noChange {
+		t.Fatal("unchanged reconfiguration or refresh made an undo step")
+	}
 	apply(Operation{Type: "set_cell", Sheet: "Summary", Cell: "B5", Value: "manual"})
 	modified, err := os.ReadFile(file)
 	if err != nil {
@@ -210,6 +241,9 @@ func TestRefreshNativePivotAfterSourceChangeAndRejectEditedReport(t *testing.T) 
 	revision := session.Snapshot().Revision
 	if _, err := session.Apply(revision, "ai", []Operation{{Type: "refresh_pivot", Sheet: "Summary"}}); err == nil {
 		t.Fatal("refresh overwrote a manually edited report")
+	}
+	if _, err := session.Apply(revision, "ai", []Operation{configure}); err == nil {
+		t.Fatal("configuration overwrote a manually edited report")
 	}
 	current, err := os.ReadFile(file)
 	if err != nil || !bytes.Equal(current, modified) || session.Snapshot().Revision != revision {
