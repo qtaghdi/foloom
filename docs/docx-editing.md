@@ -1438,7 +1438,7 @@ HTTP·MCP는 기존 수식 run ID에 `math: { action: "replace_fraction", fracti
 | 도형·그룹·텍스트 상자 | 유형, 그룹의 하위 개체·좌표 틀과 지원되는 상자의 텍스트 | 독립 상자의 평문 수정 | Writer 또는 Word |
 | 기본 막대·선·원형 차트 | 지원 제목, 인라인 크기, 직접 수치와 참조를 확인한 계열 | 원형·세로 막대·선 생성, 제목과 지원 계열 값 편집, 인라인 크기·이동·삭제 | Word 차트 |
 | 그 밖의 차트 | 유형 | 미지원 | Word 또는 원래 연결 편집기 |
-| SmartArt | 내부 데이터에 있는 도형 문구 | 미지원 | Word |
+| SmartArt | 내부 도형 문구와 검증된 항목 관계·순서 | 미지원 | Word |
 | 콘텐츠 컨트롤 | 유형과 인라인 평문 | 일반 본문의 평문 컨트롤 삽입·수정·내용 보존 제거 및 지원 날짜 변경 | Word |
 | 내장 개체·OLE | 종류와 저장된 PNG·JPEG 미리보기 | 공유되지 않은 Office 아이콘의 같은 형식 사본 교체 | 지원하는 내장 DOCX·XLSX·PPTX 사본 다운로드 |
 
@@ -1618,11 +1618,16 @@ HTTP·MCP에서는 `update_math`와
 있었습니다. 옆에 있던 지원 범위 밖의 위 첨자 구조와 원래 값도 유지됐습니다.
 
 
-내부 데이터가 있는 SmartArt는 실제 도형 문구를 원본 데이터 순서에 따라 읽기
-전용 목록으로 표시합니다. 자리표시자와 화면에 그리기 위한 중복 항목은 제외합니다.
-목록은 도형 하나당 최대 32개 항목을 표시하며 배치와 서식은 Word에서 확인할 수
-있습니다. 외부 연결을 읽지 않으며 다른 본문을 저장해도 관련 part를 보존합니다.
-[SmartArt의 데이터와 표시 구조](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/c36c1152-3aec-45e5-8f16-936da2678e5d)를 따릅니다.
+내부 데이터가 있는 SmartArt는 읽기 전용으로 표시합니다. 문서 루트와 고유한
+부모 관계를 확인하면 부모·자식 목록을 만들고 형제 순서는 파일의 `srcOrd`를
+따릅니다. 관계가 모호하면 도형 문구를 원래 포인트 순서로 표시합니다.
+자리표시자와 그리기용 중복은 제외하며 최대 32개 항목을 보여 줍니다.
+HTTP·MCP의 `smartArt.items`는 화면에 표시한 문구입니다. 검증한 관계가 있으면
+같은 길이의 `smartArt.parents`에 각 부모의 0부터 시작하는 인덱스가 들어갑니다.
+최상위 항목의 값은 `-1`입니다. 외부 연결을 읽지 않으며 인접한 본문을 저장해도
+관련 part를 보존합니다. 원래 그래픽 배치와 SmartArt 작성·편집은
+[#299](https://github.com/qtaghdi/foloom/issues/299)에서 추적합니다.
+[SmartArt의 데이터와 표시 구조](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/c36c1152-3aec-45e5-8f16-936da2678e5d), [DrawingML 연결 의미](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f1f030c7-9c8a-418d-b6e5-2ae4c675d0e9).
 
 삽입의 `텍스트 상자 편집`에서 새 내용을 입력해 현재 본문 문단의 끝에
 기본 인라인 텍스트 상자를 넣습니다. HTTP·MCP는 편집 가능한 본문 문단 ID와

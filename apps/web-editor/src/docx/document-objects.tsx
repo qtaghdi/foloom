@@ -10,6 +10,28 @@ const labels:Record<NonNullable<Run['object']>['kind'],string> = {
   control:'콘텐츠 컨트롤',embedded:'내장 개체',drawing:'그리기 개체',footnote:'각주',endnote:'미주',tracked_insert:'추적 삽입',tracked_delete:'추적 삭제',tracked_format:'추적 서식 변경',
 };
 
+type SmartArtItem = { text: string; children: SmartArtItem[] };
+
+function smartArtItems(labels: string[], parents?: number[]): SmartArtItem[] {
+  const roots: SmartArtItem[] = [];
+  const items = labels.map(text => ({ text, children: [] as SmartArtItem[] }));
+  items.forEach((item, index) => {
+    const parent = parents?.[index] ?? -1;
+    (items[parent]?.children ?? roots).push(item);
+  });
+  return roots;
+}
+
+function SmartArtItems(props: { items: SmartArtItem[]; label?: string }) {
+  return <span role="list" aria-label={props.label}
+    class={props.label ? 'block min-w-0' : 'block min-w-0 border-s border-slate-300 ps-1.5'}>
+    <For each={props.items}>{item=><span role="listitem" class="block break-words">
+      <span>{item.text}</span>
+      <Show when={item.children.length > 0}><SmartArtItems items={item.children}/></Show>
+    </span>}</For>
+  </span>;
+}
+
 export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: string}) {
   const label=()=>{
     const object=props.object;
@@ -78,9 +100,7 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
     }</Show>
     <Show when={props.object.smartArt}>{diagram=>
       <>
-        <span role="list" aria-label="SmartArt 항목" class="block">
-          <For each={diagram().items}>{item=><span role="listitem" class="block">{item}</span>}</For>
-        </span>
+        <SmartArtItems items={smartArtItems(diagram().items, diagram().parents)} label="SmartArt 항목"/>
         <Show when={diagram().truncated}><span class="block text-xs text-slate-600">일부 항목이나 문구만 표시됩니다.</span></Show>
       </>
     }</Show>

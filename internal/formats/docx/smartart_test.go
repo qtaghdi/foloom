@@ -86,3 +86,42 @@ func TestSmartArtPreviewLimitsTextAndPointCount(t *testing.T) {
 		t.Fatalf("preview did not truncate whole Korean characters and excess labels: %+v", result)
 	}
 }
+
+func TestSmartArtProjectsParentConnectionsAndSiblingOrder(t *testing.T) {
+	data := smartArtDataStart + `
+<dgm:pt modelId="B"><dgm:t><a:p><a:r><a:t>Second</a:t></a:r></a:p></dgm:t></dgm:pt>
+<dgm:pt modelId="doc" type="doc"/>
+<dgm:pt modelId="P" type="pres"><dgm:t><a:p><a:r><a:t>Rendered copy</a:t></a:r></a:p></dgm:t></dgm:pt>
+<dgm:pt modelId="C" type="asst"><dgm:t><a:p><a:r><a:t>Assistant</a:t></a:r></a:p></dgm:t></dgm:pt>
+<dgm:pt modelId="A"><dgm:t><a:p><a:r><a:t>First</a:t></a:r></a:p></dgm:t></dgm:pt>
+<dgm:pt modelId="Blank"/>
+</dgm:ptLst><dgm:cxnLst>
+<dgm:cxn modelId="c1" type="parOf" srcId="doc" destId="B" srcOrd="9" destOrd="0"/>
+<dgm:cxn modelId="c2" type="presOf" srcId="B" destId="P" srcOrd="0" destOrd="0"/>
+<dgm:cxn modelId="c3" type="parOf" srcId="A" destId="C" srcOrd="0" destOrd="0"/>
+<dgm:cxn modelId="c4" srcId="doc" destId="A" srcOrd="1" destOrd="0"/>
+<dgm:cxn modelId="c5" srcId="B" destId="Blank" srcOrd="0" destOrd="0"/>
+</dgm:cxnLst></dgm:dataModel>`
+	diagram := previewSmartArt([]byte(data))
+	if diagram == nil || !reflect.DeepEqual(diagram.Items, []string{"First", "Assistant", "Second"}) ||
+		!reflect.DeepEqual(diagram.Parents, []int{-1, 0, -1}) || diagram.Truncated {
+		t.Fatalf("unexpected logical tree: %+v", diagram)
+	}
+	for _, test := range []struct{ label, old, new string }{
+		{"duplicate sibling order", `srcOrd="9"`, `srcOrd="1"`},
+		{"malformed sibling order", `srcOrd="9"`, `srcOrd="-9"`},
+		{"dangling reference", `destId="B"`, `destId="missing"`},
+		{"duplicate logical parent", `destId="B"`, `destId="A"`},
+		{"disconnected cycle", `srcId="doc" destId="A"`, `srcId="C" destId="A"`},
+		{"blank internal node", `srcId="A" destId="C"`, `srcId="Blank" destId="C"`},
+	} {
+		t.Run(test.label, func(t *testing.T) {
+			malformed := strings.Replace(data, test.old, test.new, 1)
+			snapshot := previewSmartArt([]byte(malformed))
+			if snapshot == nil || len(snapshot.Parents) != 0 ||
+				!reflect.DeepEqual(snapshot.Items, []string{"Second", "Assistant", "First"}) {
+				t.Fatalf("invalid graph should preserve plain label preview: %+v", snapshot)
+			}
+		})
+	}
+}
