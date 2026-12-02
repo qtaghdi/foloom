@@ -263,6 +263,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	var mathRanges map[*node]bool
 	var mathRangesChecked, mathRangesValid bool
 	var figureBookmarks *bookmarkIndex
+	var referenceRanges map[*node]bool
+	var referenceRangesChecked, referenceRangesValid bool
 	var paragraph func(*node, bool, bool, string) Paragraph
 	paragraph = func(p *node, allowed, allowCellCaption bool, kind string) Paragraph {
 		allowed = allowed && !protected[p]
@@ -370,6 +372,19 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				referenceKind, referenceName, referenceLinked = kind, name, linked
 			}
 		}
+		hiddenField := figureField
+		editableReferenceText := false
+		if referenceName != "" {
+			hiddenField = complexField
+			if hasSeparateReferenceText(p, complexField, root.source) {
+				if !referenceRangesChecked {
+					referenceRanges, referenceRangesValid = bodyRangeBlocksExcept(body, nil)
+					referenceRangesValid = referenceRangesValid && !body.has("permStart") && !body.has("permEnd")
+					referenceRangesChecked = true
+				}
+				editableReferenceText = referenceRangesValid && !referenceRanges[p]
+			}
+		}
 		// Fields and tracked changes can span runs. Fail closed for the paragraph.
 		for _, name := range []string{"fldChar", "instrText", "fldSimple", "ins", "del", "moveFrom", "moveTo", "sdt", "rPrChange", "pPrChange"} {
 			if p.has(name) {
@@ -411,7 +426,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			if r.is("pPr") {
 				continue
 			}
-			if figureField != nil && r != figureField.run && slices.Contains(figureField.runs, r) {
+			if hiddenField != nil && r != hiddenField.run && slices.Contains(hiddenField.runs, r) {
 				id() // Reserve the existing ordinal for subsequent projected targets.
 				continue
 			}
@@ -504,7 +519,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					plain = false
 				}
 			}
-			editable := allowed && !protected[r] && plain
+			editable := (allowed || editableReferenceText && r != complexField.run) && !protected[r] && plain
 			for _, text := range texts {
 				editable = editable && len(text.children) == 0
 				if len(texts) != 1 || r.has("br") || r.has("tab") {

@@ -33,6 +33,9 @@ func TestWriterFigureFieldProjectsOnlyItsReadOnlyResult(t *testing.T) {
 				t.Fatalf("did not project the validated figure bookmark: %+v", v.Bookmarks)
 			}
 			var link *LinkInfo
+			if len(v.Blocks[1].Paragraph.Runs) != 2 || !v.Blocks[1].Paragraph.Runs[0].Editable {
+				t.Fatal("reference left visible markers or lost editable neighboring text")
+			}
 			for _, run := range v.Blocks[1].Paragraph.Runs {
 				if run.Text == "1" {
 					link = run.Link

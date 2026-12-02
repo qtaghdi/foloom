@@ -100,7 +100,7 @@ func TestEditBookmarkPreservesWriterFieldRuns(t *testing.T) {
 		!strings.Contains(saved, `w:id="1"`) || !strings.HasSuffix(saved, wantFields+"</w:body></w:document>") {
 		t.Fatalf("rename did not keep the field codes and result runs: %s", saved)
 	}
-	if linked := renamed.Blocks[2].Paragraph.Runs[3].Link; linked == nil || linked.Bookmark != "Target" {
+	if linked := renamed.Blocks[2].Paragraph.Runs[0].Link; linked == nil || linked.Bookmark != "Target" {
 		t.Fatal("renamed page field link was not available")
 	}
 	_, err = apply(renamed, ReferenceEdit{Action: "delete_bookmark", Bookmark: "Target"})
