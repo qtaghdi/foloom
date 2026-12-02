@@ -180,6 +180,9 @@ func tableReplacement(data []byte, target target, op TableEdit) (replacement, er
 		return tableRowHeightReplacement(data, grid.rows[*op.Index], *op.Height)
 	}
 	if op.Action == "delete" {
+		if target.tableCaptionReferenceProtected {
+			return replacement{}, fmt.Errorf("DOCX table is protected by its caption reference")
+		}
 		if op.Index != nil || op.Destination != nil {
 			return replacement{}, fmt.Errorf("unexpected DOCX table delete fields")
 		}

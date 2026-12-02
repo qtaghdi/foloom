@@ -13,13 +13,17 @@ func isFigureBookmarkPair(start, end *node) bool {
 }
 
 func localFigureBookmarkPair(start, end *node) bool {
-	if !start.is("bookmarkStart") || !end.is("bookmarkEnd") || len(start.children) != 0 || len(end.children) != 0 ||
+	return localNumberCaptionBookmarkPair(start, end, figureBookmarkPrefix)
+}
+
+func localNumberCaptionBookmarkPair(start, end *node, prefix string) bool {
+	if start == nil || end == nil || !start.is("bookmarkStart") || !end.is("bookmarkEnd") || len(start.children) != 0 || len(end.children) != 0 ||
 		strings.TrimSpace(start.text.String()) != "" || strings.TrimSpace(end.text.String()) != "" {
 		return false
 	}
 	id := start.attr("id")
 	idNumber, err := strconv.ParseInt(id, 10, 32)
-	suffix, named := strings.CutPrefix(start.attr("name"), figureBookmarkPrefix)
+	suffix, named := strings.CutPrefix(start.attr("name"), prefix)
 	number, nameErr := strconv.ParseInt(suffix, 10, 32)
 	if err != nil || idNumber < 0 || end.attr("id") != id || !named || nameErr != nil ||
 		number < 1 || strconv.FormatInt(number, 10) != suffix {
@@ -124,6 +128,9 @@ func displayedBookmarkText(index *bookmarkIndex, marker *node, data []byte) stri
 	if number := bookmarkedFigureNumber(index, marker, data); number != nil {
 		return number.text.String()
 	}
+	if number := bookmarkedTableNumber(index, marker, data); number != nil {
+		return number.text.String()
+	}
 	return bookmarkedPlainText(index, marker)
 }
 
@@ -197,16 +204,23 @@ func figureReferenceNumberEdits(body *node, data []byte, values []*node, at int)
 			renumbered[strings.ToLower(bookmark.attr("name"))] = strconv.Itoa(i + 2)
 		}
 	}
+	return captionReferenceNumberEdits(body, data, renumbered)
+}
+
+func captionReferenceNumberEdits(root *node, data []byte, renumbered map[string]string) ([]replacement, error) {
+	if len(renumbered) == 0 {
+		return nil, nil
+	}
 	var edits []replacement
 	var walk func(*node) error
 	walk = func(n *node) error {
 		if n.is("fldSimple") {
 			instruction := strings.Fields(n.attr("instr"))
 			if len(instruction) >= 2 && strings.EqualFold(instruction[0], "REF") {
-				if desired := renumbered[strings.ToLower(instruction[1])]; desired != "" {
+				if desired := renumbered[strings.ToLower(strings.Trim(instruction[1], `"`))]; desired != "" {
 					kind, _, _ := bookmarkFieldTarget(n)
 					if kind != "REF" || !canRefreshBookmarkReference(n, data) {
-						return fmt.Errorf("protected DOCX picture caption reference")
+						return fmt.Errorf("protected DOCX caption reference")
 					}
 					cache := n.children[0].child("t")
 					if cache.text.String() != desired {
@@ -226,10 +240,7 @@ func figureReferenceNumberEdits(body *node, data []byte, values []*node, at int)
 		}
 		return nil
 	}
-	if len(renumbered) == 0 {
-		return nil, nil
-	}
-	err := walk(body)
+	err := walk(root)
 	return edits, err
 }
 

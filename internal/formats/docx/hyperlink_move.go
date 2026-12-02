@@ -6,7 +6,7 @@ func markHyperlinkParagraphs(root *node, paragraphs map[*node]*Paragraph, protec
 	if !root.child("body").has("hyperlink") {
 		return
 	}
-	markBodyParagraphMoves(root, paragraphs, protected, func(p *node) bool {
+	markBodyParagraphMoves(root, paragraphs, protected, nil, func(p *node) bool {
 		return p.child("hyperlink") != nil && structuralParagraphContents(p, root.source, "hyperlink", nil)
 	}, func(p, before, after *node) {
 		if before == nil && after == nil {
@@ -18,9 +18,9 @@ func markHyperlinkParagraphs(root *node, paragraphs map[*node]*Paragraph, protec
 	})
 }
 
-func markBodyParagraphMoves(root *node, paragraphs map[*node]*Paragraph, protected map[*node]bool, matches func(*node) bool, mark func(p, before, after *node)) {
+func markBodyParagraphMoves(root *node, paragraphs map[*node]*Paragraph, protected, ignored map[*node]bool, matches func(*node) bool, mark func(p, before, after *node)) {
 	body := root.child("body")
-	ranged, valid := bodyRangeBlocks(body)
+	ranged, valid := bodyRangeBlocksExcept(body, ignored)
 	if !valid {
 		return
 	}

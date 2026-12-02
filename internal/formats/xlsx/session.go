@@ -410,7 +410,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			if change.Formula != "" {
 				err = s.file.SetCellFormula(op.Sheet, change.Cell, normalizeFormula(change.Formula))
 			} else {
-				err = s.file.SetCellValue(op.Sheet, change.Cell, change.Value)
+				err = setWorkbookCellValue(s.file, op.Sheet, change.Cell, change.Value)
 			}
 			if err != nil {
 				return Snapshot{}, fmt.Errorf("apply %s to %s!%s: %w", op.Type, op.Sheet, change.Cell, err)

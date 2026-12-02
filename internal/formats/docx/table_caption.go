@@ -67,5 +67,13 @@ func (p *documentPackage) insertTableCaption(t target, op TableEdit) ([]replacem
 	if err != nil {
 		return nil, err
 	}
-	return numberedCaptionEdits(p.document, values, t.node.start, tableSequence, "표 ", op.Caption, true)
+	edits, err := numberedCaptionEdits(p.document, values, t.node.start, tableSequence, "표 ", op.Caption, true)
+	if err != nil {
+		return nil, err
+	}
+	references, err := p.renumberTableReferences(t.node.parent, values, t.node.start)
+	if err != nil {
+		return nil, err
+	}
+	return append(edits, references...), nil
 }

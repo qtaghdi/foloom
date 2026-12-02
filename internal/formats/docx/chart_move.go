@@ -49,7 +49,7 @@ func markDrawingMoves(root *node, paragraphs map[*node]*Paragraph, protected map
 					return false
 				}
 				if smartArt {
-					return !paragraphs[p].ColumnBreakAfter && smartArtMoveParagraph(p, root.source, styles, isNeighbor, paragraphs[p])
+					return !paragraphs[p].ColumnBreakAfter && movableVisualParagraph(p, root.source, styles, isNeighbor, paragraphs[p])
 				}
 				return plainVisualParagraphProperties(p) && (!isNeighbor || paragraphs[p].StructureEditable)
 			}
