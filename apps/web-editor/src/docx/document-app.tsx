@@ -140,24 +140,33 @@ export function DocumentApp() {
     if (run && offset>0 && offset<run.text.length) return {run,offset};
   };
   const commentRange = () => {
-    const target = referenceParagraph();
     const selection = formattingSelection();
-    if (!target?.structureEditable || !selection) return undefined;
-    const a = target.runs.findIndex(run=>run.id===selection.anchor.runId);
-    const b = target.runs.findIndex(run=>run.id===selection.focus.runId);
-    if (a < 0 || b < 0) return undefined;
-    const forwards = a < b || a === b && selection.anchor.offset <= selection.focus.offset;
-    const [start,end] = forwards ? [selection.anchor,selection.focus] : [selection.focus,selection.anchor];
-    const selected = target.runs.slice(Math.min(a,b),Math.max(a,b)+1)
-      .map((run,index,runs)=>{
-        const startOffset=index===0?start.offset:0;
-        const endOffset=index===runs.length-1?end.offset:run.text.length;
-        return {run,startOffset,endOffset,text:run.text.slice(startOffset,endOffset)};
-      });
-    if (!selected.every(part=>part.run.editable) || !selected.some(part=>part.text.trim())) return undefined;
+    const blocks = state().snapshot?.blocks;
+    if (!selection || !blocks) return;
+    const paragraphIndex = (id:string) => blocks.findIndex(block=>block.type==='paragraph'&&block.paragraph.runs.some(run=>run.id===id));
+    const a = paragraphIndex(selection.anchor.runId), b = paragraphIndex(selection.focus.runId);
+    if (a < 0 || b < 0) return;
+    const selectedBlocks = blocks.slice(Math.min(a,b),Math.max(a,b)+1);
+    if (selectedBlocks.length>64 || selectedBlocks.some(block=>block.type!=='paragraph'||!block.paragraph.structureEditable)) return;
+    const firstBlock = selectedBlocks[0];
+    if (selectedBlocks.length>1 && firstBlock?.type==='paragraph' &&
+      selectedBlocks.some(block=>block.type==='paragraph'&&block.paragraph.sectionId!==firstBlock.paragraph.sectionId)) return;
+    const runs = selectedBlocks.flatMap(block=>block.type==='paragraph'?block.paragraph.runs:[]);
+    const anchor = runs.findIndex(run=>run.id===selection.anchor.runId);
+    const focus = runs.findIndex(run=>run.id===selection.focus.runId);
+    const forwards = anchor<focus || anchor===focus && selection.anchor.offset<=selection.focus.offset;
+    const [start,end] = forwards?[selection.anchor,selection.focus]:[selection.focus,selection.anchor];
+    const selected = runs.slice(Math.min(anchor,focus),Math.max(anchor,focus)+1).map((run,index,range)=>{
+      const startOffset=index===0?start.offset:0;
+      const endOffset=index===range.length-1?end.offset:run.text.length;
+      return {run,startOffset,endOffset,text:run.text.slice(startOffset,endOffset)};
+    });
+    if (!selected.every(part=>part.run.editable)||!selected.some(part=>part.text.trim())) return;
     const parts=selected.filter(part=>part.text.length>0);
     const first=parts[0]!,last=parts.at(-1)!;
-    return {startRunId:first.run.id,endRunId:last.run.id,startOffset:first.startOffset,endOffset:last.endOffset};
+    const target=blocks[paragraphIndex(first.run.id)];
+    if (target?.type!=='paragraph') return;
+    return {target:target.paragraph,selection:{startRunId:first.run.id,endRunId:last.run.id,startOffset:first.startOffset,endOffset:last.endOffset}};
   };
   const imagePending = () => { state().snapshot; draftVersion(); return controller.pendingImage(); };
   const pictures = createMemo(() => {

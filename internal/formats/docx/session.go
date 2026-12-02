@@ -856,6 +856,9 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			if !ok || seen[key] || op.Comment == nil || op.Reference != nil || op.Image != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || op.Text != "" || op.ExpectedText != "" || referenceCount >= 32 {
 				return nil, fmt.Errorf("invalid or duplicate DOCX comment operation")
 			}
+			if end := targets[op.Comment.EndRunID]; len(input.Operations) != 1 && end.paragraph != nil && end.paragraph != t.paragraph {
+				return nil, fmt.Errorf("DOCX comments across paragraphs require a single operation")
+			}
 			seen[key] = true
 			changes, err := s.pkg.appendComment(root, t, *op.Comment, actor, targets, parts)
 			if err != nil {

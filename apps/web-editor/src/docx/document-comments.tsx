@@ -7,12 +7,16 @@ const paragraphAlignments={start:'시작',center:'가운데',end:'끝',justify:'
 type ParagraphAlignment=keyof typeof paragraphAlignments;
 
 export function DocumentComments(props:{
-  snapshot?:Snapshot;target?:Paragraph;range?:CommentRange;disabled:boolean;pending:boolean;breakReady:boolean;onTrackBreak:()=>boolean;
+  snapshot?:Snapshot;target?:Paragraph;range?:{target:Paragraph;selection:CommentRange};disabled:boolean;pending:boolean;breakReady:boolean;onTrackBreak:()=>boolean;
   onApply:(operation:CommentOperation|RevisionReviewOperation|TrackTextOperation)=>boolean;onLocate:(id:string)=>void;
 }) {
   const [open,setOpen]=createSignal(false),[text,setText]=createSignal(''),[error,setError]=createSignal('');
   const [useRange,setUseRange]=createSignal(false);
-  const targetText=()=>props.target?.structureEditable?props.target.runs.map(run=>run.text).join('').trim():'';
+  const commentTarget=()=>useRange()?props.range?.target:props.target;
+  const targetText=()=>{
+    const target=commentTarget();
+    return target?.structureEditable?target.runs.map(run=>run.text).join('').trim():'';
+  };
   const disabled=()=>props.disabled||props.pending;
   const canComment=()=>!props.snapshot?.protection||props.snapshot.protection==='comments';
   const canTrack=()=>!props.snapshot?.protection||props.snapshot.protection==='trackedChanges';
@@ -39,8 +43,9 @@ export function DocumentComments(props:{
     if(accepted)setOpen(false);
   };
   const add=()=>{
-    if(!props.target||!targetText()||!text().trim()||disabled()||useRange()&&!props.range)return;
-    if(props.onApply({type:'add_comment',targetId:props.target.id,comment:{text:text(),...(useRange()?props.range:undefined)}})){
+    const target=commentTarget();
+    if(!target?.structureEditable||!targetText()||!text().trim()||disabled())return;
+    if(props.onApply({type:'add_comment',targetId:target.id,comment:{text:text(),...(useRange()?props.range?.selection:undefined)}})){
       setText('');setError('');
     }else setError('다른 초안을 먼저 저장하거나 실행 취소하세요.');
   };
@@ -145,10 +150,10 @@ export function DocumentComments(props:{
         <input type="checkbox" checked={useRange()} onChange={event=>setUseRange(event.currentTarget.checked)} disabled={disabled()}/>
         선택한 텍스트에만 주석 달기
       </label>
-      <Show when={useRange()&&!props.range}><p class="mb-2 text-xs text-slate-600">한 본문 문단 안에서 일반 텍스트를 선택하세요.</p></Show>
+      <Show when={!props.pending&&useRange()&&!props.range}><p class="mb-2 text-xs text-slate-600">같은 구역의 연속된 본문 문단에서 일반 텍스트를 선택하세요.</p></Show>
       <textarea aria-label="새 주석" rows="3" maxlength="1000" class="w-full rounded border border-slate-300 p-2 text-sm"
         disabled={disabled()} value={text()} onInput={event=>setText(event.currentTarget.value)}/>
-      <button type="button" class={buttonClass} disabled={disabled()||!targetText()||!text().trim()||useRange()&&!props.range} onClick={add}>주석 적용</button>
+      <button type="button" class={buttonClass} disabled={disabled()||!commentTarget()?.structureEditable||!targetText()||!text().trim()} onClick={add}>주석 적용</button>
       </Show>
       <Show when={error()}><p role="alert" class="py-2 text-sm text-red-700">{error()}</p></Show>
       <ul class="mt-3 space-y-2" aria-label="저장된 주석">
