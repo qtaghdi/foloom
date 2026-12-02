@@ -1543,7 +1543,7 @@ HTTP·MCP는 기존 수식 run ID에 `math: { action: "replace_fraction", fracti
 | 텍스트 상자 | 지원 텍스트 표시. 대응하는 DrawingML·VML과 문단 서식 유지 | 독립 평문 인라인 상자 작성·편집 | 전용 인라인 문단 순서 | 지원 고정 인라인 너비·높이 | 혼합 문단에서 지원 상자만 제거 | Writer로 크기와 대체 표현 확인. [#298](https://github.com/qtaghdi/foloom/issues/298) |
 | 그룹·복합 DrawingML | 하위 순서·좌표 틀·텍스트·감싸기·대체 표현 정보. 원본 유지 | 읽기 전용 | 읽기 전용 | 읽기 전용 | 읽기 전용 | Word·Writer에서 그룹 편집. Writer 재저장 시 좌표·ID·대체 표현이 다시 계산될 수 있음. [#298](https://github.com/qtaghdi/foloom/issues/298) |
 | 차트와 연결 데이터 | 지원 제목·프레임·계열 값과 원본 연결을 표시. 모호한 Writer 참조와 외부 연결 보호 | 단일 직접 계열 원형·세로 막대·선 작성. 지원 제목·직접 값, 검증된 내장 XLSX 숫자 셀과 복수 계열 캐시 수정 | 전용 인라인 문단 순서 | 지원 인라인 너비·원래 비율 | 선택한 지원 인라인 배치. 참조 part는 유지 | Word에서 합성 원형 차트 열기, Writer에서 지원 수치·패키지 재저장. 모호한 원본은 원래 편집기 사용. [#297](https://github.com/qtaghdi/foloom/issues/297), [#381](https://github.com/qtaghdi/foloom/issues/381) |
-| SmartArt | 검증된 항목 순서·부모 관계. 모호하면 원래 문구 목록. 데이터·레이아웃·스타일·색·캐시 보존 | Foloom Basic Process 2~12단계 작성, 지원 문구 수정·끝 단계 추가 | 지원 전용 인라인 문단 순서 | 단계 수에 따라 지원 캐시 배치 조정. 프레임 크기 조절 미지원 | 지원 Basic Process의 마지막 단계 또는 지원 인라인 개체 전체 | Word에서 네이티브 개체로 열기, Writer PDF와 재저장. Word 직접 편집·재저장 남음. [#299](https://github.com/qtaghdi/foloom/issues/299) |
+| SmartArt | 검증된 항목 순서·부모 관계. 모호하면 원래 문구 목록. 데이터·레이아웃·스타일·색·캐시 보존 | Foloom Basic Process 2~12단계 작성, 지원 문구 수정·끝 단계 추가 | 지원 전용 인라인 문단 순서 | 지원 인라인 프레임 너비·높이 비율과 도형·글자 크기를 함께 조절 | 지원 Basic Process의 마지막 단계 또는 지원 인라인 개체 전체 | Word에서 네이티브 개체로 열기, Writer PDF와 재저장. Word 직접 편집·재저장 남음. [#299](https://github.com/qtaghdi/foloom/issues/299) |
 | 평문·날짜·드롭다운·확인란 | 지원 값·유형·잠금 상태 및 기존 ID·서식 유지 | 지원 본문 컨트롤 작성·값 변경. 제한된 기존 평문 XML 바인딩의 두 값 동시 갱신 | 전용 동작 없음 | 해당 없음 | 지원 평문은 내용 보존 제거. 복합 컨트롤 제거는 남음 | Writer 값·잠금·바인딩 비교. Word 직접 재저장 남음. [#301](https://github.com/qtaghdi/foloom/issues/301) |
 | 반복 구역 | 구역과 항목 문구 표시. 복합 내용·잠금·바인딩 보호 | 지원 비바인딩 구역 작성, 항목 문구 수정·복제 | 항목 재정렬 미지원 | 해당 없음 | 지원 항목 삭제, 최소 하나 유지. 구역 자체 삭제 미지원 | Writer에서 문구 확인. 재저장 시 반복 구조가 평탄화될 수 있음. [#301](https://github.com/qtaghdi/foloom/issues/301) |
 | 내장 Office 개체·OLE | 유형과 저장된 PNG·JPEG 표시. 공유·바이너리·외부 관계 보호 | 기존 비공유 Office 아이콘의 같은 형식 패키지만 교체 | 읽기 전용 | 읽기 전용 | 읽기 전용 | 지원 내장 DOCX·XLSX·PPTX 사본을 사용자가 내려받아 로컬 앱에서 편집. Writer에서 교체·재저장 확인. [#300](https://github.com/qtaghdi/foloom/issues/300) |
@@ -1796,6 +1796,15 @@ SmartArt run ID, 최신 리비전과 `delete_smartart` 한 건을 받습니다.
 캡션·쪽이나 단 나눔·구역·목록·범위 표시·혼합 개체·복합 스타일을 가로지르는
 이동을 제한합니다. HTTP·MCP에서 `moveSmartArtUp` 또는 `moveSmartArtDown`이
 표시된 run ID에 `move_smartart_up` 또는 `move_smartart_down` 한 건을 보냅니다.
+
+`SmartArt 너비 (pt)`에서 지원 인라인 Basic Process의 새 너비를 입력하고
+저장하면 원래 비율에 맞춰 높이, 도형·글자 크기, 여백과 선이 함께 바뀝니다.
+HTTP·MCP는 `smartArtFrame`이 표시된 run ID에 `resize_smartart`와
+EMU 단위의 `smartArtWidthEmu`를 보냅니다. 새 너비는 1~1440pt 범위이며,
+크기 변경 뒤 도형·문구 배치나 글자 크기가 허용 범위를 벗어나면 거절합니다.
+문구가 테마에서만 글자 크기를 가져오는 경우와 공유·부동 개체는 보호합니다.
+논리 데이터, 색·스타일·레이아웃 part와 다이어그램 ID·관계는 유지합니다.
+
 
 
 

@@ -287,7 +287,10 @@ func (p *basicProcess) resizeDrawing(count, shapeCount int, newIDs []string, lab
 func (p *basicProcess) resizeAuthoredCacheFont(patch *processPatch, shape processShape, width int) {
 	para := childNS(childNS(shape.shape, smartArtDrawingNS, "txBody"), drawingNS, "p")
 	fonts := []*node{childNS(childNS(para, drawingNS, "r"), drawingNS, "rPr"), childNS(para, drawingNS, "endParaRPr")}
-	previous, next := strconv.Itoa(processAuthorFont(shape.geometry.width)), strconv.Itoa(processAuthorFont(width))
+	unscaled := processScale{from: p.frameWidth, to: processInsertWidth}
+	scaled := processScale{from: processInsertWidth, to: p.frameWidth}
+	previous := strconv.Itoa(scaled.length(processAuthorFont(unscaled.length(shape.geometry.width))))
+	next := strconv.Itoa(scaled.length(processAuthorFont(unscaled.length(width))))
 	if previous == next {
 		return
 	}
