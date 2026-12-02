@@ -187,6 +187,22 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 저장·재열기·실행 취소에 원본과 리비전이 반영되는지 확인합니다.
 [#300](https://github.com/qtaghdi/foloom/issues/300)
 
+### 다음 단 구역 나눔
+
+Writer 26.8.3.1로 만든 1단·2단 합성 문서의 첫 문단 뒤에 Chrome
+1440px·390px와 MCP에서 새 구역을 삽입했습니다. OOXML에는 문단 끝
+단 나눔 대신 다음 구역의 `w:type="nextColumn"`이 저장됐습니다.
+용지, 단 수와 간격, Writer가 쓰는 꺼진 양식 보호·가로쓰기 기본값이
+그대로 남았고 `word/document.xml` 밖의 part는 동일했습니다. 마지막
+본문이나 오래된 리비전은 거절하며 실행 취소·다시 실행은 파일 바이트를
+복원합니다.
+
+1단 문서는 Chrome과 Writer PDF 모두 두 번째 문단을 다음 쪽에 놓았습니다.
+두 시험 문서에서 Writer가 저장본을 다시 내보낼 때 원래 `nextColumn`을
+다른 구역 유형으로 변환했습니다. 2단 문서에서는 `continuous`와
+`nextPage`를 사용했고 본문 세 문단을 유지했습니다. 그 문서의 정확한
+다음 단 조판과 Word 재저장은 [#90](https://github.com/qtaghdi/foloom/issues/90)에서 추적합니다.
+
 ## 고급 개체 QA
 
 | 유형 | 실제 진입점과 회귀 근거 | Word 직접 확인 |

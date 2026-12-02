@@ -1003,18 +1003,21 @@ HTTP·MCP에서는 경계 문단 ID로 `update_boundary`의 `remove_section`을 
 
 
 본문 문단에 커서를 놓고 `페이지·구역 나눔`을 열어 문단 앞 페이지 나눔을
-설정·해제하거나 문단 뒤에 다음 페이지, 홀수·짝수 페이지 또는 연속 구역 나눔을
+설정·해제하거나 문단 뒤에 다음 페이지, 다음 단, 홀수·짝수 페이지, 연속 구역 나눔을
 삽입합니다.
 다른 초안은 먼저 저장하거나 실행 취소합니다. 새 경계는 저장 후 미리보기에
 반영되며 실행 취소할 수 있습니다.
 
 `update_boundary`는 현 리비전의 본문 문단 ID와 `boundary` 값
-`page_before`, `no_page_before`, `section_next_page`, `section_continuous`,
+`page_before`, `no_page_before`, `section_next_page`, `section_next_column`, `section_continuous`,
 `section_even_page`, `section_odd_page`를
 받습니다. 문단 앞 나눔은 `pageBreakBefore`만 수정합니다. 구역 나눔은 양쪽에
 본문이 있고 기존 구역 속성을 안전하게 복제할 수 있을 때만 삽입합니다. 새
 구역은 번호를 이어가며 기존 머리글·바닥글 part를 공유합니다. 기존 구역 경계의
 이동·삭제와 가져온 문단 끝 페이지 나눔에는 각각 위에 설명한 작업을 사용합니다.
+Writer 문서의 꺼진 양식 보호와 기본 가로쓰기 설정은 새 구역에도 보존합니다.
+다음 단 구역 나눔은 새 `sectPr`과 `nextColumn` 유형을 저장합니다. 같은
+구역 안에서 문단 끝에 넣는 단 나눔은 별도의 `column_after` 작업입니다.
 
 ### 구역 끝 문단 나누기
 

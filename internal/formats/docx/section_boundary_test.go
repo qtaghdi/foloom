@@ -156,15 +156,17 @@ func TestMoveSectionBoundaryPreservesSettingsAndRequiresContentBothSides(t *test
 	}
 }
 
-func TestInsertParitySectionBoundary(t *testing.T) {
+func TestInsertNativeSectionBoundary(t *testing.T) {
 	ctx := context.Background()
 	for _, test := range []struct{ mode, kind string }{
 		{"section_even_page", "evenPage"},
 		{"section_odd_page", "oddPage"},
+		{"section_next_column", "nextColumn"},
 	} {
 		t.Run(test.kind, func(t *testing.T) {
 			const paragraph = `<w:p><w:r><w:t>first</w:t></w:r></w:p><w:p><w:r><w:t>next</w:t></w:r></w:p>`
-			const layout = `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgNumType w:start="3" w:fmt="upperRoman"/></w:sectPr>`
+			const neutral = `<w:formProt w:val="false"/><w:textDirection w:val="lrTb"/>`
+			const layout = `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgNumType w:start="3" w:fmt="upperRoman"/>` + neutral + `</w:sectPr>`
 			s, path := withDocument(t, bodyXML(paragraph+layout))
 			original := fileBytes(t, path)
 			before := mustSnapshot(t, s)
@@ -186,6 +188,9 @@ func TestInsertParitySectionBoundary(t *testing.T) {
 			if len(after.Sections) != 2 {
 				t.Fatalf("expected two sections: %+v", after.Sections)
 			}
+			if bytes.Count(reopened.pkg.document, []byte(neutral)) != 2 {
+				t.Fatal("Writer default section properties were not preserved")
+			}
 			left, right := after.Sections[0], after.Sections[1]
 			if left.EndBlock != 0 || right.StartBlock != 1 || right.BreakType != test.kind ||
 				left.PageNumberStart == nil || *left.PageNumberStart != 3 || right.PageNumberStart != nil ||
@@ -198,6 +203,26 @@ func TestInsertParitySectionBoundary(t *testing.T) {
 				t.Fatal("undo did not restore original bytes")
 			}
 		})
+	}
+}
+
+func TestInsertSectionRefusesNonDefaultWriterProperties(t *testing.T) {
+	ctx := context.Background()
+	for _, property := range []string{
+		`<w:formProt w:val="true"/>`,
+		`<w:textDirection w:val="tbRl"/>`,
+		`<w:formProt w:val="false"/><w:formProt w:val="false"/>`,
+		`<w:textDirection w:val="lrTb" w:opaque="1"/>`,
+	} {
+		s, filename := withDocument(t, bodyXML(`<w:p/><w:p/><w:sectPr>`+property+`</w:sectPr>`))
+		before := fileBytes(t, filename)
+		initial := mustSnapshot(t, s)
+		_, err := s.Apply(ctx, ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{{
+			Type: "update_boundary", TargetID: initial.Blocks[0].ID, Boundary: "section_next_column",
+		}}}, "human")
+		if err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+			t.Fatalf("section boundary duplicated unsupported property %s", property)
+		}
 	}
 }
 
