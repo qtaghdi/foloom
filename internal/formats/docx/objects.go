@@ -24,6 +24,7 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	SmartArtFrame           *SmartArtFrame        `json:"smartArtFrame,omitempty"`
 	MoveSmartArtUp          bool                  `json:"moveSmartArtUp,omitempty"`
 	MoveSmartArtDown        bool                  `json:"moveSmartArtDown,omitempty"`
 	Checkbox                *bool                 `json:"checkbox,omitempty"`

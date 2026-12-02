@@ -101,7 +101,7 @@ export function DocumentSmartArtStructureToolbar(props: {
       const process = run.object?.smartArt;
       const deleteEditable = run.object?.deleteEditable;
       return process&&(process.processEdit||deleteEditable)
-        ? [{id:run.id, items:process.items, actions:process.processEdit, deleteEditable, moveUp:run.object?.moveSmartArtUp, moveDown:run.object?.moveSmartArtDown}] : [];
+        ? [{id:run.id, items:process.items, actions:process.processEdit, deleteEditable, moveUp:run.object?.moveSmartArtUp, moveDown:run.object?.moveSmartArtDown, frame:run.object?.smartArtFrame}] : [];
     }) : []) ?? [];
   const selected = () => processes().find(process=>process.id===selectedID());
   const submit = (action:'append'|'delete_last', label?:string) => {
@@ -114,6 +114,13 @@ export function DocumentSmartArtStructureToolbar(props: {
     if(action==='delete_last'&&!target.actions?.deleteLast) return;
     const accepted=props.onApply({type:'update_smartart_structure',targetId:target.id,smartArtStructure:{action,expectedLast,label}});
     setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+  };
+  const resizePlacement = (widthPoints:number) => {
+    const target = selected(), width = Math.round(widthPoints * 12700);
+    if (props.disabled || !target?.frame || !Number.isFinite(width) || width < 12700 || width > 18288000 ||
+      width === target.frame.widthEmu) return;
+    const accepted = props.onApply({type:'resize_smartart', targetId:target.id, smartArtWidthEmu:width});
+    setError(accepted ? '' : '다른 초안을 먼저 저장하거나 실행 취소하세요.');
   };
   const movePlacement = (direction:'up'|'down') => {
     const target = selected();
@@ -160,6 +167,20 @@ export function DocumentSmartArtStructureToolbar(props: {
               <button type="button" class={buttonClass} disabled={props.disabled||!process.moveUp} onClick={()=>movePlacement('up')}>SmartArt 위로 이동</button>
               <button type="button" class={buttonClass} disabled={props.disabled||!process.moveDown} onClick={()=>movePlacement('down')}>SmartArt 아래로 이동</button>
             </Show>
+            <Show when={process.frame}>{frame=>
+              <form class="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event=>{
+                event.preventDefault();
+                const width = event.currentTarget.elements.namedItem('smartArtWidth') as HTMLInputElement;
+                resizePlacement(width.valueAsNumber);
+              }}>
+                <label class="flex min-w-0 flex-col gap-1">SmartArt 너비 (pt)
+                  <input name="smartArtWidth" type="number" min="1" max="1440" step="0.0001" required
+                    value={Number((frame().widthEmu/12700).toFixed(4))} disabled={props.disabled}
+                    class="min-h-11 w-24 rounded border border-slate-300 px-2"/>
+                </label>
+                <button type="submit" class={buttonClass} disabled={props.disabled}>SmartArt 크기 적용</button>
+              </form>
+            }</Show>
             <Show when={process.deleteEditable}>
               <button type="button" class={buttonClass} disabled={props.disabled} onClick={deletePlacement}>SmartArt 개체 삭제</button>
             </Show>

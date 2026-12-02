@@ -9,7 +9,11 @@ type complexFieldResult struct {
 }
 
 func fieldResultParagraph(paragraph *node) bool {
-	if !paragraph.is("p") || paragraph.parent == nil || !paragraph.parent.is("body") {
+	return paragraph.parent.is("body") && plainComplexFieldParagraph(paragraph)
+}
+
+func plainComplexFieldParagraph(paragraph *node) bool {
+	if !paragraph.is("p") {
 		return false
 	}
 	for _, name := range []string{"delInstrText", "ins", "del", "moveFrom", "moveTo", "pPrChange", "rPrChange"} {
@@ -40,7 +44,14 @@ func singleFieldRun(run *node, kind string) *node {
 }
 
 func findComplexFieldResult(paragraph *node, data []byte) *complexFieldResult {
-	if len(paragraph.children) < 5 || !paragraph.has("fldChar") || !fieldResultParagraph(paragraph) ||
+	if !paragraph.parent.is("body") {
+		return nil
+	}
+	return localComplexFieldResult(paragraph, data)
+}
+
+func localComplexFieldResult(paragraph *node, data []byte) *complexFieldResult {
+	if len(paragraph.children) < 5 || !paragraph.has("fldChar") || !plainComplexFieldParagraph(paragraph) ||
 		paragraph.has("fldSimple") {
 		return nil
 	}

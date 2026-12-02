@@ -146,7 +146,7 @@ func inspectSections(root *node, session string, revision uint64) []sectionTarge
 }
 
 // Unknown section properties must not cause the browser to collapse two
-// independent paper surfaces into one. Recognize Writer's neutral defaults.
+// independent paper surfaces into one. Recognize neutral Word and Writer defaults.
 func simpleSectionPageFlow(props *node) bool {
 	if props == nil {
 		return true
@@ -200,8 +200,23 @@ func simpleSectionPageFlow(props *node) bool {
 				return false
 			}
 		case "docGrid":
-			if child.attr("type") != "default" {
-				return false
+			for _, attr := range child.attrs {
+				if isNamespaceAttribute(attr) {
+					continue
+				}
+				if attr.Name.Space != wordNS {
+					return false
+				}
+				switch attr.Name.Local {
+				case "type":
+					// Word often omits the default type, even when linePitch is present.
+					if attr.Value != "default" {
+						return false
+					}
+				case "linePitch", "charSpace":
+				default:
+					return false
+				}
 			}
 		default:
 			return false

@@ -124,6 +124,64 @@ func TestFigureListIncludesCellCaptionsInBodyOrder(t *testing.T) {
 	}
 }
 
+func TestWriterCaptionListUpdatesOnlyUniformNativeCache(t *testing.T) {
+	const (
+		begin    = `<w:r><w:fldChar w:fldCharType="begin"/></w:r>`
+		separate = `<w:r><w:fldChar w:fldCharType="separate"/></w:r>`
+		end      = `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	)
+	const old = `<w:r><w:rPr/><w:t>Old</w:t><w:br/></w:r><w:r><w:rPr/><w:t>label</w:t></w:r>`
+	cache := `<w:p>` + begin + `<w:r><w:instrText xml:space="preserve"> TOC \c "Figure" \h </w:instrText></w:r>` + separate + old + end + `</w:p>`
+	complexCaption := `<w:p><w:r><w:t xml:space="preserve">그림 </w:t></w:r>` + begin +
+		`<w:r><w:instrText xml:space="preserve"> SEQ Figure \* ARABIC </w:instrText></w:r>` + separate +
+		`<w:r><w:t>1</w:t></w:r>` + end + `<w:r><w:t>. New label</w:t></w:r></w:p>`
+	for _, candidate := range []struct {
+		name, cache string
+		supported   bool
+	}{
+		{"uniform cache", cache, true},
+		{"different cache styles", strings.Replace(cache, `<w:rPr/><w:t>label`, `<w:rPr><w:i/></w:rPr><w:t>label`, 1), false},
+		{"locked native field", strings.Replace(cache, `w:fldCharType="begin"`, `w:fldCharType="begin" w:fldLock="1"`, 1), false},
+	} {
+		t.Run(candidate.name, func(t *testing.T) {
+			session, filename := withDocument(t, bodyXML(complexCaption+candidate.cache))
+			before := fileBytes(t, filename)
+			beforeXML := bytes.Clone(session.pkg.document)
+			view := mustSnapshot(t, session)
+			run := view.Blocks[1].Paragraph.Runs[0]
+			if !candidate.supported {
+				if run.Object != nil && run.Object.Editable {
+					t.Fatal("protected cache is editable")
+				}
+				_, err := session.Apply(context.Background(), ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{
+					{Type: "update_reference", TargetID: run.ID, Reference: &ReferenceEdit{Action: "update_caption_list"}},
+				}}, "human")
+				if err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+					t.Fatal("protected cache was changed")
+				}
+				return
+			}
+			if run.Object == nil || !run.Object.Editable || run.Object.Text != "Old\nlabel" {
+				t.Fatal("cache did not project", run)
+			}
+			got, err := session.Apply(context.Background(), ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{
+				{Type: "update_reference", TargetID: run.ID, Reference: &ReferenceEdit{Action: "update_caption_list"}},
+			}}, "human")
+			if err != nil || got.Blocks[1].Paragraph.Runs[0].Object.Text != "그림 1. New label" {
+				t.Fatal("failed to refresh cache", err)
+			}
+			newCache := `<w:r><w:rPr/>` + inlineXML("그림 1. New label") + `</w:r>`
+			if !bytes.Equal(bytes.Replace(beforeXML, []byte(old), []byte(newCache), 1), session.pkg.document) {
+				t.Fatal("refresh changed content outside the cache")
+			}
+			historyRestore(t, session, "undo")
+			if !bytes.Equal(before, fileBytes(t, filename)) {
+				t.Fatal("undo did not restore original bytes")
+			}
+		})
+	}
+}
+
 func TestUpdateCaptionListPreservesSourceAndIndependentLists(t *testing.T) {
 	ctx := context.Background()
 	toc := func(code, text string) string {

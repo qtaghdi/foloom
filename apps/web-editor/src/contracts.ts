@@ -186,8 +186,10 @@ export type ValidationOperation =
 export interface ConditionalRule {
   priority?: number;
   operator: string;
-  minimum: number;
+  minimum?: number;
   maximum?: number;
+  minimumCell?: string;
+  maximumCell?: string;
   fill: string;
 }
 export interface EditableConditionalRule extends ConditionalRule {
