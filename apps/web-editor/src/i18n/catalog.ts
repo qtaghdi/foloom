@@ -1393,7 +1393,7 @@ export const catalog = {
   "workbookPivotNoFilter": {"ko": "필터 없음", "en": "No filter", "ja": "フィルターなし", "zh-CN": "无筛选"},
   "workbookPivotAggregate": {"ko": "집계", "en": "Aggregation", "ja": "集計", "zh-CN": "汇总"},
   "workbookPivotSum": {"ko": "합계", "en": "Sum", "ja": "合計", "zh-CN": "求和"},
-  "workbookPivotCount": {"ko": "개수", "en": "Count", "ja": "件数", "zh-CN": "计数"},
+  "workbookPivotCount": {"ko": "빈 셀 제외 개수", "en": "Count nonblank", "ja": "空白を除く件数", "zh-CN": "计数（忽略空白）"},
   "workbookPivotSource": {"ko": "세 열 이상의 저장된 원본 범위를 선택하세요.", "en": "Choose a saved source range with at least three columns.", "ja": "少なくとも3列の保存済み範囲を選択してください。", "zh-CN": "请选择至少三列的已保存源范围。"},
   "workbookPivotSaved": {"ko": "피벗 보고서를 저장했습니다.", "en": "Pivot report saved.", "ja": "ピボットレポートを保存しました。", "zh-CN": "数据透视报表已保存。"},
   "workbookTableSort": {"ko":"표 정렬","en":"Sort table","ja":"テーブルを並べ替え","zh-CN":"排序表格"},
