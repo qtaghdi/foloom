@@ -427,6 +427,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					run.Object = &ObjectInfo{Kind: "date_field", Text: text, Editable: true}
 					targets[run.ID] = target{node: r, paragraph: p, kind: "date_field", complexDate: complexDate}
 				}
+				if run.Object != nil && run.Object.ImportedShape != nil && run.Object.ImportedShape.Anchor != nil &&
+					allowed && !protected[r] && p.parent == body {
+					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "shape_anchor"}
+				}
 				if run.Object != nil && run.Object.Kind == "embedded" && embeddedObject(r) != nil {
 					kind := "embedded_preview"
 					if allowed && !protected[r] && p.parent == body {
@@ -455,7 +459,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					}
 				}
 				if stories := textBoxStories(r); len(stories) != 0 {
-					run.Object = &ObjectInfo{Kind: "textbox", Text: reviewText(textContent(stories[0]), 1024)}
+					var imported *ImportedShapePreview
+					if run.Object != nil {
+						imported = run.Object.ImportedShape
+					}
+					run.Object = &ObjectInfo{Kind: "textbox", Text: reviewText(textContent(stories[0]), 1024), ImportedShape: imported}
 					if allowed && !protected[r] && p.parent == body && !boxesLinked {
 						if nodes, text := plainTextBoxStories(stories, root.source); len(nodes) != 0 {
 							run.Object.Text, run.Object.Editable = text, true

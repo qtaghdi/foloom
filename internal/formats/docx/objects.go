@@ -38,6 +38,7 @@ type ObjectInfo struct {
 	DateControl             *ControlDatePreview   `json:"dateControl,omitempty"`
 	ChoiceControl           *ControlChoicePreview `json:"choiceControl,omitempty"`
 	Date                    string                `json:"date,omitempty"`
+	ImportedShape           *ImportedShapePreview `json:"importedShape,omitempty"`
 	ShapeGroup              *ShapeGroupPreview    `json:"shapeGroup,omitempty"`
 	noteID                  string
 	Kind                    string            `json:"kind"`
@@ -130,6 +131,9 @@ func previewFraction(math *node, strict bool) *MathFraction {
 func objectPreview(n *node) *ObjectInfo {
 	if group := shapeGroupObject(n); group != nil {
 		return group
+	}
+	if shape := importedShapeObject(n); shape != nil {
+		return shape
 	}
 	if kind := tocObjectKind(n); kind != "" {
 		return &ObjectInfo{Kind: kind, Text: reviewText(textContent(n), 1024)}

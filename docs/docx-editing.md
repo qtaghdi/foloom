@@ -1494,6 +1494,27 @@ HTTP·MCP는 `moveShapeUp` 또는 `moveShapeDown`이 있는 도형 run ID에
 `move_shape_up` 또는 `move_shape_down` 한 건을 보냅니다.
 [DrawingML 사전 정의 도형](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.presetgeometry)을 사용합니다.
 
+가져온 부동 도형에는 이름, 크기, 원본 감싸기와 가로·세로 배치가 표시됩니다.
+단일 단 본문의 전용 문단에 있는 기본 선과 사각형 중, 대체 표현이 없고
+위아래 텍스트 감싸기를 쓰는 도형은 삽입의 **도형**에서 위치를 조정할 수 있습니다.
+단 왼쪽과 문단 시작점에서 아래쪽으로의 거리를 pt로 지정합니다. 가로 이동은
+도형이 단 너비 안에 들어오는 범위에서 적용되고, 세로 이동은 문단 시작점으로부터
+최대 50pt입니다. HTTP·MCP에서는 `importedShape.anchor.offset`이 보이는
+run ID와 `update_shape_anchor`, `shapeAnchor: { horizontalEmu, verticalEmu }`을
+한 건만 보냅니다. 두 값은 `importedShape.anchor.limit` 이하의 EMU 정수입니다.
+위치 두 곳만 변경하며 도형 크기·감싸기·식별자와 주변 문서를 유지합니다.
+
+Chrome과 MCP에서 각각 가로 10→32pt, 세로 5→19pt 배치와 원본 바이트
+복원을 확인했습니다. Writer PDF에서 오른쪽 22pt, 아래쪽 13.95pt 이동과
+비대상 선의 크기를 확인했습니다. Writer 재저장은 세로 위치를 18.95pt로
+기록하고 DrawingML과 VML 대체 표현을 만들었습니다. 화면은 원본 배치를
+설명하고 Writer와 같은 페이지 조판은 외부 편집기에서 확인합니다.
+
+Writer가 다시 저장한 지원 기본 인라인 선도 치수와 단색 선을 읽기 전용으로
+표시합니다. 사본에 있는 DrawingML·VML의 좌표, 크기와 서식은 유지합니다.
+복합 감싸기, 도형 연결, 잠긴 배치, 그룹 및 대체 표현이 있는 도형은
+위치 편집 대상에서 제외합니다.
+
 가져온 [Word 도형 그룹](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/c89701a2-99ac-4948-b84f-1eaecc69dfa0)은
 문서에서 읽기 전용으로 표시합니다. 배치와 텍스트 감싸기, 대체 표현 유무,
 하위 개체의 순서·유형·이름과 개별 텍스트 상자의 내용을 확인할 수 있습니다.
