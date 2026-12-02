@@ -88,14 +88,14 @@ type TableInfo struct {
 }
 
 func (s *Session) tablesInRange(sheet string, c1, r1, c2, r2 int) ([]TableInfo, error) {
-	tables, err := s.file.GetTables(sheet)
+	tables, err := s.nativeTablesOnSheet(sheet)
 	if err != nil {
 		return nil, err
 	}
 	var result []TableInfo
 	for _, table := range tables {
-		if existing, err := validationRef(table.Range); err == nil && existing.intersects(validationRect{c1, r1, c2, r2}) {
-			result = append(result, TableInfo{Name: table.Name, Range: table.Range, Style: table.StyleName})
+		if existing, err := validationRef(table.Ref); err == nil && existing.intersects(validationRect{c1, r1, c2, r2}) {
+			result = append(result, TableInfo{Name: table.Name, Range: table.Ref, Style: table.Style.Name})
 		}
 	}
 	return result, nil

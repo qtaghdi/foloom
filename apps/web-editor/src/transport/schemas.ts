@@ -47,6 +47,7 @@ export const pivotReportSchema = z.object({
   revision: z.number().int().nonnegative(),
   sourceSheet: z.string(),
   sourceRange: z.string(),
+  sourceTable: z.string().optional(),
   fields: z.array(z.string()),
   pivot: z.object({
     outputSheet: z.string(),

@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,7 +25,7 @@ type PivotSpec struct {
 	Aggregate   string `json:"aggregate" jsonschema:"sum or count"`
 }
 
-func (s *Session) validatePivot(op Operation) error {
+func (s *Session) validatePivotTarget(op Operation) error {
 	pivot := op.Pivot
 	if pivot == nil || pivot.OutputSheet == op.Sheet || !s.hasSheet(pivot.OutputSheet) {
 		return fmt.Errorf("choose a separate existing empty worksheet for the report")
@@ -35,6 +36,14 @@ func (s *Session) validatePivot(op Operation) error {
 	if protection, present := s.protections[pivot.OutputSheet]; present && protection.cellsProtected {
 		return fmt.Errorf("the report sheet is protected")
 	}
+	return nil
+}
+
+func (s *Session) validatePivot(op Operation) error {
+	if err := s.validatePivotTarget(op); err != nil {
+		return err
+	}
+	pivot := op.Pivot
 	_, _, width, height, err := parseRange(op.Range)
 	if err != nil || height < 2 || height > 501 || width > 32 {
 		return fmt.Errorf("use a local range with 1 to 500 data rows and up to 32 columns")
@@ -240,7 +249,7 @@ func attachPivotRelationship(original, generated map[string]*zip.File, partPath,
 		return "", err
 	}
 	for _, relation := range current.Items {
-		if relation.ID == entry.ID || relation.Type == entry.Type {
+		if relation.ID == entry.ID || (kind == "pivotTable" && relation.Type == entry.Type) {
 			return "", fmt.Errorf("existing pivot relationships will not be replaced")
 		}
 	}
@@ -268,7 +277,7 @@ func insertPivotCache(data []byte, reference []byte) ([]byte, error) {
 			if depth == 2 && node.Name.Space == spreadsheetNamespace {
 				switch node.Name.Local {
 				case "pivotCaches":
-					return nil, fmt.Errorf("existing pivot caches will not be replaced")
+					return insertPivotCacheEntry(data, start, reference)
 				case "smartTagPr", "smartTagTypes", "webPublishing", "fileRecoveryPr", "webPublishObjects", "extLst":
 					if insert < 0 {
 						insert = start
@@ -280,7 +289,32 @@ func insertPivotCache(data []byte, reference []byte) ([]byte, error) {
 				if insert < 0 {
 					insert = start
 				}
-				return replaceValidationBytes(data, insert, insert, reference), nil
+				container := fmt.Appendf(nil, `<pivotCaches xmlns="%s">%s</pivotCaches>`, spreadsheetNamespace, reference)
+				return replaceValidationBytes(data, insert, insert, container), nil
+			}
+			depth--
+		}
+	}
+}
+
+func insertPivotCacheEntry(data []byte, start int, reference []byte) ([]byte, error) {
+	decoder := xml.NewDecoder(bytes.NewReader(data[start:]))
+	depth := 0
+	for {
+		position := start + int(decoder.InputOffset())
+		token, err := decoder.Token()
+		if err != nil {
+			return nil, err
+		}
+		switch token.(type) {
+		case xml.StartElement:
+			depth++
+		case xml.EndElement:
+			if depth == 1 {
+				if bytes.HasPrefix(data[position:], []byte("</")) {
+					return replaceValidationBytes(data, position, position, reference), nil
+				}
+				return nil, fmt.Errorf("native cache registry could not be extended")
 			}
 			depth--
 		}
@@ -378,12 +412,27 @@ func (s *Session) createNativePivot(content []byte, op Operation) ([]byte, error
 	if path.Dir(outputPart) != "xl/worksheets" {
 		return nil, fmt.Errorf("the report needs a standard worksheet part")
 	}
-	for name := range original {
-		if strings.HasPrefix(name, "xl/pivot") {
-			return nil, fmt.Errorf("existing pivot tables and caches will not be modified")
+	var source pivotTableSource
+	if op.TableName != "" {
+		source, err = s.resolvePivotTableSource(content, op.Sheet, op.TableName)
+		if err != nil {
+			return nil, err
 		}
+		op.Range, op.TableName = source.bounds, source.name
+	}
+	if err := s.validatePivot(op); err != nil {
+		return nil, err
 	}
 	draft, err := s.readPivot(op)
+	if err != nil {
+		return nil, err
+	}
+	if op.TableName != "" {
+		if !slices.Equal(draft.headers, source.headers) {
+			return nil, fmt.Errorf("source table headers do not match its saved worksheet")
+		}
+	}
+	draft.options.Name, err = availablePivotName(original)
 	if err != nil {
 		return nil, err
 	}
@@ -407,46 +456,64 @@ func (s *Session) createNativePivot(content []byte, op Operation) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	generated, _, _, err := conditionalPackageParts(output.Bytes(), op.Pivot.OutputSheet)
+	generated, generatedSheet, _, err := conditionalPackageParts(output.Bytes(), op.Pivot.OutputSheet)
 	if err != nil {
 		return nil, err
 	}
+	tablePath, err := singlePivotPart(generated, generatedSheet, "pivotTable")
+	if err != nil || path.Dir(tablePath) != "xl/pivotTables" {
+		return nil, fmt.Errorf("the generated pivot table location could not be verified")
+	}
+	cachePath, err := singlePivotPart(generated, tablePath, "pivotCacheDefinition")
+	if err != nil || path.Dir(cachePath) != "xl/pivotCache" {
+		return nil, fmt.Errorf("the generated pivot cache location could not be verified")
+	}
 	replacements := map[string][]byte{outputPart: out}
 	additions := make(map[string][]byte)
-	for _, name := range []string{pivotDefinitionPath, pivotDefinitionRels, pivotTablePath} {
+	for _, name := range []string{cachePath, partRelationshipsPath(tablePath), tablePath} {
+		if original[name] != nil {
+			return nil, fmt.Errorf("the new pivot would replace an existing native part")
+		}
 		additions[name], err = readWorksheetForValidation(generated[name])
 		if err != nil {
 			return nil, err
 		}
 	}
-	additions[pivotTablePath], err = withPivotLayoutMetadata(additions[pivotTablePath], op.Pivot.Filter > 0)
+	if op.TableName != "" {
+		additions[cachePath], err = namePivotCacheSource(additions[cachePath], op.TableName)
+		if err != nil {
+			return nil, err
+		}
+	}
+	additions[tablePath], err = withPivotLayoutMetadata(additions[tablePath], op.Pivot.Filter > 0)
 	if err != nil {
 		return nil, err
 	}
-	additions[pivotTablePath], err = markPivot(additions[pivotTablePath], additions[pivotDefinitionPath], out)
+	additions[tablePath], err = markPivot(additions[tablePath], additions[cachePath], out)
 	if err != nil {
 		return nil, err
 	}
 
-	id, err := attachPivotRelationship(original, generated, pivotWorkbookRels, "pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml", replacements, additions)
+	id, err := attachPivotRelationship(original, generated, pivotWorkbookRels, "pivotCacheDefinition", strings.TrimPrefix(cachePath, "xl/"), replacements, additions)
 	if err != nil {
 		return nil, err
 	}
-	outputRels := path.Join(path.Dir(outputPart), "_rels", path.Base(outputPart)+".rels")
-	if _, err := attachPivotRelationship(original, generated, outputRels, "pivotTable", "../pivotTables/pivotTable1.xml", replacements, additions); err != nil {
+	outputRels := partRelationshipsPath(outputPart)
+	if _, err := attachPivotRelationship(original, generated, outputRels, "pivotTable", "../"+strings.TrimPrefix(tablePath, "xl/"), replacements, additions); err != nil {
 		return nil, err
 	}
-	var table struct {
-		CacheID int `xml:"cacheId,attr"`
-	}
-	if err := xml.Unmarshal(additions[pivotTablePath], &table); err != nil || table.CacheID < 1 {
+	var table nativePivotReport
+	if err := xml.Unmarshal(additions[tablePath], &table); err != nil || table.CacheID < 1 {
 		return nil, fmt.Errorf("native pivot cache ID cannot be verified")
+	}
+	if err := checkPivotRegistry(generated, table.CacheID, cachePath); err != nil {
+		return nil, err
 	}
 	book, err := readWorksheetForValidation(original[pivotWorkbookPath])
 	if err != nil {
 		return nil, err
 	}
-	cache := fmt.Appendf(nil, `<pivotCaches xmlns="%s" xmlns:r="%s"><pivotCache cacheId="%d" r:id="%s"/></pivotCaches>`,
+	cache := fmt.Appendf(nil, `<pivotCache xmlns="%s" xmlns:r="%s" cacheId="%d" r:id="%s"/>`,
 		spreadsheetNamespace, officeRelNS, table.CacheID, id)
 	replacements[pivotWorkbookPath], err = insertPivotCache(book, cache)
 	if err != nil {
@@ -456,14 +523,37 @@ func (s *Session) createNativePivot(content []byte, op Operation) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	if bytes.Contains(types, []byte(pivotTablePath)) || bytes.Contains(types, []byte(pivotDefinitionPath)) {
+	if bytes.Contains(types, []byte(tablePath)) || bytes.Contains(types, []byte(cachePath)) {
 		return nil, fmt.Errorf("existing pivot content type entries will not be replaced")
 	}
 	entries := fmt.Appendf(nil, `<Override xmlns="%s" PartName="/%s" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/><Override xmlns="%s" PartName="/%s" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>`,
-		contentTypesNS, pivotTablePath, contentTypesNS, pivotDefinitionPath)
+		contentTypesNS, tablePath, contentTypesNS, cachePath)
 	replacements["[Content_Types].xml"], err = appendPackageElement(types, contentTypesNS, "Types", entries)
 	if err != nil {
 		return nil, err
 	}
 	return patchZIPParts(content, replacements, additions)
+}
+
+func availablePivotName(parts map[string]*zip.File) (string, error) {
+	names := make(map[string]bool)
+	for filename := range parts {
+		if path.Dir(filename) != "xl/pivotTables" || !strings.HasSuffix(filename, ".xml") {
+			continue
+		}
+		table, err := readPackageXML[nativePivotReport](parts, filename)
+		if err != nil {
+			return "", err
+		}
+		names[strings.ToLower(table.Name)] = true
+	}
+	if !names["foloompivot"] {
+		return "FoloomPivot", nil
+	}
+	for index := 2; ; index++ {
+		name := fmt.Sprintf("FoloomPivot_%d", index)
+		if !names[strings.ToLower(name)] {
+			return name, nil
+		}
+	}
 }
