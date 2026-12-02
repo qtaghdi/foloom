@@ -3,10 +3,12 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -148,6 +150,30 @@ func TestPresentationWorkspaceAndMCP(t *testing.T) {
 	last := authored.Slides[0].Objects[len(authored.Slides[0].Objects)-1]
 	if last.Kind != "picture" || !last.AspectLocked || last.Authoring == nil || !last.Authoring.Delete {
 		t.Fatalf("expected native picture: %+v", last)
+	}
+
+	pictureURL := "/api/pptx/picture" + scoped + "&slide=1&object=" + strconv.FormatUint(uint64(last.ID), 10)
+	if w := request("GET", pictureURL+"&revision=9", "", nil, false); w.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized picture: %d", w.Code)
+	}
+	if w := request("GET", pictureURL+"&revision=8", "", nil, true); w.Code != http.StatusConflict {
+		t.Fatalf("stale picture: %d", w.Code)
+	}
+	raw, err := base64.StdEncoding.DecodeString(authoring.Operations[0].Authoring.Add.Base64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w = request("GET", pictureURL+"&revision=9", "", nil, true)
+	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "image/png" ||
+		w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" ||
+		!bytes.Equal(w.Body.Bytes(), raw) {
+		t.Fatalf("unexpected scoped picture response: %d, %v", w.Code, w.Header())
+	}
+	if w := request("GET", pictureURL+"&revision=9", "", nil, true); last.Preview == nil || last.Preview.Kind != "picture" || w.Code != http.StatusOK {
+		t.Fatalf("no picture preview: %+v", last)
+	}
+	if w := request("GET", "/api/pptx/picture"+scoped+"&slide=1&object=9999&revision=9", "", nil, true); w.Code != http.StatusNotFound {
+		t.Fatalf("unknown picture: %d", w.Code)
 	}
 
 	w = request("DELETE", "/api/documents/"+opened.ID, "", nil, true)

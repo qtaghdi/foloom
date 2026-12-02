@@ -93,6 +93,7 @@ func (s *Server) acquirePresentation(id string) (*pptx.Session, func(), error) {
 func (s *Server) presentationRoutes() {
 	s.mux.HandleFunc("GET /pptx", s.presentationPage)
 	s.mux.Handle("GET /api/pptx", s.requireSession(http.HandlerFunc(s.getPresentation)))
+	s.mux.Handle("GET /api/pptx/picture", s.requireSession(http.HandlerFunc(s.presentationPicture)))
 	s.mux.Handle("POST /api/pptx/operations", s.requireSession(http.HandlerFunc(s.writePresentation)))
 	s.mux.Handle("POST /api/pptx/history", s.requireSession(http.HandlerFunc(s.restorePresentationHistory)))
 }

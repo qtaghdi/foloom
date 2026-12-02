@@ -10,6 +10,10 @@ const authoringSchema = z.object({
   back: z.boolean(),
   style: textStyleSchema.optional(),
 });
-export const objectSchema = z.object({ id: z.number().int().positive(), name: z.string(), kind: z.enum(['shape', 'picture']), geometry: geometrySchema, aspectLocked: z.boolean(), authoring: authoringSchema.optional() });
+const previewSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('picture') }),
+  z.object({ kind: z.enum(['textBox', 'rectangle', 'ellipse']), run: z.number().int().positive(), text: textStyleSchema }),
+]);
+export const objectSchema = z.object({ id: z.number().int().positive(), name: z.string(), kind: z.enum(['shape', 'picture']), geometry: geometrySchema, aspectLocked: z.boolean(), authoring: authoringSchema.optional(), preview: previewSchema.optional() });
 export type Geometry = z.infer<typeof geometrySchema>;
 export type SlideObject = z.infer<typeof objectSchema>;

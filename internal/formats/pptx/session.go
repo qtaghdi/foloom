@@ -152,6 +152,10 @@ func (s *Session) snapshot() Snapshot {
 		objects := make([]Object, len(slide.objects))
 		for j, object := range slide.objects {
 			objects[j] = object.Object
+			if object.Preview != nil {
+				preview := *object.Preview
+				objects[j].Preview = &preview
+			}
 			if info := object.Authoring; info != nil {
 				clone := *info
 				if info.Style != nil {

@@ -1157,7 +1157,7 @@ export const catalog = {
   "slideNumber": {"ko": "슬라이드 {number}", "en": "Slide {number}", "ja": "スライド {number}", "zh-CN": "幻灯片 {number}"},
   "slideWithoutText": {"ko": "텍스트 없음", "en": "No text", "ja": "テキストなし", "zh-CN": "无文字"},
   "slideLayout": {"ko": "배치 확인", "en": "Placement", "ja": "配置の確認", "zh-CN": "查看布局"},
-  "slideLayoutHint": {"ko": "편집할 수 있는 개체의 위치와 크기를 윤곽으로 표시합니다.", "en": "Outlines show the position and size of editable objects.", "ja": "編集可能なオブジェクトの位置とサイズを枠で表示します。", "zh-CN": "轮廓显示可编辑对象的位置和大小。"},
+  "slideLayoutHint": {"ko": "일부 텍스트·도형·그림을 표시하는 미리보기입니다. 나머지 서식은 위치만 표시되거나 생략될 수 있습니다.", "en": "This preview shows some text, shapes, and pictures. Other elements may be represented by placement boxes or omitted.", "ja": "一部のテキスト・図形・画像のプレビューです。他の要素は配置枠のみの表示か、省略されることがあります。", "zh-CN": "此预览显示部分文本、形状和图片。其他元素可能只显示位置框或被省略。"},
   "slidePlacementHelp": {"ko": "윤곽을 끌어 이동하고 선택한 개체의 모서리를 끌어 크기를 조정합니다. 방향키는 1mm, Shift와 함께 누르면 10mm씩 조정합니다.", "en": "Drag an outline to move it and drag the selected object's corner to resize. Arrow keys adjust by 1 mm, or 10 mm with Shift.", "ja": "枠をドラッグして移動し、選択したオブジェクトの角をドラッグしてサイズを調整します。矢印キーで1mm、Shiftと同時に押すと10mmずつ調整します。", "zh-CN": "拖动轮廓可移动对象，拖动所选对象的角可调整大小。方向键每次调整 1 毫米，按住 Shift 时调整 10 毫米。"},
   "slidePlacementObject": {"ko": "{object} 위치 조정", "en": "Move {object}", "ja": "{object} の位置を調整", "zh-CN": "移动 {object}"},
   "slidePlacementResize": {"ko": "{object} 크기 조정", "en": "Resize {object}", "ja": "{object} のサイズを調整", "zh-CN": "调整 {object} 的大小"},

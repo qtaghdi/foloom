@@ -341,6 +341,9 @@ func textStyleXML(style TextStyle, language string) string {
 		drawingNS, escapedXML(language), style.Size*100, boolValue(style.Bold), boolValue(style.Italic))
 }
 
+const basicShapeFill = `<a:solidFill><a:srgbClr val="BADFE8"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="15465A"/></a:solidFill></a:ln>`
+const transparentShapeFill = `<a:noFill/><a:ln><a:noFill/></a:ln>`
+
 func objectAdditionXML(id uint32, addition ObjectAddition) (string, error) {
 	style := TextStyle{Size: 18}
 	if addition.Style != nil {
@@ -350,10 +353,10 @@ func objectAdditionXML(id uint32, addition ObjectAddition) (string, error) {
 		len(addition.Name) > 512 || !validateTextStyle(style) {
 		return "", fmt.Errorf("개체 이름, 위치, 크기 또는 글자 서식을 확인하세요")
 	}
-	preset, textBox, fill := "rect", "", `<a:solidFill><a:srgbClr val="BADFE8"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="15465A"/></a:solidFill></a:ln>`
+	preset, textBox, fill := "rect", "", basicShapeFill
 	switch addition.Kind {
 	case "textBox":
-		textBox, fill = ` txBox="1"`, `<a:noFill/><a:ln><a:noFill/></a:ln>`
+		textBox, fill = ` txBox="1"`, transparentShapeFill
 	case "rectangle":
 	case "ellipse":
 		preset = "ellipse"

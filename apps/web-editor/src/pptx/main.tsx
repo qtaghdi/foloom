@@ -8,6 +8,7 @@ import { EditorHeader, buttonClass as button, primaryButtonClass as primary } fr
 import { initializeI18n, source, t } from '../i18n';
 import { AddSlideObject, EditSlideObject, type AuthoringAction } from './object-authoring';
 import { PlacementBoard, emuPerMM, maxCoordinate, minCoordinate } from './placement-board';
+import { SlideThumbnail } from './slide-preview';
 import { objectSchema, type Geometry, type SlideObject } from './placement-types';
 import '../styles.css';
 import './presentation-desk.css';
@@ -41,6 +42,8 @@ const geometryFields = [
 
 const documentID = new URLSearchParams(window.location.search).get('document') ?? '';
 const scope = new URLSearchParams({ document: documentID });
+const pictureURL = (revision: number, slide: number, id: number) =>
+  `/api/pptx/picture?${new URLSearchParams({ document: documentID, revision: String(revision), slide: String(slide), object: String(id) })}`;
 async function request(path: string, init?: RequestInit): Promise<Snapshot> {
   const response = await fetch(`${path}?${scope}`, init);
   const body: unknown = await response.json();
@@ -288,12 +291,19 @@ function PresentationEditor() {
               </Show>
             </div>
             <div class="presentation-slides">
-              <For each={slideOrder()}>{(number, index) => (
-                <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
-                  <strong>{index() + 1}</strong>
-                  <span>{deck().slides[number - 1]?.runs.find(value => value.trim()) || t('slideWithoutText')}</span>
-                </button>
-              )}</For>
+              <For each={slideOrder()}>{(number, index) => {
+                const item = () => deck().slides[number - 1];
+                return <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
+                  <Show when={deck().slideSize && item()}>{itemPreview =>
+                    <SlideThumbnail size={deck().slideSize!} objects={itemPreview().objects}
+                      text={run => itemPreview().runs[run - 1] ?? ''} picture={id => pictureURL(deck().revision, number, id)}/>
+                  }</Show>
+                  <span class="presentation-slide-label">
+                    <strong>{index() + 1}</strong>
+                    <span>{item()?.runs.find(value => value.trim()) || t('slideWithoutText')}</span>
+                  </span>
+                </button>;
+              }}</For>
             </div>
           </nav>
           <Show when={slide()}>
@@ -317,7 +327,9 @@ function PresentationEditor() {
               <Show when={deck().slideSize} fallback={<p class="presentation-no-size">{t('slideLayoutUnavailable')}</p>}>{size =>
                 <Show when={slide()} keyed>{visible =>
                   <PlacementBoard size={size()} objects={visible.objects} editable={!busy() && !deck().readOnly}
-                    selectedID={selectedObject()} label={objectLabel} geometry={geometryValue} onSelect={setSelectedObject} onChange={stageGeometry}/>
+                    selectedID={selectedObject()} label={objectLabel} geometry={geometryValue}
+                    text={run => textValue(run, visible.runs[run - 1] ?? '')}
+                    picture={id => pictureURL(deck().revision, visible.number, id)} onSelect={setSelectedObject} onChange={stageGeometry}/>
                 }</Show>
               }</Show>
             </section>
