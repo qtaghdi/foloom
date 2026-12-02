@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"path"
 	"strconv"
@@ -14,17 +15,19 @@ import (
 )
 
 const (
-	officeVMLNS         = "urn:schemas-microsoft-com:office:office"
-	vmlNS               = "urn:schemas-microsoft-com:vml"
-	maxEmbeddedDocument = 2 << 20
+	officeVMLNS            = "urn:schemas-microsoft-com:office:office"
+	vmlNS                  = "urn:schemas-microsoft-com:vml"
+	maxEmbeddedDocument    = 2 << 20
+	maxEmbeddedReplacement = 512 << 10
 )
 
 type EmbeddedPreview struct {
-	Kind    string `json:"kind"`
-	Program string `json:"program,omitempty"`
-	Name    string `json:"name,omitempty"`
-	Format  string `json:"format,omitempty"`
-	Raster  bool   `json:"raster,omitempty"`
+	Kind        string `json:"kind"`
+	Program     string `json:"program,omitempty"`
+	Name        string `json:"name,omitempty"`
+	Format      string `json:"format,omitempty"`
+	Raster      bool   `json:"raster,omitempty"`
+	Replaceable bool   `json:"replaceable,omitempty"`
 }
 
 type EmbeddedDownload struct {
@@ -115,10 +118,11 @@ func embeddedObjectParts(object *node) (ole, image *node) {
 	return ole, image
 }
 
-func (s *Session) projectEmbeddedObjects(blocks []Block, targets map[string]target) {
+func (s *Session) projectEmbeddedObjects(root *node, blocks []Block, targets map[string]target) {
 	s.embeddedDownloads = make(map[string]EmbeddedDownload)
 	var relationships *node
 	var images map[string]string
+	var uses *embeddedUses
 	count := 0
 	project := func(paragraph *Paragraph) {
 		for i := range paragraph.Runs {
@@ -148,30 +152,24 @@ func (s *Session) projectEmbeddedObjects(blocks []Block, targets map[string]targ
 					s.pictureAssets[run.ID] = pictureAsset{raw, "image/" + kind}
 				}
 			}
-			kind := attribute(ole, "", "Type")
-			if kind == "Link" {
+			if attribute(ole, "", "Type") == "Link" {
 				preview.Kind = "link"
 			}
-			if kind != "Embed" || relationships == nil {
+			filename := embeddedPackageFilename(relationships, ole)
+			if filename == "" {
 				continue
 			}
-			id := attribute(ole, officeRelNS, "id")
-			for _, rel := range relationships.children {
-				if id == "" || rel.name.Space != packageRelNS || rel.name.Local != "Relationship" || attribute(rel, "", "Id") != id ||
-					attribute(rel, "", "TargetMode") == "External" || attribute(rel, "", "Type") != officeRelNS+"/package" {
-					continue
+			name := path.Base(filename)
+			raw := s.pkg.partData(filename, nil)
+			if format, ok := boundedEmbeddedDocument(name, raw); ok {
+				preview.Kind, preview.Name, preview.Format = "package", name, format.kind
+				if attribute(ole, "", "DrawAspect") == "Icon" {
+					if uses == nil {
+						uses = embeddedUseCounts(root)
+					}
+					preview.Replaceable = s.pkg.canReplaceEmbeddedPackage(uses, targets[run.ID], ole, filename, format)
 				}
-				filename := resolveChartRelatedPart("word", attribute(rel, "", "Target"))
-				if path.Dir(filename) != "word/embeddings" {
-					break
-				}
-				name := path.Base(filename)
-				raw := s.pkg.partData(filename, nil)
-				if format, ok := boundedEmbeddedDocument(name, raw); ok {
-					preview.Kind, preview.Name, preview.Format = "package", name, format.kind
-					s.embeddedDownloads[run.ID] = EmbeddedDownload{Data: raw, Name: name, MIME: format.mime}
-				}
-				break
+				s.embeddedDownloads[run.ID] = EmbeddedDownload{Data: raw, Name: name, MIME: format.mime}
 			}
 		}
 	}
@@ -188,6 +186,97 @@ func (s *Session) projectEmbeddedObjects(blocks []Block, targets map[string]targ
 			}
 		}
 	}
+}
+
+func embeddedPackageFilename(relationships, ole *node) string {
+	id := attribute(ole, officeRelNS, "id")
+	if attribute(ole, "", "Type") != "Embed" || id == "" || relationships == nil {
+		return ""
+	}
+	for _, rel := range relationships.children {
+		if rel.name.Space != packageRelNS || rel.name.Local != "Relationship" || attribute(rel, "", "Id") != id ||
+			attribute(rel, "", "TargetMode") == "External" || attribute(rel, "", "Type") != officeRelNS+"/package" {
+			continue
+		}
+		filename := resolveChartRelatedPart("word", attribute(rel, "", "Target"))
+		if path.Dir(filename) == "word/embeddings" {
+			return filename
+		}
+	}
+	return ""
+}
+
+type embeddedUses struct {
+	relationships map[string]int
+	shapes        map[string]int
+}
+
+func embeddedUseCounts(root *node) *embeddedUses {
+	uses := &embeddedUses{relationships: map[string]int{}, shapes: map[string]int{}}
+	var check func(*node)
+	check = func(n *node) {
+		for _, attr := range n.attrs {
+			if attr.Name.Space == officeRelNS {
+				uses.relationships[attr.Value]++
+			}
+		}
+		if n.name.Space == vmlNS && n.name.Local == "shape" {
+			uses.shapes[attribute(n, "", "id")]++
+		}
+		for _, child := range n.children {
+			check(child)
+		}
+	}
+	check(root)
+	return uses
+}
+
+func (p *documentPackage) canReplaceEmbeddedPackage(uses *embeddedUses, t target, ole *node, filename string, format embeddedFormat) bool {
+	if !p.protection.allows("update_embedded_package") || t.kind != "update_embedded_package" || attribute(ole, "", "DrawAspect") != "Icon" || p.embeddedReferences[filename] != 1 {
+		return false
+	}
+	programs := map[string]string{"docx": "Word.Document.12", "xlsx": "Excel.Sheet.12", "pptx": "PowerPoint.Show.12"}
+	if attribute(ole, "", "ProgID") != programs[format.kind] {
+		return false
+	}
+	object := embeddedObject(t.run)
+	for _, child := range object.children {
+		if child != ole && (child.name.Space != vmlNS || (child.name.Local != "shape" && child.name.Local != "shapetype")) {
+			return false
+		}
+	}
+	targetID := attribute(ole, officeRelNS, "id")
+	shapeID := attribute(ole, "", "ShapeID")
+	shape := uniqueChildNS(object, vmlNS, "shape")
+	return shapeID != "" && attribute(shape, "", "id") == shapeID && uses.relationships[targetID] == 1 && uses.shapes[shapeID] == 1
+}
+
+func (p *documentPackage) replaceEmbeddedPackage(root *node, t target, data string, parts map[string][]byte) error {
+	if len(data) == 0 || len(data) > base64.StdEncoding.EncodedLen(maxEmbeddedReplacement) || strings.ContainsAny(data, "\r\n") {
+		return fmt.Errorf("DOCX embedded replacement requires base64 up to 512 KiB")
+	}
+	decoded, err := base64.StdEncoding.Strict().DecodeString(data)
+	if err != nil || len(decoded) > maxEmbeddedReplacement {
+		return fmt.Errorf("invalid DOCX embedded replacement bytes")
+	}
+	ole, _ := embeddedObjectParts(embeddedObject(t.run))
+	relationships, _ := parseXML(p.partData(documentRelationships, nil))
+	filename := embeddedPackageFilename(relationships, ole)
+	if filename == "" {
+		return fmt.Errorf("unsupported DOCX embedded package relationship")
+	}
+	original := p.partData(filename, nil)
+	format, valid := boundedEmbeddedDocument(path.Base(filename), original)
+	if !valid || !p.canReplaceEmbeddedPackage(embeddedUseCounts(root), t, ole, filename, format) {
+		return fmt.Errorf("DOCX embedded replacement needs an unshared existing Office icon")
+	}
+	if _, valid := boundedEmbeddedDocument(path.Base(filename), decoded); !valid {
+		return fmt.Errorf("DOCX embedded replacement must be a supported local Office file of the same format")
+	}
+	if !bytes.Equal(original, decoded) {
+		parts[filename] = decoded
+	}
+	return nil
 }
 
 // EmbeddedDocument returns a copy of a validated package from the current revision.

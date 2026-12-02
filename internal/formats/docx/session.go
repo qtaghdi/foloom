@@ -139,7 +139,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	s.addPicturePreviews(blocks, targetsByID)
-	s.projectEmbeddedObjects(blocks, targetsByID)
+	s.projectEmbeddedObjects(root, blocks, targetsByID)
 	s.pkg.projectSmartArt(blocks, targetsByID)
 	s.pkg.projectChartTitles(root, blocks, targetsByID)
 	numbering := s.pkg.projectNumbering(blocks)
@@ -353,6 +353,23 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var controlIDs map[int64]bool
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.EmbeddedBase64 != "" && op.Type != "update_embedded_package" {
+			return nil, fmt.Errorf("unexpected DOCX embedded replacement bytes")
+		}
+		if op.Type == "update_embedded_package" {
+			if len(input.Operations) != 1 || op.TargetID == "" || op.EndTargetID != "" || op.ExpectedText != "" || op.Text != "" ||
+				op.Paragraphs != nil || op.Image != nil || op.Reference != nil || op.Comment != nil || op.Math != nil ||
+				op.ListDefinition != nil || op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" ||
+				op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.DefaultTabStop != nil || op.ListStart != nil || op.Alignment != "" ||
+				op.Bold != nil || op.ChartInsert != nil || op.ChartWidthEMU != nil || op.ChartValue != nil || op.ChoiceOptions != nil ||
+				op.TextBoxSize != nil || op.LineSize != nil || op.RectangleSize != nil || op.RectangleColors != nil {
+				return nil, fmt.Errorf("DOCX embedded replacement must be a single object operation")
+			}
+			if err := s.pkg.replaceEmbeddedPackage(root, targets[op.TargetID], op.EmbeddedBase64, parts); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if op.ChoiceOptions != nil && op.Type != "insert_control_choice" {
 			return nil, fmt.Errorf("unexpected DOCX dropdown options")
 		}

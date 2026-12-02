@@ -419,7 +419,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			if !editable {
 				run.Object = objectPreview(r)
 				if run.Object != nil && run.Object.Kind == "embedded" && embeddedObject(r) != nil {
-					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "embedded_preview"}
+					kind := "embedded_preview"
+					if allowed && !protected[r] && p.parent == body {
+						kind = "update_embedded_package"
+					}
+					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: kind}
 				}
 				if run.Object != nil && run.Object.Kind == "chart" && allowed && !protected[r] && p.parent == body &&
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
