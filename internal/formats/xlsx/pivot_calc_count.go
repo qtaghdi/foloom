@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"path"
 	"regexp"
@@ -51,33 +52,54 @@ func checkCountRecordsOwner(parts map[string]*zip.File, cachePath, relationshipI
 	return nil
 }
 
-// Calc stores the supported Count data as text and a missing-value item.
+// A cache can contain both a numeric value and text with the same spelling.
+type calcCountItem struct {
+	kind   string
+	text   string
+	number float64
+}
+
+func parseCalcCountItem(kind, raw string) (calcCountItem, bool) {
+	switch kind {
+	case "s":
+		return calcCountItem{kind: kind, text: raw}, raw != ""
+	case "n":
+		number, err := strconv.ParseFloat(raw, 64)
+		return calcCountItem{kind: kind, number: number}, err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
+	case "m":
+		return calcCountItem{kind: kind}, raw == ""
+	default:
+		return calcCountItem{}, false
+	}
+}
+
 func (s *Session) refreshCalcPivotCount(content []byte, existing ownedPivot, op Operation, layout calcReportLayout, cache calcCacheDefinition, recordsPath string, records []byte, oldIndexes []int) ([]byte, error) {
 	items := cache.Fields[2].Shared.Items
-	dictionary := make(map[string]int, len(items))
-	problem := fmt.Errorf("the imported Count refresh requires existing text or blank cache items")
+	dictionary := make(map[calcCountItem]int, len(items))
+	problem := fmt.Errorf("the imported Count refresh requires existing text, numeric or blank cache items")
 	for index, item := range items {
-		if item.XMLName.Space != spreadsheetNamespace ||
-			(item.XMLName.Local != "s" || item.Value == "") && (item.XMLName.Local != "m" || item.Value != "") {
+		key, valid := parseCalcCountItem(item.XMLName.Local, item.Value)
+		if item.XMLName.Space != spreadsheetNamespace || !valid {
 			return nil, problem
 		}
-		if _, exists := dictionary[item.Value]; exists {
+		if _, exists := dictionary[key]; exists {
 			return nil, problem
 		}
-		dictionary[item.Value] = index
+		dictionary[key] = index
 	}
 	col, row, _, _, _ := parseRange(op.Range)
 	oldValues := make([]float64, len(oldIndexes))
 	newIndexes := make([]int, len(oldIndexes))
 	for i, previous := range oldIndexes {
-		if items[previous].Value != "" {
+		if items[previous].XMLName.Local != "m" {
 			oldValues[i] = 1
 		}
 		address, _ := excelize.CoordinatesToCellName(col+2, row+i+1)
 		kind, err := s.file.GetCellType(op.Sheet, address)
 		raw, readErr := s.file.GetCellValue(op.Sheet, address, excelize.Options{RawCellValue: true})
-		next, found := dictionary[raw]
-		if err != nil || readErr != nil || !found || !calcCountStoredText(kind, raw) {
+		key, valid := calcCountWorksheetItem(kind, raw)
+		next, found := dictionary[key]
+		if err != nil || readErr != nil || !found || !valid {
 			return nil, problem
 		}
 		newIndexes[i] = next
@@ -104,15 +126,20 @@ func (s *Session) refreshCalcPivotCount(content []byte, existing ownedPivot, op 
 	return replaceZIPParts(content, replacements)
 }
 
-func calcCountStoredText(kind excelize.CellType, value string) bool {
+func calcCountWorksheetItem(kind excelize.CellType, raw string) (calcCountItem, bool) {
 	switch kind {
 	case excelize.CellTypeInlineString, excelize.CellTypeSharedString:
-		return true
+		if raw != "" {
+			return parseCalcCountItem("s", raw)
+		}
 	case excelize.CellTypeNumber, excelize.CellTypeUnset:
-		return value == ""
+		if raw != "" {
+			return parseCalcCountItem("n", raw)
+		}
 	default:
-		return false
+		return calcCountItem{}, false
 	}
+	return parseCalcCountItem("m", "")
 }
 
 var calcIndexedCountRecord = regexp.MustCompile(`<r><x v="[0-9]+"/><x v="[0-9]+"/><x v="([0-9]+)"/></r>`)

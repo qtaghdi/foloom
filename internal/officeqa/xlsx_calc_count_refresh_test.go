@@ -2,6 +2,7 @@ package officeqa
 
 import (
 	"bytes"
+	"encoding/xml"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -13,14 +14,6 @@ import (
 )
 
 func TestCalcRefreshesFixedTextCountInPlace(t *testing.T) {
-	executable := requireLibreOffice(t)
-	source := filepath.Join(t.TempDir(), "Fixed text count.xlsx")
-	workbook := excelize.NewFile()
-	for _, sheet := range []string{"Count", "Other"} {
-		if _, err := workbook.NewSheet(sheet); err != nil {
-			t.Fatal(err)
-		}
-	}
 	data := [][]any{
 		{"Team", "Region", "Ticket", nil, "Group", "Market", "Units"},
 		{"A", "East", "open", nil, "A", "East", 12},
@@ -30,23 +23,7 @@ func TestCalcRefreshesFixedTextCountInPlace(t *testing.T) {
 		{"C", "East", nil},
 		{"C", "West", nil},
 	}
-	for i, row := range data {
-		if err := workbook.SetSheetRow("Sheet1", "A"+strconv.Itoa(i+1), &row); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := workbook.SaveAs(source); err != nil {
-		t.Fatal(err)
-	}
-	if err := workbook.Close(); err != nil {
-		t.Fatal(err)
-	}
-	author := openWorkbook(t, source)
-	for _, input := range []struct{ sheet, bounds, aggregate string }{{"Count", "A1:C7", "count"}, {"Other", "E1:G3", "sum"}} {
-		applyWorkbook(t, author, xlsx.Operation{Type: "create_pivot", Sheet: "Sheet1", Range: input.bounds,
-			Pivot: &xlsx.PivotSpec{OutputSheet: input.sheet, Rows: 1, Columns: 2, Values: 3, Aggregate: input.aggregate}})
-	}
-	native := resaveWithLibreOffice(t, executable, source, "xlsx:Calc MS Excel 2007 XML")
+	executable, native := calcFixedCountFixture(t, data)
 	book := openWorkbook(t, native)
 	checkCell(t, book, "Count", "D6", "3")
 	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Count"}
@@ -110,6 +87,156 @@ func TestCalcRefreshesFixedTextCountInPlace(t *testing.T) {
 	checkCell(t, reopened, "Count", "B4", "")
 	checkCell(t, reopened, "Count", "D6", "3")
 	checkCell(t, reopened, "Other", "D5", "39")
+}
+
+func calcFixedCountFixture(t *testing.T, data [][]any) (string, string) {
+	t.Helper()
+	executable := requireLibreOffice(t)
+	source := filepath.Join(t.TempDir(), "Fixed count.xlsx")
+	workbook := excelize.NewFile()
+	for _, sheet := range []string{"Count", "Other"} {
+		if _, err := workbook.NewSheet(sheet); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for i, row := range data {
+		if err := workbook.SetSheetRow("Sheet1", "A"+strconv.Itoa(i+1), &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := workbook.SaveAs(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := workbook.Close(); err != nil {
+		t.Fatal(err)
+	}
+	author := openWorkbook(t, source)
+	for _, input := range []struct{ sheet, bounds, aggregate string }{{"Count", "A1:C7", "count"}, {"Other", "E1:G3", "sum"}} {
+		applyWorkbook(t, author, xlsx.Operation{Type: "create_pivot", Sheet: "Sheet1", Range: input.bounds,
+			Pivot: &xlsx.PivotSpec{OutputSheet: input.sheet, Rows: 1, Columns: 2, Values: 3, Aggregate: input.aggregate}})
+	}
+	native := resaveWithLibreOffice(t, executable, source, "xlsx:Calc MS Excel 2007 XML")
+	return executable, native
+}
+
+func TestCalcRefreshesFixedNumericCountInPlace(t *testing.T) {
+	executable, native := calcFixedCountFixture(t, [][]any{
+		{"Team", "Region", "Ticket", nil, "Group", "Market", "Units"},
+		{"A", "East", 0, nil, "A", "East", 12},
+		{"A", "West", nil, nil, "B", "West", 27},
+		{"B", "East", "0"},
+		{"B", "West", 3.5},
+		{"C", "East", nil},
+		{"C", "West", nil},
+	})
+	book := openWorkbook(t, native)
+	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Count"}
+	set := func(cell string, value any) {
+		t.Helper()
+		applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: cell, Value: value})
+	}
+	archive := func() map[string][]byte { return xlsxZIPParts(t, documentBytes(t, native)) }
+	changed := func(before, after map[string][]byte, expectReport bool) {
+		t.Helper()
+		if len(before) != len(after) {
+			t.Fatal("numeric Count refresh changed package inventory")
+		}
+		records, report := 0, false
+		for name, original := range before {
+			if bytes.Equal(original, after[name]) {
+				continue
+			}
+			switch {
+			case name == "xl/worksheets/sheet2.xml":
+				report = true
+			case strings.HasPrefix(name, "xl/pivotCache/pivotCacheRecords"):
+				records++
+			default:
+				t.Fatalf("numeric Count refresh changed unrelated part %s", name)
+			}
+		}
+		if records != 1 || report != expectReport {
+			t.Fatalf("numeric Count touched unexpected parts: %d records, report changed %t", records, report)
+		}
+	}
+	checkCell(t, book, "Count", "D6", "3")
+	for _, unsupported := range []any{4.75, false} {
+		set("C3", unsupported)
+		before, revision := documentBytes(t, native), book.Snapshot().Revision
+		if _, err := book.Apply(revision, "office-qa", []xlsx.Operation{refresh}); err == nil ||
+			book.Snapshot().Revision != revision || !bytes.Equal(before, documentBytes(t, native)) {
+			t.Fatalf("unsupported Count value %v was not rejected atomically: %v", unsupported, err)
+		}
+	}
+	set("C3", 0)
+	before := archive()
+	applyWorkbook(t, book, refresh)
+	after := archive()
+	changed(before, after, true)
+	checkCell(t, book, "Count", "D6", "4")
+	checkCountCacheSlot(t, after, 1, "n", "0")
+
+	set("C3", "0")
+	before = archive()
+	applyWorkbook(t, book, refresh)
+	after = archive()
+	changed(before, after, false)
+	checkCell(t, book, "Count", "D6", "4")
+	checkCountCacheSlot(t, after, 1, "s", "0")
+
+	set("C6", 3.5)
+	applyWorkbook(t, book, refresh)
+	checkCell(t, book, "Count", "D6", "5")
+	set("C2", nil)
+	applyWorkbook(t, book, refresh)
+	checkCell(t, book, "Count", "B3", "")
+	checkCell(t, book, "Count", "B5", "1")
+	checkCell(t, book, "Count", "D6", "4")
+	reopened := openWorkbook(t, resaveWithLibreOffice(t, executable, native, "xlsx:Calc MS Excel 2007 XML"))
+	checkCell(t, reopened, "Count", "B3", "")
+	checkCell(t, reopened, "Count", "B5", "1")
+	checkCell(t, reopened, "Count", "D6", "4")
+	checkCell(t, reopened, "Other", "D5", "39")
+}
+
+func checkCountCacheSlot(t *testing.T, parts map[string][]byte, row int, kind, value string) {
+	t.Helper()
+	for name, data := range parts {
+		if !strings.HasPrefix(name, "xl/pivotCache/pivotCacheDefinition") || !bytes.Contains(data, []byte(`ref="A1:C7"`)) {
+			continue
+		}
+		var cache struct {
+			Fields []struct {
+				Shared struct {
+					Items []struct {
+						XMLName xml.Name
+						Value   string `xml:"v,attr"`
+					} `xml:",any"`
+				} `xml:"sharedItems"`
+			} `xml:"cacheFields>cacheField"`
+		}
+		var records struct {
+			Rows []struct {
+				Items []struct {
+					Index int `xml:"v,attr"`
+				} `xml:"x"`
+			} `xml:"r"`
+		}
+		if err := xml.Unmarshal(data, &cache); err != nil {
+			t.Fatal(err)
+		}
+		recordName := strings.Replace(name, "Definition", "Records", 1)
+		if err := xml.Unmarshal(parts[recordName], &records); err != nil {
+			t.Fatal(err)
+		}
+		cached := cache.Fields[2].Shared.Items[records.Rows[row].Items[2].Index]
+		if cached.XMLName.Local != kind || cached.Value != value {
+			t.Fatalf("row %d references %s=%q instead of %s=%q", row, cached.XMLName.Local, cached.Value, kind, value)
+		}
+		return
+	}
+	t.Fatal("numeric Count cache not found")
 }
 
 func verifyCountRecordAliasRefusal(t *testing.T, content []byte) {

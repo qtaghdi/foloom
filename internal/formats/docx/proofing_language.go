@@ -43,13 +43,20 @@ func patchProofingLanguages(props *node, data []byte, style *InlineStyle) (strin
 
 // A direct w:lang replaces the inherited language element as a whole. Carry
 // the effective source element forward so untouched script attributes survive.
-func (s previewStyles) inheritedProofingLanguages(t target) *node {
-	for _, style := range s.chain(t.run.child("rPr").child("rStyle").attr("val"), "character") {
+func (s previewStyles) inheritedProofingLanguages(t target, paragraphStyleID, characterStyleID *string) *node {
+	runStyle := t.run.child("rPr").child("rStyle").attr("val")
+	if characterStyleID != nil {
+		runStyle = *characterStyleID
+	}
+	for _, style := range s.chain(runStyle, "character") {
 		if lang := style.child("rPr").child("lang"); lang != nil {
 			return lang
 		}
 	}
 	styleID := t.paragraph.child("pPr").child("pStyle").attr("val")
+	if paragraphStyleID != nil {
+		styleID = *paragraphStyleID
+	}
 	if styleID == "" {
 		styleID = s.paragraph
 	}

@@ -391,6 +391,9 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.SmartArtWidthEMU != nil && op.Type != "resize_smartart" {
+			return nil, fmt.Errorf("unexpected DOCX SmartArt width")
+		}
 		if op.TrackedRunFormat != nil && op.Type != "track_run_format" {
 			return nil, fmt.Errorf("unexpected DOCX tracked format field")
 		}
@@ -594,6 +597,18 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 				return nil, err
 			}
 			edit, err := s.pkg.insertSmartArt(t.paragraph, op.SmartArtInsert.Labels, id, parts)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+			continue
+		}
+		if op.Type == "resize_smartart" {
+			dedicated := Operation{Type: op.Type, TargetID: op.TargetID, SmartArtWidthEMU: op.SmartArtWidthEMU}
+			if len(input.Operations) != 1 || op.SmartArtWidthEMU == nil || !reflect.DeepEqual(op, dedicated) {
+				return nil, fmt.Errorf("DOCX SmartArt resize requires one operation with a width")
+			}
+			edit, err := s.pkg.resizeSmartArtPlacement(targets[op.TargetID], *op.SmartArtWidthEMU, parts)
 			if err != nil {
 				return nil, err
 			}
@@ -1063,6 +1078,13 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		}
 		if op.Type == "update_reference" {
 			t, ok := targets[op.TargetID]
+			if !ok && op.Reference != nil && op.Reference.Action == "update_toc" {
+				_, styledTargets, _, inspectErr := inspectDocument(root, s.id, s.revision, s.pkg.styles)
+				if inspectErr != nil {
+					return nil, inspectErr
+				}
+				t, ok = styledTargets[op.TargetID]
+			}
 			if !ok || op.Reference == nil || op.Image != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || op.Text != "" || op.ExpectedText != "" || referenceCount >= 32 {
 				return nil, fmt.Errorf("invalid DOCX reference operation")
 			}
@@ -1364,7 +1386,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			if usedIDs == nil {
 				usedIDs = usedParagraphIDs(root)
 			}
-			edit, err := paragraphReplacement(s.pkg.document, targets, op, s.pkg.styles, usedIDs)
+			edit, err := paragraphReplacement(s.pkg.document, targets, op, styles, usedIDs)
 			if err != nil {
 				return nil, err
 			}

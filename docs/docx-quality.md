@@ -120,6 +120,13 @@ MCP에서 확인했습니다. 폴룸은 선택한 run만 제거하고 다섯 다
 그대로 바꿨고 그림 캐시·배치 식별자·문단 서식·다른 part를 비교했습니다.
 Writer PDF에서 8개 단계가 의도한 위치에 렌더링됐고 재저장 사본에서
 같은 순서와 Foloom 이동 가능 여부를 확인했습니다. [이동 검사](../internal/formats/docx/smartart_move_test.go)
+Word 원본과 Writer 재저장본의 인라인 프레임 너비를 432pt에서 324pt로
+줄였습니다. 양쪽 Writer PDF의 144 DPI 이미지에서 도형 범위가
+857 × 80px에서 642 × 60px로 줄고 여덟 문구가 모두 표시됐습니다.
+Writer 재저장과 Foloom 재열기에서 크기·문구와 편집 가능 여부를 확인했습니다.
+Mac용 Word도 결과 파일을 네이티브 SmartArt로 열고 여덟 문구를 표시했습니다.
+프레임과 캐시만 변경한 것과 정확한 실행 취소를 확인했습니다.
+[크기 검사](../internal/formats/docx/smartart_resize_test.go)
 [Basic Process 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/basic_process.docx), [Hierarchy 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/hierarchy.docx).
 
 ## 기능별 지원표
@@ -174,7 +181,7 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
    표현과 외부·모호한 차트 참조는 보존 및 쓰기 거절에서 시작합니다.
 2. 작성·수정·이동·크기·삭제는 [개체별 지원표](docx-editing.md#고급-개체)에
    있는 각각의 경로에서 저장, 재열기, 실행 취소를 확인합니다. 구조 수식의
-   이동·크기, SmartArt의 프레임 크기·복합 배치와 그룹 조작은 열린
+   이동·크기, SmartArt의 복합 배치와 그룹 조작은 열린
    [#97](https://github.com/qtaghdi/foloom/issues/97)에서 다룹니다.
 3. Writer가 만든 PDF와 DOCX를 비교하고 Foloom에서 재열기합니다. 지원 범위를
    벗어난 원본도 별도 사본으로 검증합니다. 활성화된 Word로 문구·값·위치·구조를

@@ -59,15 +59,26 @@ func captionListText(body *node, sequence string) (string, error) {
 	var captionMarkers map[*node]bool
 	cellTables := map[*node]bool{}
 	protected := fmt.Errorf("protected DOCX %s caption sequence", sequence)
-	anyWordField(body, func(field *node, code string) bool {
+	visitWordFields(body, func(field, begin *node, code string) bool {
 		if !isCaptionSequence(code, sequence) {
 			return false
 		}
-		if field == nil || !field.parent.is("p") {
+		var paragraph *node
+		var complex *complexFieldResult
+		if field != nil {
+			paragraph = field.parent
+		} else if begin != nil && begin.parent.is("r") && begin.parent.parent.is("p") {
+			paragraph = begin.parent.parent
+			complex = localComplexFieldResult(paragraph, body.parent.source)
+			if complex == nil || complex.runs[0] != begin.parent {
+				listError = protected
+				return true
+			}
+		}
+		if !paragraph.is("p") {
 			listError = protected
 			return true
 		}
-		paragraph := field.parent
 		if paragraph.parent != body {
 			if sequence != "Figure" || pictureCaptionBody(paragraph) != body {
 				listError = protected
@@ -76,6 +87,14 @@ func captionListText(body *node, sequence string) (string, error) {
 			if cellRanges == nil {
 				var valid bool
 				captionMarkers = figureBookmarkMarkers(body.parent)
+				if captionMarkers == nil {
+					captionMarkers = map[*node]bool{}
+				}
+				index := readBookmarks(body.parent)
+				markers, _ := projectedCellFigureBookmarks(&index, body.parent.source)
+				for marker := range markers {
+					captionMarkers[marker] = true
+				}
 				cellRanges, valid = bodyRangeBlocksExcept(body, captionMarkers)
 				if !valid || body.has("permStart") || body.has("permEnd") {
 					listError = protected
@@ -88,13 +107,19 @@ func captionListText(body *node, sequence string) (string, error) {
 				cellTables[table] = simple && !cellRanges[table] && !table.has("tblpPr")
 			}
 			caption := readFigureCaption(paragraph, body.parent.source)
-			if !cellTables[table] || caption.number == nil || caption.number.parent.parent != field ||
-				caption.bookmark != nil && !captionMarkers[caption.bookmark] {
+			if !cellTables[table] || field != nil && (caption.number == nil || caption.number.parent.parent != field ||
+				caption.bookmark != nil && !captionMarkers[caption.bookmark]) {
 				listError = protected
 				return true
 			}
 		}
-		label, err := captionLabel(paragraph, field)
+		var label string
+		var err error
+		if complex != nil {
+			label, err = complexCaptionLabel(paragraph, complex)
+		} else {
+			label, err = captionLabel(paragraph, field)
+		}
 		if err != nil {
 			listError = err
 			return true
@@ -121,8 +146,7 @@ func captionListText(body *node, sequence string) (string, error) {
 
 func captionLabel(paragraph, field *node) (string, error) {
 	protected := fmt.Errorf("protected DOCX caption paragraph")
-	words := strings.Fields(field.attr("instr"))
-	if len(words) != 2 && !(len(words) == 4 && words[2] == `\*` && strings.EqualFold(words[3], "ARABIC")) {
+	if !ordinaryCaptionCode(field.attr("instr")) {
 		return "", protected
 	}
 	for _, attr := range field.attrs {
@@ -135,12 +159,31 @@ func captionLabel(paragraph, field *node) (string, error) {
 	if len(texts) != 1 || err != nil || number < 1 {
 		return "", protected
 	}
+	return captionParagraphLabel(paragraph, field, field, result)
+}
 
+func ordinaryCaptionCode(code string) bool {
+	words := strings.Fields(code)
+	return len(words) == 2 || len(words) == 4 && words[2] == `\*` && strings.EqualFold(words[3], "ARABIC")
+}
+
+func complexCaptionLabel(paragraph *node, field *complexFieldResult) (string, error) {
+	result := field.text.text.String()
+	number, err := strconv.ParseInt(result, 10, 32)
+	if !ordinaryCaptionCode(field.instruction) || err != nil || number < 1 {
+		return "", fmt.Errorf("protected DOCX caption paragraph")
+	}
+	return captionParagraphLabel(paragraph, field.runs[0], field.runs[len(field.runs)-1], result)
+}
+
+func captionParagraphLabel(paragraph, from, to *node, result string) (string, error) {
+	protected := fmt.Errorf("protected DOCX caption paragraph")
 	var label strings.Builder
 	for _, child := range paragraph.children {
 		switch {
-		case child == field:
+		case child == from:
 			label.WriteString(result)
+		case child.start > from.start && child.end <= to.end:
 		case child.is("pPr"):
 			if child.has("sectPr") || child.has("pPrChange") {
 				return "", protected
@@ -169,12 +212,16 @@ func (p *documentPackage) updateCaptionList(t target) ([]replacement, error) {
 		return nil, fmt.Errorf("protected DOCX caption list")
 	}
 	run := tocCacheRun(t.node, p.document)
-	if run == nil {
+	native := writerCaptionList(t.node, p.document)
+	if run == nil && (native == nil || native.kind != t.kind) {
 		return nil, fmt.Errorf("protected DOCX caption list")
 	}
 	content, err := captionListText(t.paragraph.parent, sequence)
 	if err != nil {
 		return nil, err
+	}
+	if native != nil {
+		return native.replace(p.document, content), nil
 	}
 	return replaceTOCCache(run, content), nil
 }

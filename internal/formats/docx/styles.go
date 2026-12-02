@@ -1,5 +1,7 @@
 package docx
 
+import "strings"
+
 type previewStyles struct {
 	defaults  *node
 	byID      map[string]*node
@@ -79,4 +81,52 @@ func directRun(run *Run, props *node) {
 	if i := props.child("i"); i != nil {
 		run.Italic = onOff(i.attr("val"), true)
 	}
+}
+
+func (s previewStyles) followingParagraphStyle(style *node) *FollowingParagraphStyle {
+	next := style.child("next")
+	if next == nil || countChild(style, "next") != 1 || len(next.children) != 0 || strings.TrimSpace(next.text.String()) != "" {
+		return nil
+	}
+	for _, attr := range next.attrs {
+		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "val") {
+			return nil
+		}
+	}
+	id := next.attr("val")
+	if !styleText(id, false) || id == style.attr("styleId") {
+		return nil
+	}
+	chain := s.chain(id, "paragraph")
+	if len(chain) == 0 || chain[len(chain)-1].child("basedOn").attr("val") != "" {
+		return nil
+	}
+	var layout ParagraphLayout
+	run := Run{Editable: true}
+	directRun(&run, s.defaults.child("rPrDefault").child("rPr"))
+	result := FollowingParagraphStyle{ID: id}
+	apply := func(props *node) bool {
+		if props.child("numPr") != nil || props.child("sectPr") != nil || props.child("pageBreakBefore") != nil {
+			return false
+		}
+		applyParagraphPreview(&layout, props)
+		if outline := paragraphOutlineLevel(props); outline != nil {
+			result.OutlineLevel = outline
+		}
+		return true
+	}
+	if !apply(s.defaults.child("pPrDefault").child("pPr")) {
+		return nil
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		if !apply(chain[i].child("pPr")) {
+			return nil
+		}
+		styleRun(&run, chain[i].child("rPr"))
+	}
+	if hasParagraphLayout(layout) {
+		result.Layout = &layout
+	}
+	result.Run = run
+	return &result
 }

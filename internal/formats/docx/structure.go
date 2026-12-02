@@ -182,7 +182,15 @@ func paragraphReplacement(data []byte, targets map[string]target, op Operation, 
 			return fail("paragraph formatting source is outside the range or has no runs")
 		}
 		var content strings.Builder
-		props, err := paragraphProperties(source.node.child("pPr"), data, paragraph.Format)
+		sourceProps := source.node.child("pPr")
+		if paragraph.StyleDefaults {
+			if !paragraph.NewIdentity || !source.node.parent.is("body") || paragraph.Format == nil ||
+				paragraph.Format.StyleID == nil {
+				return fail("style defaults require a new body paragraph with an explicit style choice")
+			}
+			sourceProps = nil
+		}
+		props, err := paragraphProperties(sourceProps, data, paragraph.Format)
 		if err != nil {
 			return fail(err.Error())
 		}
@@ -202,7 +210,11 @@ func paragraphReplacement(data []byte, targets map[string]target, op Operation, 
 			}
 			var inheritedLang *node
 			if run.Style != nil && (run.Style.ProofingLang != "" || run.Style.EastAsiaLang != "") && target.run.child("rPr").child("lang") == nil {
-				inheritedLang = styles.inheritedProofingLanguages(target)
+				var paragraphStyleID *string
+				if paragraph.StyleDefaults {
+					paragraphStyleID = paragraph.Format.StyleID
+				}
+				inheritedLang = styles.inheritedProofingLanguages(target, paragraphStyleID, run.Style.StyleID)
 			}
 			var runXML string
 			if target.run == nil {

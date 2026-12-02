@@ -326,3 +326,63 @@ func TestWriterPaginatedTableOfContentsProtectsUnsafeEntry(t *testing.T) {
 		})
 	}
 }
+
+func TestWriterUpdatedIndexRefreshesPointBookmarkLabels(t *testing.T) {
+	const anchor = "__RefHeading___Toc25_3760805838"
+	const nativeHeading = `<w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr>
+<w:bookmarkStart w:id="2" w:name="__RefHeading___Toc25_3760805838"/><w:bookmarkStart w:id="3" w:name="HeadingText"/>
+<w:bookmarkEnd w:id="2"/><w:r><w:rPr/><w:t>Second edited</w:t></w:r><w:bookmarkEnd w:id="3"/></w:p>`
+	cache := strings.Replace(writerPaginatedTOC, `w:anchor="_Toc123"`, `w:anchor="`+anchor+`" w:tooltip="Original &amp; tooltip"`, 1)
+	firstHeading := writerPaginatedHeadings[:strings.Index(writerPaginatedHeadings, "\n")]
+	for _, test := range []struct {
+		name, heading string
+		editable      bool
+	}{
+		{"Writer point bookmark with overlapping range", nativeHeading, true},
+		{"Writer heading outline from style", strings.Replace(nativeHeading, `<w:outlineLvl w:val="1"/>`, `<w:pStyle w:val="ImportedHeading"/>`, 1), true},
+		{"ordinary paragraph", strings.Replace(nativeHeading, `w:val="1"`, `w:val="9"`, 1), false},
+		{"point after text", strings.Replace(nativeHeading, "<w:bookmarkStart", `<w:r><w:t>Before</w:t></w:r><w:bookmarkStart`, 1), false},
+		{"tracked heading", strings.Replace(nativeHeading, "<w:rPr/>", "<w:rPr><w:rPrChange/></w:rPr>", 1), false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			session, path := withDocument(t, bodyXML(cache+firstHeading+test.heading))
+			rewritePackage(t, path, func(_ string, data []byte) []byte { return data }, map[string][]byte{
+				"word/imported-styles.xml": []byte(`<w:styles xmlns:w="` + wordNS + `"><w:style w:type="paragraph" w:styleId="ImportedHeading"><w:pPr><w:outlineLvl w:val="1"/></w:pPr></w:style></w:styles>`),
+				documentRelationships:      []byte(`<Relationships xmlns="` + packageRelNS + `"><Relationship Id="rIdStyles" Type="` + officeRelNS + `/styles" Target="imported-styles.xml"/></Relationships>`),
+			})
+			session, err := Open(context.Background(), path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := fileBytes(t, path)
+			xml := bytes.Clone(session.pkg.document)
+			view := mustSnapshot(t, session)
+			run := view.Blocks[0].Paragraph.Runs[0]
+			if run.Object == nil || run.Object.Editable != test.editable {
+				t.Fatalf("unexpected index projection: %#v", run.Object)
+			}
+			input := ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{{
+				Type: "update_reference", TargetID: run.ID, Reference: &ReferenceEdit{Action: "update_toc"},
+			}}}
+			updated, err := session.Apply(context.Background(), input, "human")
+			if !test.editable {
+				if err == nil || !bytes.Equal(original, fileBytes(t, path)) || mustSnapshot(t, session).Revision != view.Revision {
+					t.Fatalf("unsupported heading update must leave the original and revision intact: %v", err)
+				}
+				return
+			}
+			if err != nil || updated.Blocks[0].Paragraph.Runs[0].Object.Text != "Contents\nSecond edited\t4\nFirst & edited\t2" {
+				t.Fatalf("failed to update the heading label: %v", err)
+			}
+			wantXML := bytes.Replace(xml, []byte(">Old second<"), []byte(">Second edited<"), 1)
+			wantXML = bytes.Replace(wantXML, []byte(">Old first<"), []byte(">First &amp; edited<"), 1)
+			if !bytes.Equal(wantXML, session.pkg.document) {
+				t.Fatal("refresh changed a page, tooltip, field, or bookmark")
+			}
+			historyRestore(t, session, "undo")
+			if !bytes.Equal(original, fileBytes(t, path)) {
+				t.Fatal("undo failed to restore the original")
+			}
+		})
+	}
+}

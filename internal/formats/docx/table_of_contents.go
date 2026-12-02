@@ -36,7 +36,18 @@ func hasTableOfContents(body *node) bool {
 }
 
 func anyWordField(root *node, matches func(simple *node, code string) bool) bool {
-	var fields []*strings.Builder
+	return visitWordFields(root, func(simple, _ *node, code string) bool {
+		return matches(simple, code)
+	})
+}
+
+func visitWordFields(root *node, matches func(simple, begin *node, code string) bool) bool {
+	type complexInstruction struct {
+		code      strings.Builder
+		begin     *node
+		separated bool
+	}
+	var fields []*complexInstruction
 	var visit func(*node) bool
 	visit = func(n *node) bool {
 		switch {
@@ -45,25 +56,34 @@ func anyWordField(root *node, matches func(simple *node, code string) bool) bool
 			if len(fields) != 0 {
 				simple = nil
 			}
-			if matches(simple, n.attr("instr")) {
+			if matches(simple, nil, n.attr("instr")) {
 				return true
 			}
 		case n.is("fldChar"):
 			switch n.attr("fldCharType") {
 			case "begin":
-				fields = append(fields, new(strings.Builder))
+				fields = append(fields, &complexInstruction{begin: n})
 			case "separate", "end":
 				if depth := len(fields); depth != 0 {
-					if matches(nil, fields[depth-1].String()) {
+					field := fields[depth-1]
+					begin := field.begin
+					if depth != 1 {
+						begin = nil
+					}
+					if !field.separated && matches(nil, begin, field.code.String()) {
 						return true
 					}
+					field.separated = true
 					if n.attr("fldCharType") == "end" {
 						fields = fields[:depth-1]
 					}
 				}
 			}
 		case n.is("instrText") && len(fields) != 0:
-			fields[len(fields)-1].WriteString(n.text.String())
+			field := fields[len(fields)-1]
+			if !field.separated {
+				field.code.WriteString(n.text.String())
+			}
 		}
 		for _, child := range n.children {
 			if visit(child) {
@@ -224,7 +244,7 @@ func (p *documentPackage) updateTableOfContents(t target, bookmarks *bookmarkInd
 	var root *node
 	if isTOCGallery(t.node) {
 		if toc := linkedPaginatedTOC(t.node); toc != nil {
-			return toc.updates(paginatedTOCBookmarks(t.node.parent, bookmarks))
+			return toc.updates(paginatedTOCBookmarks(t.node.parent, bookmarks, p.styles))
 		}
 		run = writerTOCCache(t.node)
 		root = t.node.parent.parent
