@@ -99,6 +99,14 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 스타일과 번호 수준 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 390px·800px·1200px와 MCP에서 상속된 목록 ID와 직접 단계가 조합된 항목을 `2.1.`로 확인했습니다. 번호 해제와 나머지 항목을 포함한 아홉 줄의 번호가 Writer 재저장·PDF에서 일치했습니다. Foloom은 편집 대상 본문만 수정했고 실행 취소로 정확한 원본을 복원했습니다. |
 | [DOCX 홀짝 구역 #90](https://github.com/qtaghdi/foloom/issues/90) | 번호를 7 또는 8에서 다시 시작할 때 Chrome 390px·1024px와 Writer의 실제 물리적 쪽을 비교했습니다. 명시적 홀짝 경계에 필요한 빈 쪽과 본문 순서가 일치했습니다. 기존 CLI PDF에서 빠지던 빈 2쪽을 그대로 보존하도록 수정했습니다. 미리보기의 머리글은 설정된 번호를 사용하고, Writer PDF의 홀짝 머리글은 Writer의 조판을 따릅니다. |
 
+## 본문 편집의 후속 호환성
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 쪽·단 나눔 유지 #405](https://github.com/qtaghdi/foloom/issues/405) | Chrome 390px·1024px에서 문단을 분리하고 오른쪽에 원래 나눔과 커서를 유지했습니다. 저장·재열기와 실행 취소의 정확한 원본 복원을 확인했고, MCP는 이전 리비전을 거절했습니다. Writer PDF와 재저장 뒤 PDF에서도 뒤쪽 문구가 같은 2쪽 또는 2단 x=324.1pt에 놓였습니다. |
+| [DOCX Writer 목차 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer가 문서 파트로 변환한 한 문단 평문 목차를 표시하고 제목 변경 뒤 캐시를 갱신합니다. 필드 코드, 서식, 잠금 범위와 목차 앞뒤의 구역·북마크 위치를 검증했습니다. 여러 문단·링크·쪽 번호 필드로 구성된 목차는 편집 대상에서 제외됩니다. |
+| [DOCX Writer 그림 위치 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1024px·390px와 MCP에서 원래 가로 위치 50pt를 각각 100·65·80pt로 바꿨습니다. 세로 25pt, 감싸기·그림·관계는 유지됐습니다. Writer 재저장 PDF에서도 그림의 x만 이동했고 y=609.6pt와 주변 본문은 그대로였습니다. 실행 취소와 지원 범위를 넘는 요청 거절도 확인했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
