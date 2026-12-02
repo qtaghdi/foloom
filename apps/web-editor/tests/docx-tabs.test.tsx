@@ -1,6 +1,6 @@
 import { render } from 'solid-js/web';
 import { expect,it } from 'vitest';
-import { tabAdvance,TabText } from '../src/docx/tab-layout';
+import { decimalSeparators,decimalTabOffset,tabAdvance,TabText } from '../src/docx/tab-layout';
 import { StructureDraft } from '../src/docx/structure-draft';
 import type { Snapshot } from '../src/docx/contracts';
 
@@ -14,6 +14,20 @@ it('aligns left, right, center, decimal and default tabs without changing text',
  expect(tabAdvance(40,0,0,[{position:1080,align:'left'}],360).width).toBe(32);
  const host=document.createElement('div');const dispose=render(()=><TabText text={'a\tb\tc'}/>,host);
  expect(host.textContent).toBe('a\tb\tc');expect(host.querySelectorAll('[data-docx-tab]')).toHaveLength(2);dispose();
+});
+
+it('aligns decimal tabs at the locale separator or the end of the first number',()=>{
+ const en=decimalSeparators('en-US'),de=decimalSeparators('de-DE'),fr=decimalSeparators('fr-FR');
+ expect(decimalTabOffset('1,234.56',en)).toBe(5);
+ expect(decimalTabOffset('1.234,56',de)).toBe(5);
+ expect(decimalTabOffset('1,234 USD 25',en)).toBe(5);
+ expect(decimalTabOffset('1.234 EUR 25',de)).toBe(5);
+ expect(decimalTabOffset(`1${fr.group}234 EUR 25`,fr)).toBe(5);
+ expect(decimalTabOffset('prefix 1234 suffix',en)).toBe(11);
+ expect(decimalTabOffset('plain text',en)).toBe(10);
+ expect(decimalTabOffset('plain text\n123.45',en)).toBe(10);
+ const ar=decimalSeparators('ar-EG');
+ expect(decimalTabOffset('١٬٢٣٤٫٥٦',ar)).toBe(5);
 });
 
 it('patches tab positions independently and keeps explicit clears in the save batch',()=>{

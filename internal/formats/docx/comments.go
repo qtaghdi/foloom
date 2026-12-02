@@ -92,7 +92,7 @@ func (p *documentPackage) projectComments(root *node, blocks []Block) []ReviewCo
 	locations := map[string]string{}
 	blockIndex := 0
 	for _, block := range root.child("body").children {
-		if !block.is("p") && !block.is("tbl") {
+		if !isProjectedBodyBlock(block) {
 			continue
 		}
 		snapshot := blocks[blockIndex]
@@ -213,6 +213,29 @@ func commentRunFragments(data []byte, t target, offsets []int, markers []string)
 	return replacement{run.start, run.end, []byte(body.String())}, nil
 }
 
+func canSpanCommentParagraphs(body, first, last *node, data []byte) bool {
+	if first.parent != body || last.parent != body || first.start >= last.start {
+		return false
+	}
+	ranges, valid := contentControlRanges(body)
+	if !valid {
+		return false
+	}
+	const maxParagraphs = 64
+	count := 0
+	for _, block := range body.children {
+		if block.start < first.start || block.start > last.start {
+			continue
+		}
+		count++
+		if count > maxParagraphs || !block.is("p") || ranges[block] ||
+			!structuralParagraph(block, data) || strings.TrimSpace(block.text.String()) != "" {
+			return false
+		}
+	}
+	return count >= 2
+}
+
 func (p *documentPackage) appendComment(root *node, t target, edit CommentEdit, actor string, targets map[string]target, changes map[string][]byte) ([]replacement, error) {
 	paragraph := t.paragraph
 	if t.kind != "replace_paragraphs" || paragraph == nil || !paragraph.parent.is("body") || len(edit.Text) > 4000 ||
@@ -230,8 +253,11 @@ func (p *documentPackage) appendComment(root *node, t target, edit CommentEdit, 
 		start, end := targets[edit.StartRunID], targets[edit.EndRunID]
 		if start.kind != "replace_run_text" || end.kind != "replace_run_text" ||
 			start.run == nil || end.run == nil || start.run.parent != paragraph ||
-			end.run.parent != paragraph || start.run.start > end.run.start {
-			return nil, fmt.Errorf("DOCX comment range requires ordered runs in the target paragraph")
+			start.run.start > end.run.start {
+			return nil, fmt.Errorf("DOCX comment range requires ordered body runs starting in the target paragraph")
+		}
+		if end.run.parent != paragraph && !canSpanCommentParagraphs(paragraph.parent, paragraph, end.run.parent, p.document) {
+			return nil, fmt.Errorf("DOCX comment range crosses a protected or oversized body range")
 		}
 		first, last = start.run.start, end.run.end
 		if useOffsets {

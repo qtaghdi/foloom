@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 func bookmarkedPlainText(index *bookmarkIndex, start *node) string {
@@ -34,7 +35,15 @@ func bookmarkFieldTarget(field *node) (kind, bookmark string) {
 			return "", ""
 		}
 	}
-	instruction := strings.Fields(field.attr("instr"))
+	nodes, _ := plainTextRunNodes(field.children)
+	if len(nodes) != 1 {
+		return "", ""
+	}
+	return bookmarkFieldInstruction(field.attr("instr"))
+}
+
+func bookmarkFieldInstruction(raw string) (kind, bookmark string) {
+	instruction := strings.Fields(raw)
 	if len(instruction) < 3 || !bookmarkName.MatchString(instruction[1]) {
 		return "", ""
 	}
@@ -45,10 +54,6 @@ func bookmarkFieldTarget(field *node) (kind, bookmark string) {
 		kind = "number"
 	} else if len(instruction) != 3 || (kind != "REF" && kind != "PAGEREF") ||
 		!strings.EqualFold(instruction[2], `\h`) {
-		return "", ""
-	}
-	nodes, _ := plainTextRunNodes(field.children)
-	if len(nodes) != 1 {
 		return "", ""
 	}
 	return kind, instruction[1]
@@ -137,7 +142,10 @@ func refreshBookmarkReference(data []byte, t target, bookmarks *bookmarkIndex) (
 	if value == "" {
 		return nil, fmt.Errorf("DOCX bookmark field requires a plain text range")
 	}
-	cache := t.node.children[0].child("t")
+	cache := t.bookmarkResult
+	if cache == nil {
+		cache = t.node.children[0].child("t")
+	}
 	if cache.text.String() == value {
 		return nil, nil
 	}
@@ -146,4 +154,42 @@ func refreshBookmarkReference(data []byte, t target, bookmarks *bookmarkIndex) (
 		return nil, err
 	}
 	return []replacement{edit}, nil
+}
+
+func patchComplexBookmarkField(data []byte, field *complexFieldResult, deleting bool, newName, display string) ([]replacement, error) {
+	if !deleting {
+		raw := field.instruction
+		if string(data[field.code.inner:field.code.endStart]) != raw {
+			return nil, fmt.Errorf("protected DOCX bookmark field code")
+		}
+		code := strings.TrimLeftFunc(raw, unicode.IsSpace)
+		commandEnd := strings.IndexFunc(code, unicode.IsSpace)
+		operand := strings.TrimLeftFunc(code[commandEnd:], unicode.IsSpace)
+		name := strings.Fields(operand)[0]
+		start := field.code.inner + len(raw) - len(operand)
+		return []replacement{{start: start, end: start + len(name), data: []byte(newName)}}, nil
+	}
+	edits := make([]replacement, 0, len(field.runs))
+	for _, run := range field.runs {
+		if run == field.run {
+			continue
+		}
+		for _, attr := range run.attrs {
+			if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || !strings.HasPrefix(attr.Name.Local, "rsid")) {
+				return nil, fmt.Errorf("protected DOCX bookmark field run")
+			}
+		}
+		if props := run.child("rPr"); props != nil && (len(props.children) > 0 || strings.TrimSpace(props.text.String()) != "") {
+			return nil, fmt.Errorf("protected DOCX bookmark field marker formatting")
+		}
+		edits = append(edits, replacement{start: run.start, end: run.end})
+	}
+	if display != "" && field.text.text.String() != display {
+		updated, err := replaceTextNode(data, field.text, display)
+		if err != nil {
+			return nil, err
+		}
+		edits = append(edits, updated)
+	}
+	return edits, nil
 }

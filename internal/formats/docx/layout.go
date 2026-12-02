@@ -196,7 +196,7 @@ func applyRunPreview(run *Run, props *node) {
 
 // A break followed by text would split a paragraph mid-run. Only a trailing
 // break can be represented at a block boundary without changing edit targets.
-func trailingPageBreak(paragraph *node) *node {
+func trailingLayoutBreak(paragraph *node) *node {
 	var last *node
 	for _, run := range paragraph.children {
 		switch {
@@ -210,7 +210,7 @@ func trailingPageBreak(paragraph *node) *node {
 			last = run
 		}
 	}
-	if last != nil && last.is("br") && last.attr("type") == "page" {
+	if last != nil && last.is("br") && last.parent.is("r") && (last.attr("type") == "page" || last.attr("type") == "column") {
 		return last
 	}
 	return nil

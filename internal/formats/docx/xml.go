@@ -167,6 +167,7 @@ type target struct {
 	pictureCellCaption      bool
 	squareWrap              bool
 	splitNoteParagraph      bool
+	splitSectionParagraph   bool
 	picturePlacement        string
 	tableCaptionInsertable  bool
 	refreshableBookmarkRef  bool
@@ -177,6 +178,8 @@ type target struct {
 	boldTrackable           bool
 	textStories             [][]*node
 	complexDate             *complexDateCache
+	bookmarkResult          *node
+	bookmarkReferenceKind   string
 	moveUp, moveDown        *node
 	paragraph, run          *node
 	node                    *node
@@ -249,8 +252,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		out := Paragraph{ID: id(), Anchor: anchors[p], Runs: []Run{}}
 		var trailingBreak *node
 		if kind == "replace_run_text" {
-			trailingBreak = trailingPageBreak(p)
-			out.PageBreakAfter = trailingBreak != nil
+			trailingBreak = trailingLayoutBreak(p)
+			if trailingBreak != nil {
+				out.PageBreakAfter = trailingBreak.attr("type") == "page"
+				out.ColumnBreakAfter = trailingBreak.attr("type") == "column"
+			}
 		}
 		props := p.child("pPr")
 		styleID := props.child("pStyle").attr("val")
@@ -291,9 +297,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		if hasParagraphLayout(layout) {
 			out.Layout = &layout
 		}
-		var complexDate *complexDateCache
+		var complexField *complexFieldResult
 		if allowed {
-			complexDate = findComplexDateCache(p, root.source)
+			complexField = findComplexFieldResult(p, root.source)
+		}
+		complexDate := findComplexDateCache(complexField, root.source)
+		var referenceKind, referenceName string
+		if complexField != nil {
+			kind, name := bookmarkFieldInstruction(complexField.instruction)
+			if kind == "REF" || kind == "PAGEREF" {
+				referenceKind, referenceName = kind, name
+			}
 		}
 		// Fields and tracked changes can span runs. Fail closed for the paragraph.
 		for _, name := range []string{"fldChar", "instrText", "fldSimple", "ins", "del", "moveFrom", "moveTo", "sdt", "rPrChange", "pPrChange"} {
@@ -358,9 +372,13 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				}
 				if r.is("sdt") && reviewable && p.parent == body && !p.has("ins") && !p.has("del") &&
 					!p.has("fldSimple") && !p.has("fldChar") && !p.has("moveFrom") && !p.has("moveTo") {
-					if texts, value := plainControlText(r, root.source); len(texts) != 0 {
-						run.Object.Text, run.Object.Editable = value, true
-						targets[run.ID] = target{node: r, text: value, paragraph: p, kind: "update_control_text", textStories: [][]*node{texts}}
+					if texts, value, bound := plainControlText(r, root.source); len(texts) != 0 {
+						kind := "update_control_text"
+						if bound {
+							kind = "bound_control_text"
+						}
+						run.Object.Text, run.Object.Editable = value, !bound
+						targets[run.ID] = target{node: r, text: value, paragraph: p, kind: kind, textStories: [][]*node{texts}}
 					} else if date, _ := dateControlNodes(r, root.source); date != nil {
 						targets[run.ID] = target{node: r, text: strings.TrimSuffix(date.attr("fullDate"), controlDateSuffix), paragraph: p, kind: "update_control_date"}
 					} else if choice := choiceControlNodes(r, root.source); choice != nil {
@@ -371,7 +389,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					targets[run.ID] = target{node: r, paragraph: p, kind: "hyperlink", linkAnchorEditable: allowed && p.parent == body &&
 						attribute(r, officeRelNS, "id") == "" && strings.TrimSpace(run.Text) != "" && allowPlainHyperlink(r, plainHyperlinkRun)}
 				} else if fieldKind, name := bookmarkFieldTarget(r); name != "" {
-					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: name,
+					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: name, bookmarkReferenceKind: fieldKind,
 						refreshableBookmarkRef: fieldKind == "REF" && !protected[p] && canRefreshBookmarkReference(r, root.source)}
 				} else if run.Object != nil && run.Object.Kind == "date_field" && !protected[p] && dateFieldCache(r, root.source) != nil {
 					run.Object.Editable = true
@@ -426,6 +444,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if complexDate != nil && complexDate.run == r {
 					run.Object = &ObjectInfo{Kind: "date_field", Text: text, Editable: true}
 					targets[run.ID] = target{node: r, paragraph: p, kind: "date_field", complexDate: complexDate}
+				}
+				if referenceName != "" && complexField.run == r {
+					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: referenceName,
+						bookmarkReferenceKind: referenceKind, bookmarkResult: complexField.text, refreshableBookmarkRef: referenceKind == "REF"}
 				}
 				if run.Object != nil && run.Object.ImportedShape != nil && run.Object.ImportedShape.Anchor != nil &&
 					allowed && !protected[r] && p.parent == body {
@@ -562,7 +584,16 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			targets[out.ID] = target{node: p, paragraph: p, text: textContent(p), kind: "update_boundary"}
 		} else if allowed && p.parent == body && props.child("sectPr") != nil {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_section_boundary"}
-		} else if allowed && p.parent == body && out.PageBreakAfter {
+			if splitRun := sectionEndingSplitRun(p, root.source); splitRun != nil {
+				for index := range out.Runs {
+					run := &out.Runs[index]
+					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
+						run.SplitSectionParagraph, t.splitSectionParagraph = true, true
+						targets[run.ID] = t
+					}
+				}
+			}
+		} else if allowed && p.parent == body && (out.PageBreakAfter || out.ColumnBreakAfter) {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_trailing_boundary"}
 		}
 		return out
@@ -577,6 +608,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 	}
 
+	var repeatRanges map[*node]bool
+	var repeatRangesValid bool
 	for index, child := range body.children {
 		switch {
 		case child.is("p"):
@@ -639,11 +672,26 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 							unsupported = true
 						}
 					}
+					if allowCellCaption {
+						markCaptionedCellPictureMoves(cell, c.Paragraphs, protected, targets, root.source)
+					}
 					r.Cells = append(r.Cells, c)
 				}
 				block.Rows = append(block.Rows, r)
 			}
 			blocks = append(blocks, block)
+		case isRepeatSection(child):
+			if repeatRanges == nil {
+				repeatRanges, repeatRangesValid = contentControlRanges(body)
+			}
+			object := projectRepeatSection(child, root.source, repeatRangesValid && !repeatRanges[child])
+			block := Paragraph{ID: id(), Runs: []Run{{ID: id(), Text: strings.Join(object.RepeatSection.Items, "\n"), Object: object}}}
+			if object.RepeatSection.Editable {
+				targets[block.Runs[0].ID] = target{node: child, kind: "repeat_section"}
+			} else {
+				unsupported = true
+			}
+			blocks = append(blocks, Block{ID: block.ID, Type: "paragraph", Paragraph: &block})
 		case child.is("sectPr"):
 		default:
 			unsupported = true

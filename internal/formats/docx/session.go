@@ -167,6 +167,20 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	headers := s.pkg.headerFooterCatalog(targets)
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
+	s.pkg.projectBoundControlEdits(blocks, targetsByID)
+	if s.pkg.protection != "" {
+		for _, block := range blocks {
+			if block.Paragraph == nil {
+				continue
+			}
+			for _, run := range block.Paragraph.Runs {
+				if run.Object != nil && run.Object.RepeatSection != nil {
+					repeat := run.Object.RepeatSection
+					repeat.Editable, repeat.StructuralEditable = false, false
+				}
+			}
+		}
+	}
 	projectLineDeletes(blocks, targetsByID, settings, settingsErr)
 	projectShapeAnchorOffsets(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectTextBoxEdits(blocks, targetsByID, s.pkg.document, settings, settingsErr)
@@ -352,8 +366,30 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var revisionDate string
 	var chartCounts map[string]int
 	var controlIDs map[int64]bool
+	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.RepeatSection != nil && op.Type != "edit_repeat_section" {
+			return nil, fmt.Errorf("unexpected DOCX repeating item operation fields")
+		}
+		if op.Type == "edit_repeat_section" {
+			if len(input.Operations) != 1 || op.SectionID != "" || op.Section != nil || op.Image != nil ||
+				op.Reference != nil || op.Comment != nil || op.Math != nil || op.Table != nil {
+				return nil, fmt.Errorf("DOCX repeating edit must be a single standalone operation")
+			}
+			// Inspection and operation parsing use independent XML trees. The
+			// range and repeat target must be resolved in the same tree.
+			t := targets[op.TargetID]
+			if t.kind != "repeat_section" {
+				return nil, fmt.Errorf("protected or stale DOCX repeating section")
+			}
+			patch, err := s.pkg.editRepeatSection(t.node.parent, t, op)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, patch...)
+			continue
+		}
 		if op.ControlDateFormat != "" && (op.Type != "insert_control_date" || wordNumericDateLayouts[op.ControlDateFormat] == "") {
 			return nil, fmt.Errorf("unsupported DOCX date content control display format")
 		}
@@ -583,17 +619,23 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, updated...)
 			continue
 		}
-		if op.Type == "split_note_paragraph" {
+		if op.Type == "split_note_paragraph" || op.Type == "split_section_paragraph" {
 			if len(input.Operations) != 1 || op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil {
-				return nil, fmt.Errorf("invalid DOCX note paragraph split fields")
+				return nil, fmt.Errorf("invalid DOCX paragraph split fields")
 			}
-			_, noteTargets, _, err := s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
-			if err != nil {
-				return nil, err
+			var edit replacement
+			var err error
+			if op.Type == "split_note_paragraph" {
+				_, noteTargets, _, inspectErr := s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
+				if inspectErr != nil {
+					return nil, inspectErr
+				}
+				edit, err = splitNoteParagraph(s.pkg.document, noteTargets[op.TargetID], op, usedParagraphIDs(root))
+			} else {
+				edit, err = splitSectionEndingParagraph(s.pkg.document, targets[op.TargetID], op, usedParagraphIDs(root))
 			}
-			edit, err := splitNoteParagraph(s.pkg.document, noteTargets[op.TargetID], op, usedParagraphIDs(root))
 			if err != nil {
 				return nil, err
 			}
@@ -856,6 +898,9 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			if !ok || seen[key] || op.Comment == nil || op.Reference != nil || op.Image != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || op.Text != "" || op.ExpectedText != "" || referenceCount >= 32 {
 				return nil, fmt.Errorf("invalid or duplicate DOCX comment operation")
 			}
+			if end := targets[op.Comment.EndRunID]; len(input.Operations) != 1 && end.paragraph != nil && end.paragraph != t.paragraph {
+				return nil, fmt.Errorf("DOCX comments across paragraphs require a single operation")
+			}
 			seen[key] = true
 			changes, err := s.pkg.appendComment(root, t, *op.Comment, actor, targets, parts)
 			if err != nil {
@@ -1080,10 +1125,11 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.Type == "update_boundary" {
 			key := "boundary:" + op.TargetID
 			target, ok := targets[op.TargetID]
+			removeTrailing := op.Boundary == "no_page_after" || op.Boundary == "no_column_after"
 			supported := target.kind == "replace_paragraphs" ||
-				target.kind == "update_boundary" && (op.Boundary == "page_before" || op.Boundary == "no_page_before" || op.Boundary == "no_page_after" || op.Boundary == "remove_section") ||
-				target.kind == "update_trailing_boundary" && op.Boundary == "no_page_after" ||
-				target.kind == "update_section_boundary" && (op.Boundary == "remove_section" || op.Boundary == "no_page_after" || op.Boundary == "move_section_earlier" || op.Boundary == "move_section_later")
+				target.kind == "update_boundary" && (op.Boundary == "page_before" || op.Boundary == "no_page_before" || removeTrailing || op.Boundary == "remove_section") ||
+				target.kind == "update_trailing_boundary" && removeTrailing ||
+				target.kind == "update_section_boundary" && (op.Boundary == "remove_section" || removeTrailing || op.Boundary == "move_section_earlier" || op.Boundary == "move_section_later")
 			if seen[key] || !ok || !supported || op.ExpectedText != "" || op.EndTargetID != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil || op.Paragraphs != nil || op.Text != "" || op.StyleDefinition != nil {
 				return nil, fmt.Errorf("invalid or stale DOCX boundary target")
 			}
@@ -1192,7 +1238,8 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.EndTargetID != "" || op.Paragraphs != nil {
 			return nil, fmt.Errorf("unexpected paragraph fields on text operation")
 		}
-		if !ok || t.kind != op.Type || t.kind == "embedded_preview" || seen[op.TargetID] {
+		bound := op.Type == "update_control_text" && t.kind == "bound_control_text"
+		if !ok || t.kind != op.Type && !bound || t.kind == "embedded_preview" || seen[op.TargetID] {
 			return nil, fmt.Errorf("unsupported, duplicate or stale DOCX target")
 		}
 		seen[op.TargetID] = true
@@ -1209,6 +1256,22 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		}
 		if !validInlineText(op.Text) {
 			return nil, fmt.Errorf("DOCX text exceeds 64 KiB or contains unsupported control characters")
+		}
+		if bound {
+			if boundLeaves == nil {
+				boundLeaves = s.pkg.boundControlLeaves(targets)
+			}
+			leaf, available := boundLeaves[op.TargetID]
+			if !available {
+				return nil, fmt.Errorf("protected or unsupported DOCX bound content control")
+			}
+			if op.Text != t.text {
+				updated, err := leaf.update(op.Text)
+				if err != nil {
+					return nil, err
+				}
+				parts[leaf.part] = updated
+			}
 		}
 		if op.Text == t.text {
 			continue

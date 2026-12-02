@@ -57,21 +57,9 @@ func dateFieldXML(now time.Time, format string) (string, error) {
 		now.UTC().Format(layout) + `</w:t></w:r></w:fldSimple>`, nil
 }
 
-func dateFieldParagraph(paragraph *node) bool {
-	if !paragraph.is("p") || paragraph.parent == nil || !paragraph.parent.is("body") {
-		return false
-	}
-	for _, name := range []string{"delInstrText", "ins", "del", "moveFrom", "moveTo", "pPrChange", "rPrChange"} {
-		if paragraph.has(name) {
-			return false
-		}
-	}
-	return true
-}
-
 func dateFieldCache(field *node, data []byte) *node {
 	layout := dateFieldDisplayLayout(field)
-	if layout == "" || field.parent == nil || !dateFieldParagraph(field.parent) ||
+	if layout == "" || field.parent == nil || !fieldResultParagraph(field.parent) ||
 		field.parent.has("fldChar") || field.parent.has("instrText") || len(field.children) != 1 {
 		return nil
 	}
@@ -80,19 +68,7 @@ func dateFieldCache(field *node, data []byte) *node {
 			return nil
 		}
 	}
-	return numericDateCache(singleDateFieldRun(field.children[0], "t"), layout, data)
-}
-
-func singleDateFieldRun(run *node, kind string) *node {
-	if !run.is("r") || strings.TrimSpace(run.text.String()) != "" ||
-		len(run.children) != 1 && !(len(run.children) == 2 && run.children[0].is("rPr")) {
-		return nil
-	}
-	node := run.children[len(run.children)-1]
-	if node.is(kind) && len(node.children) == 0 {
-		return node
-	}
-	return nil
+	return numericDateCache(singleFieldRun(field.children[0], "t"), layout, data)
 }
 
 func numericDateCache(cache *node, layout string, data []byte) *node {
@@ -117,56 +93,19 @@ type complexDateCache struct {
 	layout string
 }
 
-func findComplexDateCache(paragraph *node, data []byte) *complexDateCache {
-	if len(paragraph.children) < 5 || !paragraph.has("fldChar") || !dateFieldParagraph(paragraph) ||
-		paragraph.has("fldSimple") {
+func findComplexDateCache(field *complexFieldResult, data []byte) *complexDateCache {
+	if field == nil {
 		return nil
 	}
-	// A single field in one body paragraph with direct, separate runs is the
-	// form emitted by Writer. Layout/tracking envelopes and nested fields
-	// continue to use the generic protected-field path.
-	first, count := -1, 0
-	for index, run := range paragraph.children {
-		if run.has("fldChar") {
-			count++
-			if first == -1 {
-				first = index
-			}
-		}
-	}
-	if count != 3 || first+5 > len(paragraph.children) {
-		return nil
-	}
-	runs := paragraph.children[first : first+5]
-	markers := []struct {
-		run  *node
-		kind string
-	}{{runs[0], "begin"}, {runs[2], "separate"}, {runs[4], "end"}}
-	for _, item := range markers {
-		marker := singleDateFieldRun(item.run, "fldChar")
-		if marker == nil || marker.attr("fldCharType") != item.kind || strings.TrimSpace(marker.text.String()) != "" {
-			return nil
-		}
-		for _, attr := range marker.attrs {
-			if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "fldCharType" &&
-				!(attr.Name.Local == "dirty" && item.kind == "begin")) {
-				return nil
-			}
-		}
-	}
-	instruction := singleDateFieldRun(runs[1], "instrText")
-	if instruction == nil || !plainTextAttributes(instruction) {
-		return nil
-	}
-	layout := numericDateInstruction(instruction.text.String())
+	layout := numericDateInstruction(field.instruction)
 	if layout == "" {
 		return nil
 	}
-	cache := numericDateCache(singleDateFieldRun(runs[3], "t"), layout, data)
+	cache := numericDateCache(field.text, layout, data)
 	if cache == nil {
 		return nil
 	}
-	return &complexDateCache{run: runs[3], result: cache, layout: layout}
+	return &complexDateCache{run: field.run, result: cache, layout: layout}
 }
 
 func refreshDateField(data []byte, target target, now time.Time) ([]replacement, error) {

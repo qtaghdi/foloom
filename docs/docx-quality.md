@@ -34,6 +34,18 @@ DOCX_COMPATIBILITY_OUTPUT=/tmp/docx-candidate-unique make docx-compatibility-tes
 실패하여 기존 자료를 덮어쓰지 않습니다. 결과 파일은 사용자 문서가 없는 합성
 자료이며 생성된 출력과 스크린샷은 커밋하지 않습니다.
 
+사용자 XML이 연결된 평문 컨트롤은 표시값과 XML 텍스트, 기존 ID·잠금·관계,
+비대상 ZIP 부분을 대조합니다. 저장 후 두 값이 함께 바뀌는지 확인하고 공유
+저장소, 기존 값 불일치, 보호 범위 요청은 파일과 리비전이 유지되는지 확인합니다.
+Writer가 별도 사본에 보존한 연결도 Foloom에서 다시 편집합니다.
+
+본문 최상위의 데이터 바인딩 없는 반복 구역은 항목 텍스트, 구조 제한 및
+실행 취소를 검사합니다. 복제본에는 고유한 컨트롤·문단 ID가 생기고 기존 항목의
+굵게 표시가 유지됩니다. Chrome 1440·390px와 MCP에서 수정·복제·삭제·실행 취소를
+검증했습니다. LibreOfficeDev Writer 26.8.0.0.alpha0는 재저장할 때 수정한 값과
+복제한 값, 앞뒤 문단을 유지했으나 반복 구역·항목 표식을 제거했습니다. Word의
+저장·재열기 및 데이터 바인딩·복합 항목은 [#301](https://github.com/qtaghdi/foloom/issues/301)에 남아 있습니다.
+
 ## 기능별 지원표
 
 `보존`은 현재 합성 fixture 또는 adapter 검사가 다룬 범위이며 모든 외부 문서에
@@ -42,10 +54,10 @@ DOCX_COMPATIBILITY_OUTPUT=/tmp/docx-candidate-unique make docx-compatibility-tes
 | 기능 | 표시·편집 | 보존·재열기 증거와 남은 범위 |
 | --- | --- | --- |
 | 본문·혼합 run·입력 | 고른 문단의 추가·분리·병합·이동, 혼합 run 선택과 서식 붙여넣기를 지원합니다. Foloom에서 복사한 탭·연속 공백·줄바꿈이 유지됩니다. 새 문단에 Word ID를 저장합니다. | 합성 corpus의 대상 밖 XML과 반복 저장, Chrome의 범위 선택과 macOS 한글 입력을 확인했습니다. 복합 보호 경계, 일본어·중국어 실제 입력기와 모바일 키보드는 추적 중입니다. [#83](https://github.com/qtaghdi/foloom/issues/83), [#85](https://github.com/qtaghdi/foloom/issues/85), [#234](https://github.com/qtaghdi/foloom/pull/234), [#246](https://github.com/qtaghdi/foloom/pull/246) |
-| 글자·문단 서식·스타일 | 지원 글자 서식, 문단 정렬·간격·방향, 문단·글자 스타일과 언어를 지정합니다. 편집 run의 라틴·동아시아 글꼴을 구분해 표시합니다. | 부분 run 변경 뒤 주변 속성과 테마 글꼴 보존을 비교했습니다. 테마 조판과 Word에서의 고급 혼합 서식은 추적 중입니다. [#87](https://github.com/qtaghdi/foloom/issues/87), [#184](https://github.com/qtaghdi/foloom/pull/184), [#198](https://github.com/qtaghdi/foloom/pull/198), [#238](https://github.com/qtaghdi/foloom/pull/238) |
-| 목록·탭 | 글머리·번호·상위 번호를 포함한 다단계 목록과 지원하는 탭 정지점·리더를 편집합니다. | Word 번호 정의와 LibreOffice에서 다시 저장한 복합 목록 번호를 확인했습니다. 기존 복합 하위 항목의 재시작과 목록 조판은 추적 중입니다. [#89](https://github.com/qtaghdi/foloom/issues/89), [#224](https://github.com/qtaghdi/foloom/pull/224), [#226](https://github.com/qtaghdi/foloom/pull/226) |
+| 글자·문단 서식·스타일 | 지원 글자 서식, 문단 정렬·간격·방향, 문단·글자 스타일과 언어를 지정합니다. 편집 run과 가져온 문단·글자 스타일의 라틴·동아시아 글꼴을 따로 지정합니다. | 부분 run 및 스타일을 변경한 뒤 주변 속성과 테마 글꼴, 직접 서식 보존을 비교했습니다. 테마 조판과 Word에서의 고급 혼합 서식은 추적 중입니다. [#87](https://github.com/qtaghdi/foloom/issues/87), [#184](https://github.com/qtaghdi/foloom/pull/184), [#198](https://github.com/qtaghdi/foloom/pull/198), [#238](https://github.com/qtaghdi/foloom/pull/238) |
+| 목록·탭 | 글머리·번호·상위 번호를 포함한 다단계 목록과 지원하는 탭 정지점·리더를 편집합니다. 소수점 탭은 브라우저 언어에 맞춰 표시합니다. | LibreOffice의 복합 목록 재저장과 영문 소수점 탭 위치를 확인했습니다. Chrome 영문·독문 및 390px 화면에서 소수점 위치를 비교했고 미리보기 다운로드는 원본과 바이트 단위로 일치했습니다. 스타일 연계 목록과 복합 탭 조판은 계속 추적합니다. [#89](https://github.com/qtaghdi/foloom/issues/89), [#224](https://github.com/qtaghdi/foloom/pull/224), [#226](https://github.com/qtaghdi/foloom/pull/226) |
 | 표 | 단순 표의 삽입·삭제, 행·열과 높이 등을 변경합니다. 병합·중첩 및 복합 범위가 있는 표의 구조를 보호합니다. | 사각 표의 바뀌지 않은 셀을 비교했고 표로 시작하는 문서의 원본 표를 유지했습니다. [#91](https://github.com/qtaghdi/foloom/issues/91), [#206](https://github.com/qtaghdi/foloom/pull/206) |
-| 그림 | 지원 인라인 그림을 삽입·교체·삭제하고 크기·회전·자르기·대체 텍스트·캡션을 편집합니다. 그림과 번호 캡션을 본문의 지원 위치에서 함께 옮기고 전용 인라인 그림 문단을 정렬하거나 위아래 감싸기로 전환합니다. | media 및 관계 파일과 저장·실행 취소 바이트를 비교했고 LibreOffice에서 캡션 순서, 위아래 감싸기 위치와 인라인 복원을 확인했습니다. 임의 좌표·다른 감싸기·복합 구조는 추적 중입니다. [#92](https://github.com/qtaghdi/foloom/issues/92), [#222](https://github.com/qtaghdi/foloom/pull/222), [#241](https://github.com/qtaghdi/foloom/pull/241), [#251](https://github.com/qtaghdi/foloom/pull/251) |
+| 그림 | 지원 인라인 그림을 삽입·교체·삭제하고 크기·회전·자르기·대체 텍스트·캡션을 편집합니다. 그림과 번호 캡션을 본문과 단순 표의 같은 셀 안에서 함께 옮기고 전용 인라인 그림 문단을 정렬하거나 위아래 감싸기로 전환합니다. | media 및 관계 파일과 저장·실행 취소 바이트를 비교했고 LibreOffice에서 캡션 순서, 위아래 감싸기 위치와 인라인 복원을 확인했습니다. 셀 안 이동은 번호·그림·인접 셀 보존과 실행 취소도 검사합니다. 임의 좌표·다른 감싸기·복합 구조는 추적 중입니다. [#92](https://github.com/qtaghdi/foloom/issues/92), [#222](https://github.com/qtaghdi/foloom/pull/222), [#241](https://github.com/qtaghdi/foloom/pull/241), [#251](https://github.com/qtaghdi/foloom/pull/251) |
 | 용지·구역·머리글·인쇄 | 용지·여백·구역 경계, 지원 머리글·바닥글, 홀짝·첫 페이지, 일부 쪽 번호 설정과 인쇄를 제공합니다. | Chrome·LibreOffice PDF로 명시된 홀짝 구역의 빈 페이지와 뒤 페이지 구분을 확인했습니다. Word 자동 조판과 차이가 날 수 있는 범위는 따로 기록합니다. [#90](https://github.com/qtaghdi/foloom/issues/90), [#93](https://github.com/qtaghdi/foloom/issues/93), [#233](https://github.com/qtaghdi/foloom/pull/233) |
 | 링크·북마크·각주·필드 | 지원 링크·북마크·각주·미주, 일부 상호 참조, 날짜, 제목 목차와 그림·표 목록을 작성하거나 갱신합니다. 기존 내부 링크의 대상을 바꾸고, 번호가 붙은 표 캡션을 작성하거나 지원하는 텍스트 상호 참조의 저장값을 갱신할 수 있습니다. | LibreOffice에서 날짜·목차·번호 목록 및 각주·미주를 재저장했습니다. 복합 참조의 구조 편집과 Word 페이지 번호 재계산은 추적 중입니다. [#95](https://github.com/qtaghdi/foloom/issues/95), [#217](https://github.com/qtaghdi/foloom/pull/217), [#228](https://github.com/qtaghdi/foloom/pull/228), [#236](https://github.com/qtaghdi/foloom/pull/236), [#244](https://github.com/qtaghdi/foloom/pull/244), [#250](https://github.com/qtaghdi/foloom/pull/250), [#253](https://github.com/qtaghdi/foloom/pull/253) |
 | 주석·변경 추적 | 지원 주석과 답글·해결, 텍스트·굵게·문단 정렬의 변경 기록과 수락·거절을 제공합니다. | 지원하는 Word 변경 기록의 마크업과 원래 서식 복원을 비교했습니다. 복합 변경과 외부 편집기 간 위치 보존은 추적 중입니다. [#96](https://github.com/qtaghdi/foloom/issues/96), [#197](https://github.com/qtaghdi/foloom/pull/197), [#202](https://github.com/qtaghdi/foloom/pull/202), [#231](https://github.com/qtaghdi/foloom/pull/231) |

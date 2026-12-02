@@ -34,7 +34,7 @@ func (p *documentPackage) bookmarkNumberText(root *node, index *bookmarkIndex, n
 	numbering := p.projectNumbering(blocks)
 	blockIndex := 0
 	for _, child := range root.child("body").children {
-		if !child.is("p") && !child.is("tbl") {
+		if !isProjectedBodyBlock(child) {
 			continue
 		}
 		block := blocks[blockIndex]

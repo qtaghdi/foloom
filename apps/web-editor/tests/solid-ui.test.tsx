@@ -427,3 +427,42 @@ it('keeps the newly created style selected after a second definition is inserted
   expect(root.querySelector<HTMLSelectElement>('[aria-label="편집할 스타일"]')!.selectedOptions[0]!.textContent).toContain('두 번째');
  }finally{show.mockRestore();close.mockRestore();}
 });
+
+it('edits Latin and East Asian style fonts independently and previews the latest scope',async()=>{
+ const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.open=true;});
+ const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});
+ try{
+  const f=docxFixture({...snapshot,styles:[
+   {id:'Body',name:'Body',kind:'paragraph',editable:true,run:{font:'Body Latin',eastAsiaFont:'Body East'}},
+   {id:'Accent',name:'Accent',kind:'character',editable:true,run:{font:'Accent Latin',eastAsiaFont:'Accent East'}},
+  ]});
+  const root=mount(()=><DocumentApp/>);await settle();
+  button(root,'스타일 정의 편집').click();await settle();
+  const dialog=root.querySelector('dialog[aria-label="스타일 정의 편집"]')!;
+  const control=<T extends HTMLInputElement|HTMLSelectElement>(label:string)=>dialog.querySelector<T>(`[aria-label="${label}"]`)!;
+  const change=async(input:HTMLInputElement|HTMLSelectElement,value:string)=>{
+   input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));await settle();
+  };
+  const scope=control<HTMLSelectElement>('글꼴 적용 범위');
+  const font=control<HTMLInputElement>('글꼴');
+  const east=control<HTMLInputElement>('동아시아 글꼴');
+  expect(east.value).toBe('Body East');
+  await change(scope,'latin');
+  await change(font,'New Latin');
+  expect(font.value).toBe('New Latin');
+  expect(east.value).toBe('Body East');
+  await change(control<HTMLSelectElement>('편집할 스타일'),'Accent');
+  expect(east.value).toBe('Accent East');
+  await change(east,'Scoped East');
+  await change(scope,'all');
+  await change(font,'All Accent');
+  expect(east.value).toBe('All Accent');
+  await change(east,'Final East');
+  button(root,'닫기').click();await settle();
+  button(root,'저장').click();await settle();
+  const body=JSON.parse(f.fetcher.mock.calls.find(([,init])=>init?.method==='POST')![1]!.body as string);
+  expect(body.operations.map((op:any)=>op.styleDefinition.run)).toEqual([
+   {latinFont:'New Latin'},{font:'All Accent',eastAsiaFont:'Final East'},
+  ]);
+ }finally{show.mockRestore();close.mockRestore();}
+});

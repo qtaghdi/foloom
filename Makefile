@@ -3,7 +3,7 @@ GO_TOOLCHAIN ?= go1.25.0
 GO_CACHE ?= /tmp/foloom-go-cache
 XLSX_PERFORMANCE_PROFILE ?= ci
 
-.PHONY: audit build content-check compatibility-test dev docx-compatibility-test docx-verify go-build go-test package-check package-smoke package-test package-verify release-build release-package-test release-verify test verify web-build web-install web-test xlsx-performance-verify xlsx-pre-excel-verify xlsx-safety-verify
+.PHONY: audit build content-check compatibility-test dev docx-compatibility-test office-compatibility-test docx-verify go-build go-test package-check package-smoke package-test package-verify release-build release-package-test release-verify test verify web-build web-install web-test xlsx-performance-verify xlsx-pre-excel-verify xlsx-safety-verify
 
 VERSION ?= 0.1.0-alpha.local
 HOST_OS := $(shell $(GO) env GOOS)
@@ -33,6 +33,9 @@ docx-verify: web-build
 docx-compatibility-test:
 	GOTOOLCHAIN=$(GO_TOOLCHAIN) GOCACHE=$(GO_CACHE) $(GO) test ./internal/formats/docx -run Compatibility -count=1
 	GOTOOLCHAIN=$(GO_TOOLCHAIN) GOCACHE=$(GO_CACHE) $(GO) test ./cmd/foloom -run MailMerge -count=1
+
+office-compatibility-test:
+	FOLOOM_TEST_LIBREOFFICE=1 GOTOOLCHAIN=$(GO_TOOLCHAIN) GOCACHE=$(GO_CACHE) $(GO) test ./internal/officeqa -count=1 -v
 
 go-test:
 	GOTOOLCHAIN=$(GO_TOOLCHAIN) GOCACHE=$(GO_CACHE) $(GO) test ./...

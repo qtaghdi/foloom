@@ -129,7 +129,7 @@ func inspectSections(root *node, session string, revision uint64) []sectionTarge
 		start = end + 1
 	}
 	for _, block := range body.children {
-		if !block.is("p") && !block.is("tbl") {
+		if !isProjectedBodyBlock(block) {
 			continue
 		}
 		if len(out) < 127 {

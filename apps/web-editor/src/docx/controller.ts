@@ -12,14 +12,14 @@ import { StructureDraft } from './structure-draft';
 import { compareParagraphs } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
-import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type SplitNoteParagraphOperation, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
+import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
 
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
 const commentOperations = new Set(['add_comment', 'reply_comment', 'resolve_comment', 'reopen_comment']);
 const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
 
-type StandaloneOperation = EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|SplitNoteParagraphOperation|CompoundListRestartOperation|DefaultTabStopOperation;
+type StandaloneOperation = RepeatSectionOperation| EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|CompoundListRestartOperation|DefaultTabStopOperation;
 type DraftCheckpoint = { lists:Array<[string,ListDefinition]>; standalone?:StandaloneOperation; image?:ImageOperation; boundary?: BoundaryOperation; headerParity?: boolean; sections:Array<[string,SectionFormat]>; styles: Array<[string,StyleDefinition]>; structure: string; drafts: Array<[string, TextOperation]>; selection?: TextSelection };
 export interface DocumentView {
   recovery?(status: RecoveryStatus): void;
@@ -27,10 +27,23 @@ export interface DocumentView {
   history?(controls: HistoryControls): void;
   validation?(message: string): void;
   activity?(entry: ActivityEntry): void;
-  render(snapshot: Snapshot, focus?: DraftFocus, preserveRemoteSelection?: boolean): void;
+  render(snapshot: Snapshot, focus?: DraftFocus, preserveRemoteSelection?: 'history' | 'unchanged-text'): void;
   status(message: string, state: 'pending' | 'committed' | 'failed' | 'conflicted'): void;
   error(message: string, details?: string): void;
   canSave(enabled: boolean): void;
+}
+
+function previewCaptionMove<T>(items:T[], paragraph:(item:T)=>Paragraph|undefined, targetId:string, up:boolean):T[] {
+  const index=items.findIndex(item=>paragraph(item)?.runs.some(run=>run.id===targetId));
+  if(index<0)return items;
+  const image=items[index], caption=items[index+1], neighbor=items[up?index-1:index+2];
+  if(!image||!caption||!neighbor||!paragraph(caption)||!paragraph(neighbor))return items;
+  const picture=paragraph(image)?.runs.find(run=>run.id===targetId)?.picture;
+  if(!(up?picture?.moveCaptionUp:picture?.moveCaptionDown))return items;
+  const reordered=items.slice();
+  if(up) reordered.splice(index-1,3,image,caption,neighbor);
+  else reordered.splice(index,3,neighbor,image,caption);
+  return reordered;
 }
 
 // A failed write is never retried automatically. Keep drafts until the user
@@ -188,16 +201,23 @@ export class DocumentController {
       });
     }
     if(draft?.type==='move_picture_caption_up'||draft?.type==='move_picture_caption_down'){
-      const index=blocks.findIndex(block=>block.type==='paragraph'&&block.paragraph.runs.some(run=>run.id===draft.targetId));
-      const image=blocks[index], caption=blocks[index+1];
-      const picture=image?.type==='paragraph' ? image.paragraph.runs.find(run=>run.id===draft.targetId)?.picture : undefined;
       const up=draft.type==='move_picture_caption_up';
-      const neighbor=blocks[up?index-1:index+2];
-      if(image&&caption&&neighbor&&(up?picture?.moveCaptionUp:picture?.moveCaptionDown)){
-        blocks=blocks.slice();
-        if(up) blocks.splice(index-1,3,image,caption,neighbor);
-        else blocks.splice(index,3,neighbor,image,caption);
-      }
+      const reordered=previewCaptionMove(blocks,block=>block.type==='paragraph'?block.paragraph:undefined,draft.targetId,up);
+      blocks=reordered!==blocks?reordered:blocks.map(block=>{
+        if(block.type!=='table')return block;
+        for(const [rowIndex,row] of block.rows.entries()){
+          for(const [cellIndex,cell] of row.cells.entries()){
+            const paragraphs=previewCaptionMove(cell.paragraphs,paragraph=>paragraph,draft.targetId,up);
+            if(paragraphs===cell.paragraphs)continue;
+            const cells=row.cells.slice();
+            cells[cellIndex]={...cell,paragraphs};
+            const rows=block.rows.slice();
+            rows[rowIndex]={...row,cells};
+            return {...block,rows};
+          }
+        }
+        return block;
+      });
     }
     const defaultTabStop=this.standaloneDraft?.type==='update_default_tab_stop'
       ? this.standaloneDraft.defaultTabStop : snapshot.defaultTabStop;
@@ -229,15 +249,17 @@ export class DocumentController {
   editTable(operation: TableOperation): boolean { return this.editStandalone(operation); }
   pendingStandalone(): boolean { return Boolean(this.standaloneDraft); }
   pendingParagraphSplit(): boolean {
-    return this.standaloneDraft?.type === 'split_note_paragraph' || this.standaloneDraft?.type === 'track_paragraph_break';
+    return this.standaloneDraft?.type === 'split_note_paragraph' ||
+      this.standaloneDraft?.type === 'split_section_paragraph' || this.standaloneDraft?.type === 'track_paragraph_break';
   }
-  splitNoteParagraph(run:Run, offset:number): boolean {
+  splitProtectedParagraph(run:Run, offset:number): boolean {
+    if (run.splitSectionParagraph) return this.stageParagraphSplit('split_section_paragraph',run,offset);
     return Boolean(run.splitNoteParagraph) && this.stageParagraphSplit('split_note_paragraph',run,offset);
   }
   trackParagraphBreak(run:Run, offset:number): boolean {
     return Boolean(run.breakTrackable) && this.stageParagraphSplit('track_paragraph_break',run,offset);
   }
-  private stageParagraphSplit(type:'split_note_paragraph'|'track_paragraph_break',run:Run,offset:number): boolean {
+  private stageParagraphSplit(type:ProtectedParagraphSplit['type']|'track_paragraph_break',run:Run,offset:number): boolean {
     if (offset<=0 || offset>=run.text.length) return false;
     if (typeof Intl.Segmenter==='function' &&
       !Array.from(new Intl.Segmenter().segment(run.text)).some(segment=>segment.index===offset)) return false;
@@ -304,8 +326,11 @@ export class DocumentController {
       const original=styles.get(definition.id),paragraph={...original?.paragraph,...definition.paragraph};
       if(definition.paragraph?.firstLine!==undefined)delete paragraph.hanging;
       if(definition.paragraph?.hanging!==undefined)delete paragraph.firstLine;
+      const run={...(definition.run?.reset?{}:original?.run),...definition.run};
+      if(definition.run?.latinFont)run.font=definition.run.latinFont;
+      if(definition.run?.font)run.eastAsiaFont=definition.run.eastAsiaFont??definition.run.font;
       styles.set(definition.id,{id:definition.id,outlineLevel:original?.outlineLevel,name:definition.name??original?.name??definition.id,kind:definition.kind,editable:original?.editable??true,
-        basedOn:definition.basedOn??original?.basedOn,run:{...(definition.run?.reset?{}:original?.run),...definition.run},paragraph});
+        basedOn:definition.basedOn??original?.basedOn,run,paragraph});
     }
     return [...styles.values()];
   }
@@ -315,7 +340,12 @@ export class DocumentController {
     const paragraph=definition.paragraph?{...previous?.paragraph,...definition.paragraph}:previous?.paragraph;
     if(definition.paragraph?.firstLine!==undefined&&paragraph)delete paragraph.hanging;
     if(definition.paragraph?.hanging!==undefined&&paragraph)delete paragraph.firstLine;
-    this.styleDrafts.set(definition.id,{...previous,...definition,run:definition.run?.reset?definition.run:definition.run?{...previous?.run,...definition.run}:previous?.run,paragraph});
+    const run=definition.run?{...(definition.run.reset?{}:previous?.run),...definition.run}:previous?.run;
+    if(definition.run?.font&&run){
+      if(definition.run.latinFont===undefined)delete run.latinFont;
+      if(definition.run.eastAsiaFont===undefined)delete run.eastAsiaFont;
+    }
+    this.styleDrafts.set(definition.id,{...previous,...definition,run,paragraph});
     this.remember(before);if(!this.blocked)this.view.status('미저장 변경','pending');this.updateSave();return true;
   }
   hasStyleDrafts():boolean {return this.styleDrafts.size>0 || this.pendingOperations().some(op=>op.type==='replace_paragraphs'&&op.paragraphs.some(p=>p.format?.styleId!==undefined||p.runs.some(r=>r.style?.styleId!==undefined)));}
@@ -406,7 +436,8 @@ export class DocumentController {
     try {
       const snapshot = await this.request('/api/docx');
       if (this.disposed) return;
-      const observedHistory = observed?.historyDirection !== undefined && snapshot.revision === observed.revision;
+      const remoteSelection = observed && snapshot.revision === observed.revision
+        ? (observed.historyDirection ? 'history' : 'unchanged-text') : undefined;
       if (observed && this.snapshot && snapshot.revision === observed.revision && observed.actor === 'ai') {
         const changes = compareParagraphs(this.snapshot, snapshot, observed.textOnly===true).slice(0, 60);
         for (const [index, change] of changes.entries()) {
@@ -419,7 +450,7 @@ export class DocumentController {
       this.resetDraft(snapshot);
       this.blocked = false;
       this.view.error('');
-      this.view.render(snapshot, undefined, observedHistory);
+      this.view.render(snapshot, undefined, remoteSelection);
       this.view.status('저장됨', 'committed');
       this.connect(snapshot);
       this.connectRecovery(snapshot);
@@ -443,7 +474,7 @@ export class DocumentController {
     try {
       let snapshot = this.snapshot;
       const draft = this.standaloneDraft;
-      const splitId = draft?.type==='split_note_paragraph'||draft?.type==='track_paragraph_break' ? draft.targetId : undefined;
+      const splitId = this.pendingParagraphSplit() && draft && 'targetId' in draft ? draft.targetId : undefined;
       const splitIndex = splitId ? snapshot.blocks.findIndex(block=>block.type==='paragraph'&&block.paragraph.runs.some(run=>run.id===splitId)) : -1;
       if (hasChanges) {
         if (this.recovery) {

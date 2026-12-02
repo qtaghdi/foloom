@@ -76,10 +76,10 @@ func allowsControlValueEdit(props *node) bool {
 	return valid && (mode == "" || mode == "sdtLocked")
 }
 
-func plainControlText(control *node, data []byte) ([]*node, string) {
+func plainControlText(control *node, data []byte) ([]*node, string, bool) {
 	if !control.is("sdt") || strings.TrimSpace(control.text.String()) != "" ||
 		strings.Contains(string(data[control.start:control.end]), "<!--") {
-		return nil, ""
+		return nil, "", false
 	}
 	props, content := control.child("sdtPr"), control.child("sdtContent")
 	count := 2
@@ -88,19 +88,25 @@ func plainControlText(control *node, data []byte) ([]*node, string) {
 	}
 	if props == nil || content == nil || len(control.children) != count ||
 		strings.TrimSpace(content.text.String()) != "" || countChild(props, "text") != 1 || !allowsControlValueEdit(props) {
-		return nil, ""
+		return nil, "", false
 	}
 	for _, item := range props.children {
 		switch {
 		case item.is("rPr") || item.is("alias") || item.is("tag") || item.is("id") || item.is("placeholder") || item.is("text"):
-		case item.is("lock"):
+		case item.is("lock") || item.is("dataBinding"):
 		case item.name.Space == "http://schemas.microsoft.com/office/word/2012/wordml" &&
 			(item.name.Local == "appearance" || item.name.Local == "color"):
 		default:
-			return nil, ""
+			return nil, "", false
 		}
 	}
-	return plainTextRunNodes(content.children)
+	binding := props.child("dataBinding")
+	if binding != nil && (countChild(props, "dataBinding") != 1 || countChild(props, "id") != 1 ||
+		!bindingUUID.MatchString(binding.attr("storeItemID"))) {
+		return nil, "", false
+	}
+	texts, value := plainTextRunNodes(content.children)
+	return texts, value, binding != nil
 }
 
 func plainTextRunNodes(runs []*node) ([]*node, string) {
