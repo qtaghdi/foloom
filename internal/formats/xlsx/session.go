@@ -188,7 +188,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if isWorksheetOperation(op.Type) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
-		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isChartAuthoringOperation(op.Type) || isTableFilterOperation(op.Type) || isTableManagementOperation(op.Type) || op.Type == "create_pivot") && len(operations) != 1 {
+		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isChartAuthoringOperation(op.Type) || isTableFilterOperation(op.Type) || isTableManagementOperation(op.Type) || isPivotOperation(op.Type)) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("rule, table, pivot and drawing changes require their own operation request")
 		}
 		if err := s.validateOperation(op); err != nil {
@@ -223,15 +223,23 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	tableChange := tableCreation || filterChange || management
 	imageChange := operations[0].Type == "add_image"
 	chartChange := isChartAuthoringOperation(operations[0].Type)
-	pivotChange := operations[0].Type == "create_pivot"
+	pivotChange := isPivotOperation(operations[0].Type)
 	packageChange := ruleChange || tableChange || imageChange || chartChange || pivotChange
 	validationDisplay := s.validationDisplay
 	workingBytes := previous
 	if pivotChange {
-		workingBytes, err = s.createNativePivot(previous, operations[0])
+		op := operations[0]
+		if op.Type == "create_pivot" {
+			workingBytes, err = s.createNativePivot(previous, op)
+		} else {
+			workingBytes, err = s.refreshNativePivot(previous, op.Sheet)
+		}
 		if err != nil {
 			return Snapshot{}, err
 		}
+	}
+	if operations[0].Type == "refresh_pivot" && bytes.Equal(workingBytes, previous) {
+		return s.snapshotLocked(), nil
 	}
 	if chartChange {
 		op := operations[0]
@@ -762,7 +770,7 @@ func introducesFormula(operations []Operation) bool {
 func affectsFormulaResults(operations []Operation) bool {
 	for _, operation := range operations {
 		switch operation.Type {
-		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet", "create_pivot":
+		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet", "create_pivot", "refresh_pivot":
 			return true
 		}
 	}

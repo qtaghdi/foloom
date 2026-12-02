@@ -59,7 +59,7 @@ func projectRestrictedControlEdits(root *node, blocks []Block, targets map[strin
 			}
 			if t.kind == "update_control_date" && !ranges[t.paragraph] {
 				run.Object.Editable = true
-				run.Object.DateControl = &ControlDatePreview{Value: t.text, Format: controlDateFormat}
+				run.Object.DateControl = &ControlDatePreview{Value: t.text, Format: t.node.child("sdtPr").child("date").child("dateFormat").attr("val")}
 			}
 			if t.kind == "update_control_choice" && !ranges[t.paragraph] {
 				if choice := choiceControlNodes(t.node, root.source); choice != nil {

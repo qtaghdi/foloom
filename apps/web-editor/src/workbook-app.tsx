@@ -45,6 +45,6 @@ export function WorkbookApp(props: { client: WorkbookClient; createEngine: Sprea
     chart={{ target: () => controller.ruleTarget(), read: sheet => controller.readChartSources(sheet), write: (operation, revision) => controller.writeWorkbookFeature(operation, revision) }}
     picture={{ target: () => controller.ruleTarget(), create: operation => controller.writeWorkbookFeature(operation) }}
     table={{ target: () => controller.ruleTarget(), create: operation => controller.writeWorkbookFeature(operation) }}
-    pivot={{ target: () => controller.ruleTarget(), read: (sheet, range) => controller.readRangeAtRevision(sheet, range), create: (operation, revision) => controller.writeWorkbookFeature(operation, revision) }}
+    pivot={{ target: () => controller.ruleTarget(), read: (sheet, range) => controller.readRangeAtRevision(sheet, range), create: (operation, revision) => controller.writeWorkbookFeature(operation, revision), refresh: operation => controller.writeWorkbookFeature(operation) }}
     tableFilter={{ target: () => controller.ruleTarget(), read: (sheet, range) => controller.readRangeAtRevision(sheet, range), write: (operation, revision) => controller.writeWorkbookFeature(operation, revision) }}/>;
 }

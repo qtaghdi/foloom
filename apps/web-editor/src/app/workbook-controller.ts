@@ -19,6 +19,7 @@ import type {
   WorkbookChartOperation,
   CreateTableOperation,
   CreatePivotOperation,
+  RefreshPivotOperation,
   TableFilterOperation,
   TableManagementOperation,
 } from '../contracts';
@@ -167,7 +168,7 @@ export class WorkbookController {
     return { charts: objects.charts ?? [], revision };
   }
 
-  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | TableManagementOperation | CreatePivotOperation | AddWorkbookImageOperation | WorkbookChartOperation, expectedRevision?: number): Promise<void> {
+  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | TableManagementOperation | CreatePivotOperation | RefreshPivotOperation | AddWorkbookImageOperation | WorkbookChartOperation, expectedRevision?: number): Promise<void> {
     if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
       this.fileActionBusy || !this.snapshot || !this.engine) throw new Error(source('finishRuleWork'));
     await this.engine.finishEditing?.();
@@ -187,7 +188,7 @@ export class WorkbookController {
     try {
       const result = await this.client.applyOperations(this.revision, [operation]);
       accepted = true;
-      if (!await this.refreshWorksheetPreview(result.workbook, operation.type === 'create_pivot' ? operation.pivot.outputSheet : drawing ? operation.sheet : undefined)) throw new Error(source('ruleSaveRefreshFailed'));
+      if (!await this.refreshWorksheetPreview(result.workbook, operation.type === 'create_pivot' ? operation.pivot.outputSheet : operation.type === 'refresh_pivot' || drawing ? operation.sheet : undefined)) throw new Error(source('ruleSaveRefreshFailed'));
       this.view.showRevision('Saved', this.revision, 'success');
     } catch (error) {
       if (!accepted && error instanceof WorkbookRequestError && error.status === 400) {
@@ -636,6 +637,7 @@ function operationTarget(operation: Exclude<WorkbookOperation, WorksheetOperatio
     return operation.cell;
   }
   if ('tableName' in operation) return operation.tableName;
+  if (operation.type === 'refresh_pivot') return 'A1';
   return `${operation.index}:${operation.index + operation.count - 1}`;
 }
 

@@ -156,18 +156,16 @@ type previewCanvas struct {
 	Background []struct {
 		Properties []struct {
 			Fill []struct {
-				Color []struct {
-					Value     string `xml:"val,attr"`
-					Modifiers string `xml:",innerxml"`
-				} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main srgbClr"`
+				Colors []previewThemeColor `xml:",any"`
 			} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main solidFill"`
 		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bgPr"`
 	} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bg"`
 }
 
 type flatBackground struct {
-	color   string
-	defined bool
+	color, scheme string
+	defined       bool
+	masterMapping bool
 }
 
 // An explicit but unsupported fill stops inheritance. Otherwise the editor
@@ -185,21 +183,35 @@ func previewBackground(canvas []previewCanvas) flatBackground {
 		return result
 	}
 	fill := backgrounds[0].Properties[0].Fill
-	if len(fill) != 1 || len(fill[0].Color) != 1 || strings.TrimSpace(fill[0].Color[0].Modifiers) != "" {
+	if len(fill) != 1 || len(fill[0].Colors) != 1 {
 		return result
 	}
-	result.color = previewRGB(fill[0].Color[0].Value)
+	color := fill[0].Colors[0]
+	if color.XMLName.Space != drawingNS || strings.TrimSpace(color.Inner) != "" {
+		return result
+	}
+	switch color.XMLName.Local {
+	case "srgbClr":
+		result.color = previewRGB(color.Value)
+	case "schemeClr":
+		if themePhysicalSlot(color.Value) || themeMappingSlot(color.Value) {
+			result.scheme = color.Value
+		}
+	}
 	return result
 }
 
 func slideBackground(data []byte) flatBackground {
 	var slide struct {
-		Canvas []previewCanvas `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+		Canvas            []previewCanvas           `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+		ColorMapOverrides []previewColorMapOverride `xml:"http://schemas.openxmlformats.org/presentationml/2006/main clrMapOvr"`
 	}
 	if xml.Unmarshal(data, &slide) != nil {
 		return flatBackground{defined: true}
 	}
-	return previewBackground(slide.Canvas)
+	background := previewBackground(slide.Canvas)
+	background.masterMapping = usesMasterColors(slide.ColorMapOverrides)
+	return background
 }
 
 func previewRGB(value string) string {

@@ -84,7 +84,7 @@ func choiceControlNodes(control *node, data []byte) *controlChoiceInfo {
 	texts, cached := plainTextRunNodes(content.children)
 	// Writer may split one display label at script and punctuation boundaries.
 	// Require the same run formatting in each segment before editing.
-	if len(texts) == 0 || !uniformChoiceDisplay(texts, data) {
+	if len(texts) == 0 || !uniformControlDisplay(texts, data) {
 		return nil
 	}
 	info := &controlChoiceInfo{ControlChoicePreview: ControlChoicePreview{Value: cached}, values: map[string]string{}, list: list, display: texts}
@@ -112,7 +112,7 @@ func choiceControlNodes(control *node, data []byte) *controlChoiceInfo {
 	return info
 }
 
-func uniformChoiceDisplay(texts []*node, data []byte) bool {
+func uniformControlDisplay(texts []*node, data []byte) bool {
 	run := texts[0].parent
 	properties := run.child("rPr")
 	for _, text := range texts[1:] {

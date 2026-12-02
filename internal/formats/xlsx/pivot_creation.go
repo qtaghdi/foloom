@@ -61,6 +61,7 @@ type pivotPair struct{ row, column string }
 type pivotDraft struct {
 	options excelize.PivotTableOptions
 	report  [][]any
+	headers []string
 }
 
 func (s *Session) readPivot(op Operation) (pivotDraft, error) {
@@ -159,6 +160,7 @@ func (s *Session) readPivot(op Operation) (pivotDraft, error) {
 	}
 	rowField, columnField, valueField := headers[spec.Rows-1], headers[spec.Columns-1], headers[spec.Values-1]
 	draft := pivotDraft{
+		headers: headers,
 		options: excelize.PivotTableOptions{
 			Name: "FoloomPivot", DataRange: nativeRange(op.Sheet, op.Range),
 			Rows:           []excelize.PivotTableField{{Data: rowField}},
@@ -197,7 +199,8 @@ func (s *Session) readPivot(op Operation) (pivotDraft, error) {
 	for _, colName := range columnNames {
 		last = append(last, columns[colName])
 	}
-	draft.report = append(draft.report, append(last, total))
+	last = append(last, total)
+	draft.report = append(draft.report, last)
 	end, _ := excelize.CoordinatesToCellName(len(last), len(draft.report))
 	draft.options.PivotTableRange = nativeRange(spec.OutputSheet, fmt.Sprintf("A%d:%s", start, end))
 	return draft, nil
@@ -284,7 +287,7 @@ func insertPivotCache(data []byte, reference []byte) ([]byte, error) {
 	}
 }
 
-func renderPivotReportBlankSheet(sheet []byte, report [][]any) ([]byte, error) {
+func renderPivotReportSheet(sheet []byte, report [][]any, requireEmpty bool) ([]byte, error) {
 	reader := xml.NewDecoder(bytes.NewReader(sheet))
 	depth := 0
 	dataStart, dataEnd := -1, -1
@@ -315,7 +318,7 @@ func renderPivotReportBlankSheet(sheet []byte, report [][]any) ([]byte, error) {
 					return nil, fmt.Errorf("the report destination contains unsupported worksheet metadata")
 				}
 			}
-			if depth == 3 && dataStart >= 0 && dataEnd < 0 {
+			if requireEmpty && depth == 3 && dataStart >= 0 && dataEnd < 0 {
 				return nil, fmt.Errorf("the report destination must contain no cells or custom rows")
 			}
 		case xml.EndElement:
@@ -388,7 +391,7 @@ func (s *Session) createNativePivot(content []byte, op Operation) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	out, err = renderPivotReportBlankSheet(out, draft.report)
+	out, err = renderPivotReportSheet(out, draft.report, true)
 	if err != nil {
 		return nil, err
 	}
@@ -416,6 +419,15 @@ func (s *Session) createNativePivot(content []byte, op Operation) ([]byte, error
 			return nil, err
 		}
 	}
+	additions[pivotTablePath], err = withPivotLayoutMetadata(additions[pivotTablePath], op.Pivot.Filter > 0)
+	if err != nil {
+		return nil, err
+	}
+	additions[pivotTablePath], err = markPivot(additions[pivotTablePath], additions[pivotDefinitionPath], out)
+	if err != nil {
+		return nil, err
+	}
+
 	id, err := attachPivotRelationship(original, generated, pivotWorkbookRels, "pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml", replacements, additions)
 	if err != nil {
 		return nil, err
