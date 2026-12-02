@@ -82,3 +82,10 @@ func TestNativePivotCreatesValuesAndProtectsOtherParts(t *testing.T) {
 		})
 	}
 }
+
+func TestNativePivotPreservesEmptyRowsWithCustomProperties(t *testing.T) {
+	const source = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="3" hidden="1" ht="40" customHeight="1"/></sheetData></worksheet>`
+	if result, err := renderPivotReportBlankSheet([]byte(source), [][]any{{"Label", float64(7)}}); err == nil || result != nil {
+		t.Fatal("custom row metadata must be preserved by refusing this destination")
+	}
+}

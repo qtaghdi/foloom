@@ -315,8 +315,8 @@ func renderPivotReportBlankSheet(sheet []byte, report [][]any) ([]byte, error) {
 					return nil, fmt.Errorf("the report destination contains unsupported worksheet metadata")
 				}
 			}
-			if depth == 4 && dataStart >= 0 && dataEnd < 0 {
-				return nil, fmt.Errorf("the report destination must contain no cells")
+			if depth == 3 && dataStart >= 0 && dataEnd < 0 {
+				return nil, fmt.Errorf("the report destination must contain no cells or custom rows")
 			}
 		case xml.EndElement:
 			if depth == 2 && node.Name.Space == spreadsheetNamespace {
@@ -443,6 +443,9 @@ func (s *Session) createNativePivot(content []byte, op Operation) ([]byte, error
 	types, err := readWorksheetForValidation(original["[Content_Types].xml"])
 	if err != nil {
 		return nil, err
+	}
+	if bytes.Contains(types, []byte(pivotTablePath)) || bytes.Contains(types, []byte(pivotDefinitionPath)) {
+		return nil, fmt.Errorf("existing pivot content type entries will not be replaced")
 	}
 	entries := fmt.Appendf(nil, `<Override xmlns="%s" PartName="/%s" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml"/><Override xmlns="%s" PartName="/%s" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml"/>`,
 		contentTypesNS, pivotTablePath, contentTypesNS, pivotDefinitionPath)
