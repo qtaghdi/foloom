@@ -159,10 +159,9 @@ func (p *documentPackage) updateCheckbox(t target, input *CheckboxEdit) ([]repla
 	if check == nil || check.checked != *input.Expected {
 		return nil, fmt.Errorf("stale or unsupported DOCX checkbox state")
 	}
-	glyph, err := replaceTextNode(p.document, check.glyph, checkboxGlyph(*input.Checked))
-	if err != nil {
-		return nil, err
-	}
+	// A validated glyph is one known Unicode character in an existing text
+	// element. Its opening tag and whitespace policy do not need changing.
+	glyph := replacement{check.glyph.inner, check.glyph.endStart, []byte(checkboxGlyph(*input.Checked))}
 	state := checkboxStateXML(*input.Checked)
 	if check.state != nil {
 		return []replacement{{check.state.start, check.state.end, []byte(state)}, glyph}, nil

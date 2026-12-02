@@ -47,6 +47,11 @@ func TestCheckboxInsertAndNativeStateChange(t *testing.T) {
 	if run.Object.Checkbox == nil || !*run.Object.Checkbox || run.Text != "☒" {
 		t.Fatalf("unexpected checked content control: %+v", run)
 	}
+	expectedXML := strings.Replace(string(originalPart.document), `fcb14:val="0"`, `fcb14:val="1"`, 1)
+	expectedXML = strings.Replace(expectedXML, "☐", "☒", 1)
+	if string(s.pkg.document) != expectedXML {
+		t.Fatal("checking changed XML outside the bit and display glyph")
+	}
 	for _, part := range originalPart.parts {
 		if part.header.Name != "word/document.xml" && !bytes.Equal(part.data, s.pkg.partData(part.header.Name, nil)) {
 			t.Fatalf("the check changed %s", part.header.Name)
