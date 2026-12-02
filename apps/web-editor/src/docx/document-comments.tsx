@@ -5,6 +5,12 @@ import { utf8Length } from './validation';
 
 const paragraphAlignments={start:'시작',center:'가운데',end:'끝',justify:'양쪽'} as const;
 type ParagraphAlignment=keyof typeof paragraphAlignments;
+const commentLocationReasons = {
+  missing_reference:'본문에서 연결된 주석 참조를 찾을 수 없습니다.',
+  ambiguous_markers:'주석 ID에 연결된 표시가 여러 개라 위치를 확인할 수 없습니다.',
+  unsupported_story:'이 주석은 현재 편집기에서 이동할 수 없는 위치에 있습니다.',
+  invalid_range:'저장된 주석 범위가 완전하지 않아 위치를 확인할 수 없습니다.',
+} as const;
 
 export function DocumentComments(props:{
   snapshot?:Snapshot;target?:Paragraph;range?:{target:Paragraph;selection:CommentRange};disabled:boolean;pending:boolean;breakReady:boolean;onTrackBreak:()=>boolean;
@@ -177,6 +183,7 @@ export function DocumentComments(props:{
             </button>
           </Show>
           <Show when={comment.paragraphId}>{id=><button type="button" class={quietButtonClass} onClick={()=>props.onLocate(id())}>주석 위치로 이동</button>}</Show>
+          <Show when={comment.locationUnavailable}>{reason=><p class="text-xs text-slate-600">{commentLocationReasons[reason()]}</p>}</Show>
           <Show when={canComment() && comment.resolutionEditable}>
             <button type="button" class={quietButtonClass} disabled={disabled()} onClick={()=>setReplyTo(id=>id===comment.id?'':comment.id)}>답글 쓰기</button>
           </Show>

@@ -18,14 +18,15 @@ type CommentEdit struct {
 }
 
 type ReviewComment struct {
-	ParentID           string `json:"parentId,omitempty"`
-	Resolved           bool   `json:"resolved,omitempty"`
-	ResolutionEditable bool   `json:"resolutionEditable,omitempty"`
-	ID                 string `json:"id"`
-	Author             string `json:"author"`
-	Date               string `json:"date,omitempty"`
-	Text               string `json:"text"`
-	ParagraphID        string `json:"paragraphId,omitempty"`
+	ParentID            string `json:"parentId,omitempty"`
+	Resolved            bool   `json:"resolved,omitempty"`
+	ResolutionEditable  bool   `json:"resolutionEditable,omitempty"`
+	ID                  string `json:"id"`
+	Author              string `json:"author"`
+	Date                string `json:"date,omitempty"`
+	Text                string `json:"text"`
+	ParagraphID         string `json:"paragraphId,omitempty"`
+	LocationUnavailable string `json:"locationUnavailable,omitempty"`
 }
 
 func (p *documentPackage) commentsPart(changes map[string][]byte) (string, []byte, *node, error) {
@@ -89,32 +90,18 @@ func (p *documentPackage) projectComments(root *node, blocks []Block) []ReviewCo
 			threads[commentParagraphID(attribute(entry, commentExtNS, "paraId"))] = id
 		}
 	}
-	locations := map[string]string{}
-	blockIndex := 0
-	for _, block := range root.child("body").children {
-		if !isProjectedBodyBlock(block) {
-			continue
-		}
-		snapshot := blocks[blockIndex]
-		blockIndex++
-		if snapshot.Paragraph == nil {
-			continue
-		}
-		for _, child := range block.children {
-			if child.is("commentRangeStart") {
-				id := attribute(child, wordNS, "id")
-				if _, exists := locations[id]; exists {
-					locations[id] = ""
-				} else {
-					locations[id] = snapshot.Paragraph.ID
-				}
-			}
-		}
-	}
+	body := root.child("body")
+	locations := projectedCommentParagraphs(body, blocks)
+	markers := documentCommentMarkers(body)
 	counts := map[string]int{}
+	numericCounts := map[int64]int{}
 	for _, comment := range comments.children {
 		if comment.is("comment") {
-			counts[attribute(comment, wordNS, "id")]++
+			id := comment.attr("id")
+			counts[id]++
+			if number, err := strconv.ParseInt(id, 10, 32); err == nil && number >= 0 {
+				numericCounts[number]++
+			}
 		}
 	}
 	out := []ReviewComment{}
@@ -143,8 +130,20 @@ func (p *documentPackage) projectComments(root *node, blocks []Block) []ReviewCo
 				parentID = threads[commentParagraphID(parent)]
 			}
 		}
+		paragraphID, unavailable := "", ""
+		if parentID == "" {
+			switch number, err := strconv.ParseInt(id, 10, 32); {
+			case err != nil || number < 0 || strconv.FormatInt(number, 10) != id:
+				unavailable = "invalid_range"
+			case numericCounts[number] != 1:
+				unavailable = "ambiguous_markers"
+			default:
+				paragraphID, unavailable = projectedCommentLocation(markers[number], locations)
+			}
+		}
 		out = append(out, ReviewComment{ID: reviewText(id, 40), Author: reviewText(attribute(comment, wordNS, "author"), 256), Date: date,
-			Text: reviewText(strings.Join(lines, "\n"), 4000), ParagraphID: locations[id], Resolved: resolved, ResolutionEditable: resolutionEditable, ParentID: parentID})
+			Text: reviewText(strings.Join(lines, "\n"), 4000), ParagraphID: paragraphID, LocationUnavailable: unavailable,
+			Resolved: resolved, ResolutionEditable: resolutionEditable, ParentID: parentID})
 		if len(out) == 100 {
 			break
 		}
