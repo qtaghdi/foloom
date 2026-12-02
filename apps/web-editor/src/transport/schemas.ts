@@ -62,7 +62,11 @@ export const workbookRangeSchema = z.object({
     prompt: z.string().optional(), promptTitle: z.string().optional(),
     date1904: z.boolean().optional(),
   })).optional(),
-  tables: z.array(z.object({ name: z.string(), range: z.string(), style: z.string().optional() })).optional(),
+  tables: z.array(z.object({
+    name: z.string(), range: z.string(), style: z.string().optional(), filterable: z.boolean().optional(),
+    filter: z.object({ column: z.number().int().positive(), values: z.array(z.string()) }).optional(),
+  })).optional(),
+  hiddenRows: z.array(z.number().int().positive()).optional(),
   conditionalRules: z.array(z.object({
     range: z.string(), existingPriority: z.number().int().positive(), priority: z.number().int().positive().optional(),
     operator: z.string(), minimum: z.number(), maximum: z.number().optional(), fill: z.string(),

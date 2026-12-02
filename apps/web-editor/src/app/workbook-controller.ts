@@ -15,7 +15,9 @@ import type {
   WorkbookSnapshot,
   WorksheetOperation,
   RuleOperation,
+  AddWorkbookImageOperation,
   CreateTableOperation,
+  TableFilterOperation,
 } from '../contracts';
 import type { SpreadsheetEngine } from '../spreadsheet-engine';
 import { historyContentChanges } from '../spreadsheet/history-content';
@@ -146,7 +148,7 @@ export class WorkbookController {
     return data;
   }
 
-  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation): Promise<void> {
+  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | AddWorkbookImageOperation): Promise<void> {
     if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
       this.fileActionBusy || !this.snapshot || !this.engine) throw new Error(source('finishRuleWork'));
     await this.engine.finishEditing?.();
@@ -157,12 +159,12 @@ export class WorkbookController {
     this.engine.setHistoryBusy?.(true);
     this.syncHistoryControls();
     this.view.clearError();
-    this.view.showRevision(source(operation.type === 'create_table' ? 'workbookTableSaving' : 'savingWorkbookRule'), this.revision, 'pending');
+    this.view.showRevision(source(operation.type === 'add_image' ? 'workbookPictureSaving' : 'tableName' in operation ? 'workbookTableSaving' : 'savingWorkbookRule'), this.revision, 'pending');
     let accepted = false;
     try {
       const result = await this.client.applyOperations(this.revision, [operation]);
       accepted = true;
-      if (!await this.refreshWorksheetPreview(result.workbook)) throw new Error(source('ruleSaveRefreshFailed'));
+      if (!await this.refreshWorksheetPreview(result.workbook, operation.type === 'add_image' ? operation.sheet : undefined)) throw new Error(source('ruleSaveRefreshFailed'));
       this.view.showRevision('Saved', this.revision, 'success');
     } catch (error) {
       if (!accepted && error instanceof WorkbookRequestError && error.status === 400) {
@@ -610,6 +612,7 @@ function operationTarget(operation: Exclude<WorkbookOperation, WorksheetOperatio
   if ('cell' in operation) {
     return operation.cell;
   }
+  if ('tableName' in operation) return operation.tableName;
   return `${operation.index}:${operation.index + operation.count - 1}`;
 }
 

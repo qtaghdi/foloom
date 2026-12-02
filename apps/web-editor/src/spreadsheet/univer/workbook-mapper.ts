@@ -1,5 +1,5 @@
 import type { ICellData, IWorkbookData } from '@univerjs/core';
-import { LocaleType } from '@univerjs/core';
+import { BooleanNumber, LocaleType } from '@univerjs/core';
 
 import type { CellInput, WorkbookRange, WorkbookSnapshot } from '../../contracts';
 import { parseCellAddress } from '../a1';
@@ -49,6 +49,7 @@ export function toUniverWorkbook(
           rowCount: Math.max(200, dimensions?.rows ?? 0),
           columnCount: Math.max(50, dimensions?.columns ?? 0),
           cellData: toCellData(sheetRanges),
+          rowData: Object.fromEntries(sheetRanges.flatMap(range => (range.hiddenRows ?? []).map(row => [row - 1, { hd: BooleanNumber.TRUE }]))),
           mergeData: toMergeData([...new Set(sheetRanges.flatMap((range) => range.merges ?? []))]),
         },
       ];

@@ -24,6 +24,7 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	ControlLock             string                `json:"controlLock,omitempty"`
 	UnwrapEditable          bool                  `json:"unwrapEditable,omitempty"`
 	MoveShapeUp             bool                  `json:"moveShapeUp,omitempty"`
 	MoveShapeDown           bool                  `json:"moveShapeDown,omitempty"`
@@ -146,7 +147,9 @@ func objectPreview(n *node) *ObjectInfo {
 	case supportedDateInstruction(n):
 		return &ObjectInfo{Kind: "date_field", Text: reviewText(textContent(n), 1024)}
 	case n.is("sdt"):
-		return &ObjectInfo{Kind: "control", Text: reviewText(textContent(n), 1024)}
+		props := n.child("sdtPr")
+		lock, _ := controlLockMode(props)
+		return &ObjectInfo{Kind: "control", Text: reviewText(textContent(n), 1024), Label: reviewText(props.child("alias").attr("val"), 160), ControlLock: lock}
 	case n.is("object") || n.child("object") != nil:
 		return &ObjectInfo{Kind: "embedded"}
 	case n.is("pict") || n.child("pict") != nil:

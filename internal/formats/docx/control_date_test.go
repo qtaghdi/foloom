@@ -138,7 +138,7 @@ func TestDateContentControlRejectsUnsupportedRepresentations(t *testing.T) {
 	for _, tc := range []struct {
 		name, old, replacement string
 	}{
-		{"control locked", "<w:date ", `<w:lock w:val="sdtLocked"/><w:date `},
+		{"both locked", "<w:date ", `<w:lock w:val="sdtContentLocked"/><w:date `},
 		{"content locked", "<w:date ", `<w:lock w:val="contentLocked"/><w:date `},
 		{"binding", "<w:date ", `<w:dataBinding w:xpath="/date"/><w:date `},
 		{"placeholder", "<w:date ", "<w:showingPlcHdr/><w:date "},

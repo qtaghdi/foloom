@@ -23,11 +23,13 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | --- | --- | --- |
 | DOCX 본문과 검토 | 문단·표·서식·목록·구역·참조, 초안 및 저장 이력, 문서 보호, 차트와 수식, Writer 재저장 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 인라인 텍스트 상자 | 지원 상자의 크기 유지, 전용 문단 이동, 상자만 삭제 및 실행 취소, 혼합 문단의 앞뒤 텍스트, Writer의 고정 출력 크기와 대체 표현 유지 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX 콘텐츠 컨트롤 | 날짜·드롭다운에서 삭제 잠금과 값 잠금을 구분하고, 내용 잠금 거절, ID·값 보존과 Writer 분할 텍스트 재편집 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 판본 비교 | 저장된 원본·개정판을 읽어 별도 추적 변경 사본을 만들고 두 파일의 해시, 삭제·삽입 및 자동 대응이 모호한 범위를 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 메일 머지 | 로컬 CLI에서 CSV와 이름 있는 XLSX 시트의 대응을 미리 보고, 중복·누락을 거절한 뒤 100행·64열 범위에서 본문 및 표의 지원 필드 사본을 생성하여 Writer에서 다시 저장 | [DOCX 편집](docx-editing.md) |
 | XLSX 표 계산과 출력 | 셀·수식·격자, 잠긴 셀, 규칙과 표시, 외부 데이터, 실행 취소와 계산 캐시, 인쇄 영역·반복 제목·배율 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | XLSX 유효성과 조건부 서식 | 기존 범위와 겹치는 규칙, 지원 목록·정수·소수 위반, 숫자 비교·RGB 채우기·순위·실행 취소, Calc 재저장 후 범위·조건·색과 순위 비교 | [XLSX 체크리스트](xlsx-release-checklist.md) |
-| XLSX 구조화 표 | 저장된 헤더, 한 표에만 기록되는 범위·열·자동 필터, 겹침 거절, 원본과 관련 없는 표, 실행 취소·다시 실행, Calc 재저장 | [XLSX 체크리스트](xlsx-release-checklist.md) |
+| XLSX 그림 | 기준 셀과 PNG·JPEG 크기, 기존 드로잉이 있는 시트의 쓰기 거절, 다른 시트의 그림·차트 원본과 실행 취소, Calc 재저장 | [형식별 지원표](format-support.md) |
+| XLSX 구조화 표 | 저장된 헤더, 표의 범위·열·텍스트 필터 선택과 해제, 행 숨김, 기존 표 겹침 거절, 실행 취소·다시 실행, Calc 재저장 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | PPTX 편집과 이력 | 슬라이드 순서, 텍스트·개체의 지원 편집, 테마·마스터와 연결 part, 같은 세션의 저장 이력, Impress 재저장 | [PPTX 편집](pptx-editing.md) |
 | PPTX 레이아웃과 발표 | 마스터의 등록 레이아웃을 새 장과 지원 기존 장에 적용, 슬라이드·마스터·노트 원본 부분 비교, 이전·다음 키와 닫을 때 포커스 복귀, 발표자 노트가 관객 창에 나오지 않는지 확인 | [PPTX 편집](pptx-editing.md) |
 | PPTX 슬라이드 PDF | 저장 리비전의 슬라이드 순서·페이지 크기·배경, 원본 해시, 출력에 제외되는 노트·재생 안내와 외부 관계 거부 | [PPTX 편집](pptx-editing.md) |

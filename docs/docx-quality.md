@@ -57,6 +57,10 @@ DOCX_COMPATIBILITY_OUTPUT=/tmp/docx-candidate-unique make docx-compatibility-tes
 DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과 부동 상자는
 쓰기 거절 시 리비전과 바이트가 유지되는지 확인합니다. [#298](https://github.com/qtaghdi/foloom/issues/298)
 
+날짜·드롭다운에서는 삭제 잠금과 값 잠금을 각각 재현합니다. Writer에서
+저장한 사본에서 잠금, ID와 값을 비교하고, Writer가 같은 서식의 여러 텍스트
+구간으로 나눈 드롭다운을 Foloom에서 다시 편집합니다. [#301](https://github.com/qtaghdi/foloom/issues/301)
+
 ## native 검증 절차
 
 1. 공개 또는 저장소 소유 자료만 사용하고 생성 앱·버전·날짜·사용 권한·기능·
