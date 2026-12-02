@@ -427,7 +427,7 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 				continue
 			}
 			if t.kind == "bookmark_ref" {
-				kind, _ := bookmarkFieldTarget(t.node)
+				kind := t.bookmarkReferenceKind
 				key := strings.ToLower(t.text)
 				if kind == "PAGEREF" && names[key] != "" {
 					run.Link = &LinkInfo{Bookmark: names[key], Field: true, PageReference: true}

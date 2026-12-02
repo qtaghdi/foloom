@@ -82,14 +82,14 @@ func TestRefreshBookmarkReferenceRejectsProtectedFields(t *testing.T) {
 		return `<w:p><w:fldSimple w:instr="` + escapeText(code) + `"` + attrs + `><w:r><w:t>` + cache + `</w:t></w:r></w:fldSimple></w:p>`
 	}
 	for name, xml := range map[string]string{
-		"locked":    body + makeField(`REF Source \h`, ` w:fldLock="true"`, "stale"),
-		"external":  body + makeField(`INCLUDETEXT "https://example.com/word.docx"`, "", "stale"),
-		"comment":   body + makeField(`REF Source \h`, "", "stale<!-- keep -->"),
-		"number":    body + makeField(`REF Source \n \h`, "", "stale"),
-		"page":      body + makeField(`PAGEREF Source \h`, "", "stale"),
-		"missing":   body + makeField(`REF Missing \h`, "", "stale"),
-		"ambiguous": body + `<w:p><w:bookmarkStart w:id="2" w:name="source"/><w:bookmarkEnd w:id="2"/></w:p>` + makeField(`REF Source \h`, "", "stale"),
-		"complex":   body + `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>REF Source \h</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>stale</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`,
+		"locked":         body + makeField(`REF Source \h`, ` w:fldLock="true"`, "stale"),
+		"external":       body + makeField(`INCLUDETEXT "https://example.com/word.docx"`, "", "stale"),
+		"comment":        body + makeField(`REF Source \h`, "", "stale<!-- keep -->"),
+		"number":         body + makeField(`REF Source \n \h`, "", "stale"),
+		"page":           body + makeField(`PAGEREF Source \h`, "", "stale"),
+		"missing":        body + makeField(`REF Missing \h`, "", "stale"),
+		"ambiguous":      body + `<w:p><w:bookmarkStart w:id="2" w:name="source"/><w:bookmarkEnd w:id="2"/></w:p>` + makeField(`REF Source \h`, "", "stale"),
+		"locked complex": body + `<w:p><w:r><w:fldChar w:fldCharType="begin" w:fldLock="true"/></w:r><w:r><w:instrText>REF Source \h</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>stale</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			session, filename := withDocument(t, bodyXML(xml))
@@ -106,5 +106,46 @@ func TestRefreshBookmarkReferenceRejectsProtectedFields(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRefreshWriterBookmarkReferencePreservesNativeField(t *testing.T) {
+	const marker = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF Source \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
+	const result = `<w:r><w:rPr><w:i/></w:rPr><w:t>old</w:t></w:r>`
+	const end = `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	const source = `<w:p><w:bookmarkStart w:id="1" w:name="Source"/><w:r><w:t>새 &amp; 값</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>`
+	page := strings.Replace(marker, " REF ", " PAGEREF ", 1) + `<w:r><w:t>7</w:t></w:r>` + end
+	xml := bodyXML(source + `<w:p>` + marker + result + end + `</w:p><w:p>` + page + `</w:p>`)
+	session, filename := withDocument(t, xml)
+	before := fileBytes(t, filename)
+	snap := mustSnapshot(t, session)
+	ref := snap.Blocks[1].Paragraph.Runs[3]
+	pageref := snap.Blocks[2].Paragraph.Runs[3]
+	if ref.Editable || ref.Link == nil || !ref.Link.RefreshNeeded || ref.Text != "새 & 값" || ref.Link.Bookmark != "Source" ||
+		pageref.Link == nil || !pageref.Link.PageReference || pageref.Link.RefreshNeeded || pageref.Text != "7" {
+		t.Fatal("Writer reference links and refresh state were not projected")
+	}
+	apply := func(id string) (Snapshot, error) {
+		return session.Apply(context.Background(), ApplyInput{SessionID: snap.ID, BaseRevision: snap.Revision, Operations: []Operation{
+			{Type: "update_reference", TargetID: id, Reference: &ReferenceEdit{Action: "refresh_bookmark_ref"}},
+		}}, "human")
+	}
+	if _, err := apply(pageref.ID); err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("page field was written by text refresh")
+	}
+	updated, err := apply(ref.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := updated.Blocks[1].Paragraph.Runs[3]
+	if got.Link == nil || got.Link.RefreshNeeded || got.Text != "새 & 값" {
+		t.Fatal("cached value did not update")
+	}
+	if want := strings.Replace(xml, `<w:t>old</w:t>`, `<w:t xml:space="preserve">새 &amp; 값</w:t>`, 1); string(session.pkg.document) != want {
+		t.Fatal("field refresh touched XML other than the cached result")
+	}
+	historyRestore(t, session, "undo")
+	if !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore the exact package")
 	}
 }

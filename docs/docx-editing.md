@@ -1167,6 +1167,12 @@ HTTP·MCP는 북마크 문단 ID와 `reference: { action: "delete_bookmark", boo
 `reference: { action: "refresh_bookmark_ref" }`를 단독 작업으로 보냅니다.
 [Word 참조 필드 갱신](https://support.microsoft.com/en-us/word/some-fields-are-updated-while-other-fields-are-not)을 참고할 수 있습니다.
 
+Writer가 재저장한 단일 본문 복합 REF 또는 PAGEREF도 지원합니다. 저장된
+페이지 값은 그대로 표시하고, 텍스트 표시값은 같은 `참조 표시값 갱신`으로
+저장합니다. 북마크의 이름을 바꾸면 명령의 대상만 바뀝니다. 북마크를
+삭제하면 텍스트 값과 마지막 페이지 값의 run 서식이 유지됩니다. 여러 문단에
+걸친 필드, 잠금, 중첩 및 복합 명령은 보호합니다.
+
 같은 메뉴의 `쪽 번호 상호 참조 삽입`에서 평문 북마크를 선택하면 Word PAGEREF
 필드를 추가합니다. HTTP·MCP는 문단 ID에
 `reference: { action: "insert_bookmark_page_ref", bookmark }`를 적용합니다.
