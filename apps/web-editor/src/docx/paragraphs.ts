@@ -1,5 +1,5 @@
 import type { Paragraph, Snapshot } from './contracts';
-import type { TextPoint } from './selection';
+import { isTextBoundary, type TextPoint, type TextSelection } from './selection';
 
 export function paragraphs(snapshot: Snapshot) {
   return snapshot.blocks.flatMap((block, index) => block.type === 'paragraph'
@@ -39,9 +39,13 @@ export function restoreAnchoredPoint(previous: Snapshot, next: Snapshot, point: 
 function restoreAcrossTextRuns(source: Paragraph, target: Paragraph, point: TextPoint, index: number): TextPoint | null {
   // Formatting can repartition runs without moving the selected text.
   // Keep the original side of a boundary when the new runs still share it.
-  let remaining = source.runs.slice(0,index).reduce((offset,run)=>offset+run.text.length,
+  const offset = source.runs.slice(0,index).reduce((offset,run)=>offset+run.text.length,
     Math.min(point.offset,source.runs[index]!.text.length));
   const preferStart = point.offset===0 && index>0;
+  return pointInRuns(target, offset, preferStart);
+}
+
+function pointInRuns(target: Paragraph, remaining: number, preferStart: boolean): TextPoint | null {
   for (const [i,run] of target.runs.entries()) {
     if (remaining<run.text.length || remaining===run.text.length && (!preferStart || i===target.runs.length-1)) {
       return {runId:run.id,offset:remaining};
@@ -49,6 +53,74 @@ function restoreAcrossTextRuns(source: Paragraph, target: Paragraph, point: Text
     remaining-=run.text.length;
   }
   return null;
+}
+
+type BodyBlock = Snapshot['blocks'][number];
+const bodyParagraph = (block?: BodyBlock) => block?.type === 'paragraph' ? block.paragraph : undefined;
+
+function sameParagraphPosition(a: Paragraph, b?: Paragraph): boolean {
+  return b !== undefined && a.anchor === b.anchor && a.runs.length === b.runs.length &&
+    a.runs.every((run, i) => run.text === b.runs[i]?.text);
+}
+
+function sameBlockPosition(a: BodyBlock, b?: BodyBlock): boolean {
+  if (a.type === 'paragraph') return sameParagraphPosition(a.paragraph, bodyParagraph(b));
+  if (b?.type !== 'table' || b.rows.length !== a.rows.length) return false;
+  return a.rows.every((row, r) => {
+    const cells = b.rows[r]!.cells;
+    return row.cells.length === cells.length && row.cells.every((cell, c) => {
+      const targets = cells[c]!.paragraphs;
+      return targets.length === cell.paragraphs.length && cell.paragraphs.every((p, i) => sameParagraphPosition(p, targets[i]));
+    });
+  });
+}
+
+// This mapping is for committed Undo/Redo. A single new native right anchor,
+// unchanged surrounding blocks and exactly preserved text identify the join.
+// Identical words elsewhere in the document are never used as landmarks.
+export function restoreSplitHistorySelection(previous: Snapshot, next: Snapshot, selection: TextSelection): TextSelection | undefined {
+  if (previous.id !== next.id || next.revision !== previous.revision + 1 ||
+    Math.abs(previous.blocks.length - next.blocks.length) !== 1) return;
+  const wasSplit = previous.blocks.length > next.blocks.length;
+  const longer = wasSplit ? previous : next;
+  const shorter = wasSplit ? next : previous;
+  const longerIndex = indexParagraphs(longer);
+  const shorterIndex = indexParagraphs(shorter);
+  const added = [...longerIndex.byAnchor].filter(([id]) => !shorterIndex.byAnchor.has(id));
+  if (added.length !== 1) return;
+  const extra = added[0]![1];
+  if (!extra) return;
+  const at = longer.blocks.findIndex(block => bodyParagraph(block) === extra.paragraph);
+  if (at < 1) return;
+  const left = bodyParagraph(longer.blocks[at - 1]);
+  const right = extra.paragraph;
+  const joined = bodyParagraph(shorter.blocks[at - 1]);
+  if (!left || !joined || left.anchor !== joined.anchor || left.sectionId !== right.sectionId ||
+    left.anchor && (!longerIndex.byAnchor.get(left.anchor) || !shorterIndex.byAnchor.get(left.anchor)) ||
+    [left, right, joined].some(p => !p.structureEditable || p.pageBreakBefore || p.pageBreakAfter || p.columnBreakAfter ||
+      !p.runs.length || p.runs.some(run => !run.editable))) return;
+  const leftText = paragraphText(left), rightText = paragraphText(right);
+  if (!leftText && !rightText || paragraphText(joined) !== leftText + rightText) return;
+  if (!shorter.blocks.every((block, index) => index === at - 1 || sameBlockPosition(block, longer.blocks[index < at ? index : index + 1]))) return;
+
+  const source = wasSplit ? [left, right] : [joined];
+  let usedJoin = false;
+  const locate = (point: TextPoint) => {
+    const paragraph = source.find(p => p.runs.some(run => run.id === point.runId));
+    if (!paragraph) return restoreAnchoredPoint(previous, next, point, true);
+    const index = paragraph.runs.findIndex(run => run.id === point.runId);
+    if (!isTextBoundary(paragraph.runs[index]!.text, point.offset)) return;
+    usedJoin = true;
+    const offset = paragraph.runs.slice(0, index).reduce((total, run) => total + run.text.length, point.offset);
+    const into = wasSplit ? joined : offset < leftText.length ? left : right;
+    const position = wasSplit ? offset + (paragraph === right ? leftText.length : 0) : offset - (into === right ? leftText.length : 0);
+    const mapped = pointInRuns(into, position, point.offset === 0 && (index > 0 || paragraph === right));
+    if (!mapped) return;
+    const run = into.runs.find(run => run.id === mapped.runId);
+    return run && isTextBoundary(run.text, mapped.offset) ? mapped : undefined;
+  };
+  const anchor = locate(selection.anchor), focus = locate(selection.focus);
+  return usedJoin && anchor && focus ? {anchor, focus} : undefined;
 }
 
 function paragraphText(paragraph: Paragraph): string {

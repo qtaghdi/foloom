@@ -600,6 +600,21 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, edit)
 			continue
 		}
+		if op.Type == "move_smartart_up" || op.Type == "move_smartart_down" {
+			if len(input.Operations) != 1 || !reflect.DeepEqual(op, Operation{Type: op.Type, TargetID: op.TargetID}) {
+				return nil, fmt.Errorf("DOCX SmartArt movement requires a standalone operation")
+			}
+			_, drawingTargets, _, err := inspectDocument(root, s.id, s.revision, s.pkg.styles)
+			if err != nil {
+				return nil, err
+			}
+			edit, err := s.pkg.moveSmartArtPlacement(drawingTargets[op.TargetID], op.Type)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+			continue
+		}
 		if op.Type == "delete_smartart" {
 			if len(input.Operations) != 1 || !reflect.DeepEqual(op, Operation{Type: op.Type, TargetID: op.TargetID}) {
 				return nil, fmt.Errorf("DOCX SmartArt placement deletion requires a standalone operation")

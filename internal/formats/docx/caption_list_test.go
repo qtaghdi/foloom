@@ -87,6 +87,43 @@ func TestInsertCaptionListRejectsUnsupportedCaptionsAndDuplicates(t *testing.T) 
 	}
 }
 
+func TestFigureListIncludesCellCaptionsInBodyOrder(t *testing.T) {
+	cell := captionFixture("그림", figureSequence, "2", "Cell caption")
+	cell = strings.Replace(cell, "<w:fldSimple", `<w:bookmarkStart w:id="8" w:name="FoloomFigure8"/><w:fldSimple`, 1)
+	cell = strings.Replace(cell, "</w:fldSimple>", `</w:fldSimple><w:bookmarkEnd w:id="8"/>`, 1)
+	for _, merged := range []bool{false, true} {
+		properties := ""
+		if merged {
+			properties = `<w:tcPr><w:gridSpan w:val="2"/></w:tcPr>`
+		}
+		table := `<w:tbl><w:tblGrid><w:gridCol w:w="3900"/></w:tblGrid><w:tr><w:tc>` + properties + cell + `</w:tc></w:tr></w:tbl>`
+		session, filename := withDocument(t, bodyXML(`<w:p/>`+captionFixture("그림", figureSequence, "1", "Before")+
+			table+captionFixture("그림", figureSequence, "3", "After")))
+		before := fileBytes(t, filename)
+		view := mustSnapshot(t, session)
+		got, err := session.Apply(context.Background(), ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{
+			{Type: "update_reference", TargetID: view.Blocks[0].ID, Reference: &ReferenceEdit{Action: "insert_figure_list"}},
+		}}, "human")
+		if merged {
+			if err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+				t.Fatal("merged cell caption produced a partial list")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		list := got.Blocks[0].Paragraph.Runs[0].Object
+		if list == nil || list.Text != "그림 1. Before\n그림 2. Cell caption\n그림 3. After" {
+			t.Fatal("caption order is incorrect", list)
+		}
+		historyRestore(t, session, "undo")
+		if !bytes.Equal(before, fileBytes(t, filename)) {
+			t.Fatal("undo did not restore the original list source")
+		}
+	}
+}
+
 func TestUpdateCaptionListPreservesSourceAndIndependentLists(t *testing.T) {
 	ctx := context.Background()
 	toc := func(code, text string) string {

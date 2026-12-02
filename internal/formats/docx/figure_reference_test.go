@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
+	"strings"
 	"testing"
 )
 
@@ -101,5 +102,49 @@ func TestFigureReferencesFollowRenumberingAndKeepCaptionEditable(t *testing.T) {
 	historyRestore(t, reopened, "undo")
 	if !bytes.Equal(fileBytes(t, filename), beforeRenumbering) {
 		t.Fatal("undo did not restore the exact pre-renumbering package")
+	}
+}
+
+func TestWriterCellFigureReferenceProjectsRenumberedBookmark(t *testing.T) {
+	const caption = `<w:p><w:pPr><w:pStyle w:val="Normal"/></w:pPr><w:r><w:t xml:space="preserve">그림 </w:t></w:r>
+<w:bookmarkStart w:id="0" w:name="FoloomFigure1"/><w:r><w:fldChar w:fldCharType="begin"/></w:r>
+<w:r><w:instrText xml:space="preserve"> SEQ Figure \* ARABIC </w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>
+<w:bookmarkEnd w:id="0"/><w:r><w:t>. Cell caption</w:t></w:r></w:p>`
+	const ref = `<w:p><w:r><w:t xml:space="preserve">See cell figure </w:t></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r>
+<w:r><w:instrText xml:space="preserve"> REF FoloomFigure1 \h </w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2</w:t></w:r>
+<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`
+	for _, name := range []string{"resaved", "locked", "duplicate ID"} {
+		t.Run(name, func(t *testing.T) {
+			source := caption
+			tail := ref
+			if name == "locked" {
+				source = strings.Replace(source, `w:fldCharType="begin"`, `w:fldCharType="begin" w:fldLock="1"`, 1)
+			}
+			if name == "duplicate ID" {
+				tail += `<w:p><w:bookmarkStart w:id="0" w:name="Another"/><w:r><w:t>Other</w:t></w:r><w:bookmarkEnd w:id="0"/></w:p>`
+			}
+			s, _ := withDocument(t, bodyXML(`<w:tbl><w:tblGrid><w:gridCol w:w="3900"/></w:tblGrid><w:tr><w:tc>`+
+				source+`</w:tc></w:tr></w:tbl>`+tail))
+			v := mustSnapshot(t, s)
+			var run Run
+			for _, projected := range v.Blocks[1].Paragraph.Runs {
+				if projected.Text == "2" {
+					run = projected
+				}
+			}
+			if name != "resaved" {
+				if run.Link != nil {
+					t.Fatal("protected caption exposed a reference", run)
+				}
+				return
+			}
+			captionID := v.Blocks[0].Rows[0].Cells[0].Paragraphs[0].ID
+			if len(v.Bookmarks) != 1 || v.Bookmarks[0].ParagraphID != captionID || run.Link == nil ||
+				run.Link.Bookmark != "FoloomFigure1" || run.Text != "2" || v.Blocks[0].TableEditable {
+				t.Fatal("Writer reference did not resolve the cell caption", v.Bookmarks, v.Blocks[1].Paragraph.Runs)
+			}
+		})
 	}
 }

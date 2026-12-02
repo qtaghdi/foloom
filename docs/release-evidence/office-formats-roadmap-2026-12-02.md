@@ -168,6 +168,17 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [XLSX 기존 Calc의 Count 새로 고침 #365](https://github.com/qtaghdi/foloom/issues/365) | Calc가 만든 독립 고정 범위 개수 피벗을 Chrome과 MCP에서 새로 고쳤습니다. 기존 캐시에 있는 문자열과 빈 값이 바뀔 때 Count가 3→4→3이 됐고 별도 Sum 39와 빈 그룹의 표시를 유지했습니다. 해당 보고서와 레코드의 필요한 값만 바뀌었으며 Calc 재저장에서 다시 확인했습니다. 공유 캐시·새 캐시 값·수식 입력은 보호했습니다. |
 | [DOCX 페이지 번호 미리보기 #90](https://github.com/qtaghdi/foloom/issues/90) | Chrome 1200px·390px에서 구역 1의 3·4·5와 구역 2의 vii·viii를 표시했습니다. 구역 2를 알파벳 27에서 시작하도록 바꾸자 AA·BB가 표시됐고 저장·재열기·정확한 실행 취소를 확인했습니다. Writer 재저장 PDF에서 같은 쪽 번호와 첫 쪽·홀짝 바닥글이 유지됐습니다. Writer가 조판하는 전체 쪽 수는 브라우저의 명시적 쪽 묶음과 다를 수 있어 NUMPAGES 위치를 별도로 표시합니다. |
 
+## 서식 초안, 표 그림 참조와 SmartArt 이동
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 글자 스타일과 직접 서식 #87](https://github.com/qtaghdi/foloom/issues/87) | Writer가 재저장한 문서의 일부 글자에 스타일을 적용하거나 제거하고 같은 초안에서 직접 서식을 지웠습니다. Chrome 1440px·390px에서 저장값에 스타일 적용과 제거가 모두 남았으며, 이어 쓴 영문과 새 문단의 한글에도 선택한 스타일이 적용됐습니다. Writer 재저장과 PDF에서 글꼴·기울임 및 주변 run을 확인했고 실행 취소로 원본을 복구했습니다. |
+| [DOCX 표 셀 그림 번호 #92 #95](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1200px·390px에서 본문 REF를 작성하고 링크로 표 셀의 캡션에 이동했습니다. MCP에서 그림과 캡션을 같은 셀의 인접 문단 너머로 옮기고 그 앞에 다른 캡션을 삽입해 본문 참조가 1에서 2로 바뀜을 확인했습니다. Writer PDF에 번호 2가 표시됐고, 재저장하며 필드를 분리하고 북마크 ID를 재할당한 사본에서도 Chrome·MCP가 같은 캡션을 찾았습니다. |
+| [DOCX 표 셀 그림 목록 #95](https://github.com/qtaghdi/foloom/issues/95) | 지원 표 셀의 그림 캡션을 Chrome 1200px·390px에서 목록에 추가하고 재열었습니다. MCP에서 문서 앞에 그림 캡션을 하나 추가한 뒤 목록을 갱신해 1·2가 문서 순서대로 표시됐습니다. Writer 재저장 PDF에서 두 항목과 번호를 확인했습니다. 이전 요청과 병합 셀 거절, 실행 취소의 원본 바이트를 확인했습니다. |
+| [DOCX 인라인 SmartArt 이동 #97 #299](https://github.com/qtaghdi/foloom/issues/97) | Word 원본과 Writer 재저장본에서 지원하는 인라인 Basic Process 전용 문단을 Chrome·MCP로 위아래 옮겼습니다. 파트와 관계, 문단 속성, 인접 서식, 8단계와 실행 취소의 원본 바이트를 확인했습니다. Writer PDF의 단계 위치와 재저장본을 비교했습니다. |
+| [DOCX 본문 구조 이력의 선택 #83 #85](https://github.com/qtaghdi/foloom/issues/85) | Chrome 1440px·390px에서 혼합 서식 본문 문단을 나눈 뒤 저장 이력을 오갈 때 역방향 선택을 유지했습니다. Backspace 병합의 실행 취소·다시 실행 뒤 동일한 내용의 두 한글 run 중 둘째 run에 커서가 남았고 그 자리에서 이어 썼습니다. 네 파일을 Writer에서 재저장하고 Foloom에서 다시 열어 서식을 비교했습니다. 실행 취소는 원본 바이트를 복구했습니다. |
+| [XLSX 가로 드롭다운 #361](https://github.com/qtaghdi/foloom/issues/361) | Chrome 1160px·390px에서 같은 시트의 한 행과 다른 시트의 이름이 가리키는 한 행을 사용했습니다. 메뉴는 왼쪽에서 오른쪽으로 옵션을 표시했고, 쉼표가 든 값과 별도로 수정한 가로 원본의 새 값을 선택·저장했습니다. Calc 저장으로 만든 입력과 MCP, 범위·이름 보존 및 원자적인 거절 경로를 비교했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |

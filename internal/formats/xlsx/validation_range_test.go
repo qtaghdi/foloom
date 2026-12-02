@@ -58,9 +58,16 @@ func TestNativeValidationListFollowsSameSheetSource(t *testing.T) {
 }
 
 func TestNativeRangeListAcceptsCalcDefaultListOperands(t *testing.T) {
-	rule := parseSupportedValidation("list", "between", "$H$2:$H$4", "0", true)
-	if rule == nil || rule.SourceRange != "$H$2:$H$4" {
-		t.Fatal("Calc's unused list operands should preserve the local reference")
+	for _, ref := range []string{"$H$2:$H$4", "$H$2:$J$2"} {
+		rule := parseSupportedValidation("list", "between", ref, "0", true)
+		if rule == nil || rule.SourceRange != ref {
+			t.Fatalf("Calc's unused list operands changed the local reference %s", ref)
+		}
+	}
+	for _, ref := range []string{"$A$1:$CW$1", "$H$2:$J$3"} {
+		if parseSupportedValidation("list", "between", ref, "0", true) != nil {
+			t.Fatalf("unsupported local dropdown extent %s", ref)
+		}
 	}
 	if parseSupportedValidation("list", "between", "$H$2:$H$4", "7", true) != nil {
 		t.Fatal("unknown secondary operand must stay outside the supported rule")

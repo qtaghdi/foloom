@@ -585,7 +585,8 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     if (!worksheet) return;
     for (const validation of source.validations ?? []) {
       const key = validationKey(source.sheet, validation);
-      const version = JSON.stringify(validation.namedList?.options ?? null);
+      const list = validation.namedList ?? validation.rangeList;
+      const version = JSON.stringify(list?.options ?? null);
       if (this.appliedValidations.get(key) === version) continue;
       const target = worksheet.getRange(validation.range);
       const options = validationOptions(validation);
@@ -594,8 +595,8 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
 
       if (validation.type === 'list') {
         const rangeSource = parseValidationRange(validation.formula1 ?? '', source.sheet);
-        if (validation.namedList) {
-          builder.requireValueInList(validation.namedList.options, false, !validation.showDropDown);
+        if (list) {
+          builder.requireValueInList(list.options, false, !validation.showDropDown);
           configured = true;
         } else if (rangeSource) {
           const sourceWorksheet = this.workbook?.getSheetByName(rangeSource.sheet);

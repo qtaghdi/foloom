@@ -525,7 +525,7 @@ func (s *Session) addPicturePreviews(blocks []Block, targets map[string]target) 
 						captionFieldsChecked, captionFieldsValid = true, err == nil
 					}
 					info.CaptionEditable = captionFieldsValid && insertCaption
-					info.CaptionReference = captionFieldsValid && info.Caption != "" && !source.pictureCellCaption
+					info.CaptionReference = captionFieldsValid && info.Caption != ""
 				}
 				_, info.Rotation, info.RotationEditable = supportedPictureRotation(inline, s.pkg.document)
 				if crop, _, _ := supportedPictureCrop(inline, s.pkg.document); crop != nil {

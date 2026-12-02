@@ -18,7 +18,7 @@ func markDrawingMoves(root *node, paragraphs map[*node]*Paragraph, protected map
 	safe := func(p *node) bool {
 		view := paragraphs[p]
 		return view != nil && !protected[p] && !ranged[p] && !view.PageBreakBefore && !view.PageBreakAfter &&
-			view.List == nil && view.OutlineLevel == nil && plainVisualParagraphProperties(p)
+			view.List == nil && view.OutlineLevel == nil
 	}
 	isCaptionNeighbor := func(i int) bool {
 		return i >= 0 && i < len(body.children) && drawingCaptionNeighbor(body.children[i], styles)
@@ -40,7 +40,20 @@ func markDrawingMoves(root *node, paragraphs map[*node]*Paragraph, protected map
 		}
 		for _, run := range paragraphs[p].Runs {
 			t := targets[run.ID]
-			if (t.kind != "chart" && (!shapeAllowed || !inlineShapeTarget(t))) || !dedicatedDrawingParagraph(t, root.source) {
+			smartArt := t.kind == "smartart_text"
+			if (t.kind != "chart" && (!shapeAllowed || !smartArt && !inlineShapeTarget(t))) || !dedicatedDrawingParagraph(t, root.source) {
+				continue
+			}
+			validParagraph := func(p *node, isNeighbor bool) bool {
+				if !safe(p) {
+					return false
+				}
+				if smartArt {
+					return !paragraphs[p].ColumnBreakAfter && smartArtMoveParagraph(p, root.source, styles, isNeighbor, paragraphs[p])
+				}
+				return plainVisualParagraphProperties(p) && (!isNeighbor || paragraphs[p].StructureEditable)
+			}
+			if !validParagraph(p, false) {
 				continue
 			}
 			if t.kind == "chart" && !deletableInlineChart(t, root.source) {
@@ -49,10 +62,10 @@ func markDrawingMoves(root *node, paragraphs map[*node]*Paragraph, protected map
 			if t.kind == "update_textbox_text" && !plainInlineTextBox(t, root.source) {
 				continue
 			}
-			if safe(before) && paragraphs[before].StructureEditable && !isCaptionNeighbor(i-2) && whitespaceBetween(root.source, before, p) {
+			if validParagraph(before, true) && !isCaptionNeighbor(i-2) && whitespaceBetween(root.source, before, p) {
 				t.moveUp = before
 			}
-			if safe(after) && paragraphs[after].StructureEditable && !isCaptionNeighbor(i+2) && whitespaceBetween(root.source, p, after) {
+			if validParagraph(after, true) && !isCaptionNeighbor(i+2) && whitespaceBetween(root.source, p, after) {
 				t.moveDown = after
 			}
 			targets[run.ID] = t

@@ -29,13 +29,17 @@ type tableGrid struct {
 }
 
 func simpleTable(table *node) (tableGrid, bool) {
+	return simpleTableExceptCaptionBookmarks(table, nil)
+}
+
+func simpleTableExceptCaptionBookmarks(table *node, captions map[*node]bool) (tableGrid, bool) {
 	var out tableGrid
 	if table == nil || !table.is("tbl") || tableChildCount(table, "tblGrid") != 1 || tableChildCount(table, "tblPr") > 1 {
 		return out, false
 	}
 	for _, protected := range []string{
 		"gridSpan", "vMerge", "hMerge", "ins", "del", "moveFrom", "moveTo", "sdt", "gridBefore", "gridAfter",
-		"tblPrChange", "trPrChange", "tcPrChange", "tblGridChange", "bookmarkStart", "bookmarkEnd",
+		"tblPrChange", "trPrChange", "tcPrChange", "tblGridChange",
 		"commentRangeStart", "commentRangeEnd", "permStart", "permEnd", "sectPr",
 		"customXmlInsRangeStart", "customXmlInsRangeEnd", "customXmlDelRangeStart", "customXmlDelRangeEnd",
 		"moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd",
@@ -43,6 +47,9 @@ func simpleTable(table *node) (tableGrid, bool) {
 		if table.has(protected) {
 			return out, false
 		}
+	}
+	if hasNonCaptionBookmark(table, captions) {
+		return out, false
 	}
 	out.grid = table.child("tblGrid")
 	columns := len(out.grid.children)
@@ -83,6 +90,18 @@ func simpleTable(table *node) (tableGrid, bool) {
 		out.cells = append(out.cells, cells)
 	}
 	return out, len(out.rows) > 0 && len(out.rows) <= maxTableRows && len(out.rows)*columns <= maxTableCells
+}
+
+func hasNonCaptionBookmark(n *node, captions map[*node]bool) bool {
+	if (n.is("bookmarkStart") || n.is("bookmarkEnd")) && !captions[n] {
+		return true
+	}
+	for _, child := range n.children {
+		if hasNonCaptionBookmark(child, captions) {
+			return true
+		}
+	}
+	return false
 }
 
 func tableChildCount(parent *node, name string) int {
