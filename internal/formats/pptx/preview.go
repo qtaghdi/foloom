@@ -13,15 +13,21 @@ import (
 )
 
 type ObjectPreview struct {
-	Kind string    `json:"kind"`
-	Run  int       `json:"run,omitempty"`
-	Text TextStyle `json:"text,omitempty"`
+	Kind        string    `json:"kind"`
+	Run         int       `json:"run,omitempty"`
+	Text        TextStyle `json:"text,omitempty"`
+	Fill        string    `json:"fill,omitempty"`
+	Stroke      string    `json:"stroke,omitempty"`
+	StrokeWidth int       `json:"strokeWidth,omitempty"`
+	TextColor   string    `json:"textColor,omitempty"`
+	FontFamily  string    `json:"fontFamily,omitempty"`
+	Insets      [4]int    `json:"insets,omitempty"`
+	Horizontal  string    `json:"horizontal,omitempty"`
+	Vertical    string    `json:"vertical,omitempty"`
+	NoWrap      bool      `json:"noWrap,omitempty"`
 }
 
-const previousBasicShapeFill = `<a:solidFill><a:srgbClr val="BADFE8"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="15465A"/></a:solidFill></a:ln>`
-
-// Recognize the direct appearance emitted by native authoring. Appearance is
-// independent of editing permission, and unsupported OOXML stays a layout box.
+// Appearance is independent of editing permission. Unsupported OOXML stays a layout box.
 func (tree authoringTree) attachPreview(objects []objectPart, runs []textRun, data []byte) {
 	byID := make(map[uint32]int, len(objects))
 	for i := range objects {
@@ -29,36 +35,32 @@ func (tree authoringTree) attachPreview(objects []objectPart, runs []textRun, da
 	}
 	for _, member := range tree.members {
 		pos, usable := byID[member.id]
-		if !usable || member.kind() == "" {
+		if !usable {
 			continue
 		}
-		body := data[member.span.start:member.span.end]
-		kind := member.kind()
-		if kind == "picture" {
-			if bytes.Contains(body, []byte(`<a:stretch><a:fillRect/></a:stretch></p:blipFill>`)) &&
+		if member.picture {
+			body := data[member.span.start:member.span.end]
+			if member.kind() == "picture" &&
+				bytes.Contains(body, []byte(`<a:stretch><a:fillRect/></a:stretch></p:blipFill>`)) &&
 				!bytes.Contains(body, []byte(`<a:srcRect`)) &&
 				bytes.Contains(body, []byte(`</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>`)) {
-				objects[pos].Preview = &ObjectPreview{Kind: kind}
+				objects[pos].Preview = &ObjectPreview{Kind: "picture"}
 				objects[pos].pictureRelationship = member.embedID
 			}
 			continue
 		}
-		if member.styleValue == nil || !bytes.Contains(body, []byte(`<a:bodyPr wrap="square"/><a:lstStyle/><a:p><a:r>`)) {
+		appearance := member.plainAppearance()
+		if appearance == nil {
 			continue
 		}
-		if kind == "textBox" {
-			if !bytes.Contains(body, []byte(transparentShapeFill+`</p:spPr>`)) {
+		if member.runs > 0 {
+			i := sort.Search(len(runs), func(i int) bool { return runs[i].start >= member.span.start })
+			if i == len(runs) || runs[i].end > member.span.end {
 				continue
 			}
-		} else if !bytes.Contains(body, []byte(basicShapeFill+`</p:spPr>`)) &&
-			!bytes.Contains(body, []byte(previousBasicShapeFill+`</p:spPr>`)) {
-			continue
+			appearance.Run = i + 1
 		}
-		i := sort.Search(len(runs), func(i int) bool { return runs[i].start >= member.span.start })
-		if i == len(runs) || runs[i].end > member.span.end {
-			continue
-		}
-		objects[pos].Preview = &ObjectPreview{Kind: kind, Run: i + 1, Text: *member.styleValue}
+		objects[pos].Preview = appearance
 	}
 }
 
@@ -155,11 +157,18 @@ func directSlideBackground(data []byte) string {
 		return ""
 	}
 	color := properties[0].Fill[0].Color[0]
-	if len(color.Value) != 6 || strings.TrimSpace(color.Modifiers) != "" {
+	if strings.TrimSpace(color.Modifiers) != "" {
 		return ""
 	}
-	if _, err := hex.DecodeString(color.Value); err != nil {
+	return previewRGB(color.Value)
+}
+
+func previewRGB(value string) string {
+	if len(value) != 6 {
 		return ""
 	}
-	return "#" + strings.ToUpper(color.Value)
+	if _, err := hex.DecodeString(value); err != nil {
+		return ""
+	}
+	return "#" + strings.ToUpper(value)
 }

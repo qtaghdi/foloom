@@ -64,6 +64,7 @@ type canvasMember struct {
 	runs       int
 	styles     int
 	extensions bool
+	preview    *plainShapeScan
 }
 
 type authoringTree struct {
@@ -130,6 +131,9 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 				case element.Name.Space == presentationNS && slices.Contains(shapeMemberNames, element.Name.Local):
 					current = &canvasMember{span: textRun{start: start}, picture: element.Name.Local == "pic",
 						blocked: element.Name.Local != "sp" && element.Name.Local != "pic"}
+					if element.Name.Local == "sp" {
+						current.preview = newPlainShapeScan()
+					}
 				case element.Name != (xml.Name{Space: presentationNS, Local: "nvGrpSpPr"}) &&
 					element.Name != (xml.Name{Space: presentationNS, Local: "grpSpPr"}):
 					// Retain the position of alternate or extension content.
@@ -138,6 +142,9 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 			}
 			if current == nil || len(stack) <= 4 {
 				continue
+			}
+			if current.preview != nil {
+				current.preview.visit(stack[4:], element)
 			}
 			switch {
 			case samePath(stack[4:], presentationNS, "nvSpPr", presentationNS, "cNvPr"),

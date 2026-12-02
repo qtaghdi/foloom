@@ -117,22 +117,26 @@
 .presentation-object[data-preview]:is(:hover, :focus-within, [data-focused="true"]) { outline-color: var(--color-teal-800); }
 .presentation-picture { display: block; width: 100%; height: 100%; object-fit: fill; }
 .presentation-native-shape {
+  position: relative;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
   border-style: solid;
-  border-color: #15465a;
-  background: #badfe8;
-  color: black;
   font-family: Arial, sans-serif;
   line-height: 1.15;
-  text-align: start;
-  white-space: pre-wrap;
+  overflow: hidden;
+}
+.presentation-native-shape-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.presentation-native-shape[data-shape="textBox"] { background: transparent; }
-.presentation-native-shape[data-shape="ellipse"] { border-radius: 50%; padding-inline: 14% !important; padding-block: 10% !important; }
+.presentation-native-shape[data-shape="ellipse"] { border-radius: 50%; }
+.presentation-native-shape[data-shape="ellipse"] .presentation-native-shape-text { inset: 14.65%; }
+
 
 .presentation-mode {
   position: fixed;
