@@ -358,3 +358,26 @@ test('DOCX Enter at a heading end uses the imported following style in draft and
     assert.equal(draft.operations()[0].paragraphs[1].styleDefaults, undefined);
   }
 });
+
+test('DOCX repeated Enter at paragraph start leaves native identity and caret with existing content', () => {
+  const {StructureDraft} = loadModule(resolve(root, 'src/docx/structure-draft.ts'), {});
+  const runs = [
+    {id:'r1', text:'Project ', editable:true, bold:true, italic:false},
+    {id:'r2', text:'한글', editable:true, bold:false, italic:true},
+  ];
+  const original = {id:'p1', anchor:'00000042', structureEditable:true, runs};
+  const file = {...snapshot, blocks:[{id:original.id,type:'paragraph',paragraph:original}]};
+  const draft = new StructureDraft(file);
+  const start = {runId:'r1',offset:0};
+  for (let count=0; count<2; count++) {
+    const focus = draft.replace({anchor:start,focus:start}, '\n', false, undefined, true);
+    assert.deepEqual([focus?.runId,focus?.start,focus?.end], ['r1',0,0]);
+  }
+  const paragraphs = JSON.parse(JSON.stringify(draft.snapshot())).blocks.map(block=>block.paragraph);
+  assert.deepEqual(paragraphs.map(p=>p.anchor), [undefined,undefined,'00000042']);
+  assert.deepEqual(paragraphs.map(p=>p.runs.map(r=>r.text)), [[''],[''],['Project ','한글']]);
+  assert.deepEqual(paragraphs[2].runs.map(r=>r.id), ['r1','r2']);
+  const planned = JSON.parse(JSON.stringify(draft.operations()))[0].paragraphs;
+  assert.deepEqual(planned.map(p=>p.newIdentity), [true,true,undefined]);
+  assert.deepEqual(planned[2].runs.map(r=>r.sourceId), ['r1','r2']);
+});
