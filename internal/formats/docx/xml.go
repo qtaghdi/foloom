@@ -572,7 +572,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 								if xLimit != nil && yLimit != nil && y != nil && importedX <= *xLimit && *y <= *yLimit {
 									picture.picturePlacement = "floating_offset"
 									picture.importedPictureOffset = imported
-									picture.pictureOffsetLimit = xLimit
+									picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = xLimit, yLimit
 								}
 							} else {
 								picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = xLimit, yLimit

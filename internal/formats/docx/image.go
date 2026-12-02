@@ -25,7 +25,7 @@ const (
 
 type ImageEdit struct {
 	HorizontalOffsetEMU *int       `json:"horizontalOffsetEmu,omitempty" jsonschema:"Distance in EMUs from the current column left edge for floating_offset"`
-	VerticalOffsetEMU   *int       `json:"verticalOffsetEmu,omitempty" jsonschema:"Distance in EMUs below the picture paragraph for floating_offset, from 0 to 635000. Omit for a horizontal-only imported anchor"`
+	VerticalOffsetEMU   *int       `json:"verticalOffsetEmu,omitempty" jsonschema:"Distance in EMUs below the picture paragraph for floating_offset, from 0 to 635000. When omitted, an imported anchor keeps its current vertical offset"`
 	Placement           string     `json:"placement,omitempty" jsonschema:"inline, floating_left, floating_center, floating_right, floating_offset, square_left, or square_right"`
 	Align               string     `json:"align,omitempty" jsonschema:"start, center, or end for a dedicated inline picture paragraph"`
 	Rotation            *int       `json:"rotation,omitempty" jsonschema:"Degrees clockwise. Supported values are 0, 90, 180, and 270"`
