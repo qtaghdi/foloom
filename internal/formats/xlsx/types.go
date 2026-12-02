@@ -36,14 +36,19 @@ type Range struct {
 	HiddenRows            []int                     `json:"hiddenRows,omitempty"`
 }
 
-type NamedValidationList struct {
-	Name    string   `json:"name"`
+type ValidationRangeList struct {
 	Sheet   string   `json:"sheet"`
 	Range   string   `json:"range"`
 	Options []string `json:"options"`
 }
 
+type NamedValidationList struct {
+	Name string `json:"name"`
+	ValidationRangeList
+}
+
 type DataValidation struct {
+	RangeList        *ValidationRangeList `json:"rangeList,omitempty"`
 	NamedList        *NamedValidationList `json:"namedList,omitempty"`
 	Range            string               `json:"range"`
 	Type             string               `json:"type"`

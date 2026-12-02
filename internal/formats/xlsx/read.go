@@ -108,13 +108,16 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 					if names == nil {
 						names = namedValidationSources(s.file)
 					}
-					named, known := names[strings.ToLower(parsed.SourceName)]
-					target, targetErr := validationRef(ref)
-					if known && targetErr == nil && (named.source.sheet != sheet || !target.intersects(named.source.rect)) {
-						options, optionsErr := s.readRuleSource(named.source.sheet, named.source.rect, nil)
-						if optionsErr == nil {
-							view.NamedList = &NamedValidationList{named.name, named.source.sheet, named.source.ref, options}
+					if named, known := names[strings.ToLower(parsed.SourceName)]; known {
+						if list := s.validationRangeList(sheet, ref, named.source); list != nil {
+							view.NamedList = &NamedValidationList{Name: named.name, ValidationRangeList: *list}
 						}
+					}
+				}
+				if parsed != nil && parsed.SourceRange != "" {
+					source, _ := resolveRuleSource(sheet, *parsed, nil)
+					if source.rect.c1 < source.rect.c2 {
+						view.RangeList = s.validationRangeList(sheet, ref, source)
 					}
 				}
 				result = append(result, view)
@@ -122,6 +125,18 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 		}
 	}
 	return result, nil
+}
+
+func (s *Session) validationRangeList(sheet, ref string, source validationSource) *ValidationRangeList {
+	target, err := validationRef(ref)
+	if err != nil || (source.sheet == sheet && target.intersects(source.rect)) {
+		return nil
+	}
+	options, err := s.readRuleSource(source.sheet, source.rect, nil)
+	if err != nil {
+		return nil
+	}
+	return &ValidationRangeList{Sheet: source.sheet, Range: source.ref, Options: options}
 }
 
 // Excelize decodes the usual XML entities but leaves numeric references in

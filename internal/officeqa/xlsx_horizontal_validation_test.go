@@ -53,7 +53,7 @@ func TestCalcResavesHorizontalValidationSources(t *testing.T) {
 			t.Fatalf("blank direct-list targets were omitted from preview: %+v", shape)
 		}
 	}
-	validate := func(book *xlsx.Session, name, ref, direct string, values []string) {
+	validate := func(book *xlsx.Session, name, ref, direct string, values, directValues []string) {
 		t.Helper()
 		named, err := book.ReadRange("Sheet1", "B2")
 		if err != nil || len(named.Validations) != 1 {
@@ -68,8 +68,12 @@ func TestCalcResavesHorizontalValidationSources(t *testing.T) {
 		if err != nil || len(rangeRule.Validations) != 1 || rangeRule.Validations[0].Formula1 != direct {
 			t.Fatalf("unexpected direct validation: %+v %v", rangeRule.Validations, err)
 		}
+		list := rangeRule.Validations[0].RangeList
+		if list == nil || list.Sheet != "Sheet1" || list.Range != direct || !slices.Equal(list.Options, directValues) {
+			t.Fatalf("unexpected direct source projection: %+v", list)
+		}
 	}
-	validate(session, "ValidTeams", "$A$1:$C$1", "$H$2:$J$2", []string{"North", "South", "West, Central"})
+	validate(session, "ValidTeams", "$A$1:$C$1", "$H$2:$J$2", []string{"North", "South", "West, Central"}, []string{"Jan", "Feb", "March"})
 	denied := func(ops ...xlsx.Operation) {
 		t.Helper()
 		revision := session.Snapshot().Revision
@@ -98,7 +102,7 @@ func TestCalcResavesHorizontalValidationSources(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	validate(session, "ValidTeams", "$A$1:$C$1", "$H$2:$J$2", []string{"North", "South", "Central"})
+	validate(session, "ValidTeams", "$A$1:$C$1", "$H$2:$J$2", []string{"North", "South", "Central"}, []string{"Jan", "Feb", "Apr"})
 
 	before := xlsxZIPParts(t, documentBytes(t, first))
 	applyWorkbook(t, session, xlsx.Operation{Type: "set_data_validation", Sheet: "Sheet1", Range: "B2:B5",
@@ -116,7 +120,7 @@ func TestCalcResavesHorizontalValidationSources(t *testing.T) {
 	}
 
 	reopened := openWorkbook(t, resaveWithLibreOffice(t, executable, first, "xlsx:Calc MS Excel 2007 XML"))
-	validate(reopened, "OtherTeams", "$A$2:$B$2", "$H$2:$I$2", []string{"East", "West, Central"})
+	validate(reopened, "OtherTeams", "$A$2:$B$2", "$H$2:$I$2", []string{"East", "West, Central"}, []string{"Jan", "Feb"})
 	checkCell(t, reopened, "Sheet1", "A6", "Apr")
 	checkCell(t, reopened, "Sheet1", "B2", "Central")
 }
