@@ -1,4 +1,5 @@
 import type { SectionFormat,SectionInfo,HeaderFooterInfo } from './contracts';
+import { formatListNumber } from './lists';
 
 export const defaultHeaderFooterDistance = 720;
 
@@ -67,6 +68,7 @@ export type PreviewPageLayout = {
  variant:HeaderFooterInfo['variant'];
  blankBefore:boolean;
  number:number;
+ pageLabel?:string;
 };
 
 export function previewPageLayout(
@@ -78,6 +80,7 @@ export function previewPageLayout(
  let ordinal=0;
  let nextNumber: number|undefined=1;
  let physicalOrderKnown=true;
+ let logicalFlowKnown=true;
  let number=0;
  return pages.map((section,index)=>{
   const first=index===0||section?.id!==previous;
@@ -95,16 +98,23 @@ export function previewPageLayout(
      nextNumber=undefined;
     }
    }
-   if(section?.pageNumberStart!==undefined)nextNumber=section.pageNumberStart;
+   if(section?.pageNumberStart!==undefined){
+    nextNumber=section.pageNumberStart;
+    logicalFlowKnown=true;
+   }
    else if(blankBefore&&nextNumber!==undefined)nextNumber++;
   }
   previous=section?.id;
   ordinal++;
+  if(!section?.simplePageFlow)logicalFlowKnown=false;
+  const format=section?.pageNumberFormat||'decimal';
+  const pageLabel=logicalFlowKnown&&nextNumber!==undefined&&nextNumber<=2147483647&&format!=='bullet'
+   ? formatListNumber(nextNumber,format) : undefined;
   const pageNumber=nextNumber??ordinal;
   if(nextNumber!==undefined)nextNumber++;
   const variant=first&&section?.firstPage ? 'first' : evenAndOddHeaders&&pageNumber%2===0 ? 'even' : 'default';
   number+=blankBefore?2:1;
-  return {section,variant,blankBefore,number};
+  return {section,variant,blankBefore,number,pageLabel};
  });
 }
 

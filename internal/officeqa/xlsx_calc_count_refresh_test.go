@@ -1,0 +1,140 @@
+package officeqa
+
+import (
+	"bytes"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/qtaghdi/foloom/internal/formats/xlsx"
+	"github.com/xuri/excelize/v2"
+)
+
+func TestCalcRefreshesFixedTextCountInPlace(t *testing.T) {
+	executable := requireLibreOffice(t)
+	source := filepath.Join(t.TempDir(), "Fixed text count.xlsx")
+	workbook := excelize.NewFile()
+	for _, sheet := range []string{"Count", "Other"} {
+		if _, err := workbook.NewSheet(sheet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data := [][]any{
+		{"Team", "Region", "Ticket", nil, "Group", "Market", "Units"},
+		{"A", "East", "open", nil, "A", "East", 12},
+		{"A", "West", nil, nil, "B", "West", 27},
+		{"B", "East", "hold"},
+		{"B", "West", "open"},
+		{"C", "East", nil},
+		{"C", "West", nil},
+	}
+	for i, row := range data {
+		if err := workbook.SetSheetRow("Sheet1", "A"+strconv.Itoa(i+1), &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := workbook.SaveAs(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := workbook.Close(); err != nil {
+		t.Fatal(err)
+	}
+	author := openWorkbook(t, source)
+	for _, input := range []struct{ sheet, bounds, aggregate string }{{"Count", "A1:C7", "count"}, {"Other", "E1:G3", "sum"}} {
+		applyWorkbook(t, author, xlsx.Operation{Type: "create_pivot", Sheet: "Sheet1", Range: input.bounds,
+			Pivot: &xlsx.PivotSpec{OutputSheet: input.sheet, Rows: 1, Columns: 2, Values: 3, Aggregate: input.aggregate}})
+	}
+	native := resaveWithLibreOffice(t, executable, source, "xlsx:Calc MS Excel 2007 XML")
+	book := openWorkbook(t, native)
+	checkCell(t, book, "Count", "D6", "3")
+	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Count"}
+	denied := func(op xlsx.Operation) {
+		t.Helper()
+		before, revision := documentBytes(t, native), book.Snapshot().Revision
+		if _, err := book.Apply(revision, "office-qa", []xlsx.Operation{op}); err == nil {
+			t.Fatalf("accepted unsupported native Count operation %s", op.Type)
+		}
+		if book.Snapshot().Revision != revision || !bytes.Equal(before, documentBytes(t, native)) {
+			t.Fatal("rejected operation changed the file or revision")
+		}
+	}
+	denied(xlsx.Operation{Type: "configure_pivot", Sheet: "Count", Pivot: &xlsx.PivotSpec{Rows: 2, Columns: 1, Values: 3, Aggregate: "count"}})
+	applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C3", Value: "unused new ticket"})
+	denied(refresh)
+	applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C3", Value: "hold"})
+
+	before, revision := documentBytes(t, native), book.Snapshot().Revision
+	parts := xlsxZIPParts(t, before)
+	verifyCountRecordAliasRefusal(t, before)
+	applyWorkbook(t, book, refresh)
+	checkCell(t, book, "Count", "C3", "1")
+	checkCell(t, book, "Count", "D6", "4")
+	checkCell(t, book, "Count", "D5", "")
+	checkCell(t, book, "Other", "D5", "39")
+	after := xlsxZIPParts(t, documentBytes(t, native))
+	var records, worksheet string
+	if len(parts) != len(after) {
+		t.Fatal("Count refresh changed package inventory")
+	}
+	for name, data := range parts {
+		if bytes.Equal(data, after[name]) {
+			continue
+		}
+		if name == "xl/worksheets/sheet2.xml" {
+			worksheet = name
+		} else if strings.HasPrefix(name, "xl/pivotCache/pivotCacheRecords") && records == "" {
+			records = name
+		} else {
+			t.Fatalf("Count refresh changed unrelated part %s", name)
+		}
+	}
+	if records == "" || worksheet == "" {
+		t.Fatal("Count refresh did not update both report cells and its cache records")
+	}
+	style := regexp.MustCompile(`<c r="C3" s="([0-9]+)"/>`).FindSubmatch(parts[worksheet])
+	if len(style) == 0 || !bytes.Contains(after[worksheet], []byte(`<c r="C3" s="`+string(style[1])+`" t="n"><v>1</v></c>`)) {
+		t.Fatal("Count refresh did not retain the existing style when filling a blank result")
+	}
+	if _, err := book.RestoreHistory(revision+1, "office-qa", "undo"); err != nil || !bytes.Equal(before, documentBytes(t, native)) {
+		t.Fatalf("exact Count refresh undo failed: %v", err)
+	}
+	applyWorkbook(t, book, refresh)
+	applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C4", Value: nil})
+	applyWorkbook(t, book, refresh)
+	checkCell(t, book, "Count", "B4", "")
+	checkCell(t, book, "Count", "D6", "3")
+	reopened := openWorkbook(t, resaveWithLibreOffice(t, executable, native, "xlsx:Calc MS Excel 2007 XML"))
+	checkCell(t, reopened, "Count", "C3", "1")
+	checkCell(t, reopened, "Count", "B4", "")
+	checkCell(t, reopened, "Count", "D6", "3")
+	checkCell(t, reopened, "Other", "D5", "39")
+}
+
+func verifyCountRecordAliasRefusal(t *testing.T, content []byte) {
+	t.Helper()
+	parts := xlsxZIPParts(t, content)
+	var target string
+	for name, data := range parts {
+		if strings.HasPrefix(name, "xl/pivotCache/pivotCacheDefinition") && bytes.Contains(data, []byte(`ref="A1:C7"`)) {
+			target = strings.Replace(strings.TrimPrefix(name, "xl/"), "Definition", "Records", 1)
+		}
+	}
+	if target == "" {
+		t.Fatal("expected to find the native Count records")
+	}
+	const rels = "xl/_rels/workbook.xml.rels"
+	parts[rels] = bytes.Replace(parts[rels], []byte("</Relationships>"),
+		[]byte(`<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="`+target+`"/></Relationships>`), 1)
+	aliased := filepath.Join(t.TempDir(), "aliased-count.xlsx")
+	writeXLSXZIPParts(t, aliased, parts)
+	book := openWorkbook(t, aliased)
+	before, revision := documentBytes(t, aliased), book.Snapshot().Revision
+	if _, err := book.Apply(revision, "office-qa", []xlsx.Operation{{Type: "refresh_pivot", Sheet: "Count"}}); err == nil || !strings.Contains(err.Error(), "exclusively linked local cache records") {
+		t.Fatalf("expected aliased Count records refusal, got %v", err)
+	}
+	if book.Snapshot().Revision != revision || !bytes.Equal(before, documentBytes(t, aliased)) {
+		t.Fatal("aliased Count refresh changed the workbook")
+	}
+}

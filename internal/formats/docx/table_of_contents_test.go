@@ -230,9 +230,29 @@ const writerPaginatedTOC = `<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:va
 const writerPaginatedHeadings = `<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:bookmarkStart w:id="1" w:name="FirstLink"/><w:r><w:t>First &amp; edited</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>
 <w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:bookmarkStart w:id="2" w:name="_Toc123"/><w:r><w:t>Second edited</w:t></w:r><w:bookmarkEnd w:id="2"/></w:p>`
 
+const tocNestedPage = `</w:r><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>
+<w:r><w:instrText xml:space="preserve"> PAGE</w:instrText></w:r>
+<w:r><w:instrText xml:space="preserve">REF _Toc123 \h \* MERGEFORMAT </w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:noProof/></w:rPr><w:t>4</w:t></w:r>
+<w:r><w:fldChar w:fldCharType="end"/>`
+
+func paginatedTOCWithNestedPage() string {
+	cache := strings.Replace(writerPaginatedTOC, `<w:tab/><w:t>4</w:t>`, `<w:tab/>`+tocNestedPage, 1)
+	cache = strings.Replace(cache, `<w:sdtPr>`, `<w:sdtPr><w:id w:val="-1024"/>`, 1)
+	return strings.Replace(cache, "</w:hyperlink>\n<w:r><w:fldChar w:fldCharType=\"end\"/>",
+		"</w:hyperlink></w:p>\n<w:p><w:r><w:fldChar w:fldCharType=\"end\"/>", 1)
+}
+
 func TestWriterPaginatedTableOfContentsRefreshesLinkedLabelsOnly(t *testing.T) {
+	for name, cache := range map[string]string{"plain page": writerPaginatedTOC, "nested PAGEREF": paginatedTOCWithNestedPage()} {
+		t.Run(name, func(t *testing.T) { checkPaginatedTOCLabelRefresh(t, cache) })
+	}
+}
+
+func checkPaginatedTOCLabelRefresh(t *testing.T, cache string) {
+	t.Helper()
 	ctx := context.Background()
-	session, path := withDocument(t, bodyXML(writerPaginatedTOC+writerPaginatedHeadings))
+	session, path := withDocument(t, bodyXML(cache+writerPaginatedHeadings))
 	before := fileBytes(t, path)
 	beforeXML := bytes.Clone(session.pkg.document)
 	v := mustSnapshot(t, session)
@@ -268,14 +288,19 @@ func TestWriterPaginatedTableOfContentsRefreshesLinkedLabelsOnly(t *testing.T) {
 }
 
 func TestWriterPaginatedTableOfContentsProtectsUnsafeEntry(t *testing.T) {
+	nested := paginatedTOCWithNestedPage()
 	for name, content := range map[string]string{
 		"enclosing field": `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> IF 1 = 1 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>` + writerPaginatedTOC +
 			`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` + writerPaginatedHeadings,
-		"missing target":   strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="Missing"`, 1) + writerPaginatedHeadings,
-		"ambiguous target": writerPaginatedTOC + strings.Replace(writerPaginatedHeadings, `w:name="_Toc123"`, `w:name="FirstLink"`, 1),
-		"external link":    strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="FirstLink" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"`, 1) + writerPaginatedHeadings,
-		"locked field":     strings.Replace(writerPaginatedTOC, `w:fldCharType="begin"`, `w:fldCharType="begin" w:fldLock="true"`, 1) + writerPaginatedHeadings,
-		"protected source": writerPaginatedTOC + strings.Replace(writerPaginatedHeadings, `<w:t>Second edited</w:t>`, `<w:t>Second edited</w:t><w:drawing/>`, 1),
+		"missing target":           strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="Missing"`, 1) + writerPaginatedHeadings,
+		"ambiguous target":         writerPaginatedTOC + strings.Replace(writerPaginatedHeadings, `w:name="_Toc123"`, `w:name="FirstLink"`, 1),
+		"external link":            strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="FirstLink" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"`, 1) + writerPaginatedHeadings,
+		"locked field":             strings.Replace(writerPaginatedTOC, `w:fldCharType="begin"`, `w:fldCharType="begin" w:fldLock="true"`, 1) + writerPaginatedHeadings,
+		"protected source":         writerPaginatedTOC + strings.Replace(writerPaginatedHeadings, `<w:t>Second edited</w:t>`, `<w:t>Second edited</w:t><w:drawing/>`, 1),
+		"wrong page target":        strings.Replace(nested, "REF _Toc123", "REF FirstLink", 1) + writerPaginatedHeadings,
+		"locked page field":        strings.Replace(nested, `w:dirty="true"`, `w:fldLock="true"`, 1) + writerPaginatedHeadings,
+		"unsupported page switch":  strings.Replace(nested, `\h \* MERGEFORMAT`, `\p`, 1) + writerPaginatedHeadings,
+		"unknown control property": strings.Replace(nested, `<w:id w:val="-1024"/>`, `<w:lock w:val="sdtLocked"/>`, 1) + writerPaginatedHeadings,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, path := withDocument(t, bodyXML(content))

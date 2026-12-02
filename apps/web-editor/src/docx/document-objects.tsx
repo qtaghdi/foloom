@@ -453,11 +453,12 @@ export function DocumentMathToolbar(props:{
     const paragraphs=props.snapshot?.blocks.flatMap(block=>block.type==='paragraph'?[block.paragraph]:block.rows.flatMap(row=>row.cells.flatMap(cell=>cell.paragraphs)))??[];
     return paragraphs.flatMap(paragraph=>paragraph.runs.filter(run=>
       run.object?.kind==='math'&&run.object.editable&&
-      (action()==='edit_matrix_cell'||action()==='edit_matrix_axis'?Boolean(run.object.matrix):
+      (action()==='delete'?run.object.deleteEditable===true:
+        action()==='edit_matrix_cell'||action()==='edit_matrix_axis'?Boolean(run.object.matrix):
         action()==='edit_nested_leaf'?Boolean(run.object.nestedMath):action()==='replace_root'?Boolean(run.object.squareRoot):action()==='replace_fraction'?Boolean(run.object.fraction):
         !run.object.squareRoot&&!run.object.fraction&&!run.object.matrix&&!run.object.nestedMath))).slice(0,200);
   });
-  const selected=()=>objects().find(item=>item.id===id())??objects()[0];
+  const selected=()=>objects().find(item=>item.id===id())??(action()==='delete'?undefined:objects()[0]);
   const storedNestedText=()=>selected()?.object?.nestedMath?.[nestedLeaf()]??'';
   createEffect(()=>setNestedText(storedNestedText()));
   const axisSize=()=>axisKind()==='row'?(selected()?.object?.matrix?.length??0):(selected()?.object?.matrix?.[0]?.length??0);
@@ -527,12 +528,12 @@ export function DocumentMathToolbar(props:{
     <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">수식</summary>
     <div class="flex max-h-[35dvh] min-w-0 flex-wrap items-center gap-2 overflow-y-auto pb-2">
       <select aria-label="수식 작업" class="editor-select min-h-11" disabled={disabled()} value={action()}
-        onChange={event=>setAction(event.currentTarget.value as MathOperation['math']['action'])}>
-        <option value="insert">단순 수식 삽입</option><option value="insert_fraction">분수 삽입</option><option value="insert_root">제곱근 삽입</option><option value="insert_matrix">행렬 삽입</option><option value="edit_matrix_cell">행렬 셀 편집</option><option value="edit_matrix_axis">행렬 행·열 편집</option><option value="insert_nested">중첩 수식 삽입</option><option value="edit_nested_leaf">중첩 수식 편집</option><option value="replace_root">제곱근 바꾸기</option><option value="replace_fraction">분수 바꾸기</option><option value="replace">단순 수식 바꾸기</option><option value="delete">단순 수식 삭제</option>
+        onChange={event=>{setID('');setAction(event.currentTarget.value as MathOperation['math']['action']);}}>
+        <option value="insert">단순 수식 삽입</option><option value="insert_fraction">분수 삽입</option><option value="insert_root">제곱근 삽입</option><option value="insert_matrix">행렬 삽입</option><option value="edit_matrix_cell">행렬 셀 편집</option><option value="edit_matrix_axis">행렬 행·열 편집</option><option value="insert_nested">중첩 수식 삽입</option><option value="edit_nested_leaf">중첩 수식 편집</option><option value="replace_root">제곱근 바꾸기</option><option value="replace_fraction">분수 바꾸기</option><option value="replace">단순 수식 바꾸기</option><option value="delete">수식 전체 삭제</option>
       </select>
       <Show when={!inserting()}><select aria-label="편집할 수식" class="editor-select min-h-11 max-w-48"
         disabled={disabled()} value={selected()?.id??''} onChange={event=>setID(event.currentTarget.value)}>
-        <Show when={!objects().length}><option value="">편집할 수식 없음</option></Show>
+        <Show when={action()==='delete'||!objects().length}><option value="">{objects().length?'삭제할 수식 선택':'편집할 수식 없음'}</option></Show>
         <For each={objects()}>{item=><option value={item.id}>{item.object?.matrix?`${item.object.matrix.length}×${item.object.matrix[0]?.length} 행렬 · ${item.object.matrix[0]?.[0]?.slice(0,30)}`:
           item.object?.nestedMath?`중첩 수식 · ${item.object.nestedMath.numerator.slice(0,30)} / ${item.object.nestedMath.denominator.slice(0,30)}`:item.object?.fraction?item.object.fraction.numerator+' / '+item.object.fraction.denominator:item.object?.squareRoot||item.object?.text||'수식'}</option>}</For>
       </select></Show>

@@ -75,7 +75,7 @@ export function DocumentHeaderFooter(props:{evenAndOddHeaders?:boolean;onParityC
    </Show>
    <button type="button" class={buttonClass} disabled={disabled()} onClick={()=>apply()}>내용 적용</button>
    <button type="button" class={quietButtonClass} disabled={disabled()||props.sections[0]?.id===selected()?.id||Boolean(slot()?.linked)} onClick={()=>apply(true)}>이전 구역 연결</button>
-   <p class="basis-full text-slate-600">적용 뒤 저장으로 확정합니다. 빈 내용과 이전 구역 연결은 다릅니다. 홀수·짝수 구분은 문서 전체에 적용됩니다. 실제 페이지 조판은 검증 중입니다.</p>
+   <p class="basis-full text-slate-600">적용 뒤 저장으로 확정합니다. 홀수·짝수 구분은 문서 전체에 적용됩니다. 쪽 번호 미리보기는 명시적 나눔을 기준으로 하며, 전체 쪽 수는 인쇄 조판에서 계산합니다.</p>
    <Show when={error()}><p role="alert" class="basis-full text-red-700">{error()}</p></Show>
   </div>
   </Show>

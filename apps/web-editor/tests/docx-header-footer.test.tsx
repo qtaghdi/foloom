@@ -51,6 +51,23 @@ it('resumes known parity at a restart after a boundary the preview does not pagi
   .toEqual(['default','default','even','default','even','default']);
 });
 
+it('previews logical page numbers independently of an intervening physical blank',()=>{
+ const intro={...first,simplePageFlow:true,pageNumberFormat:'lowerRoman'};
+ const appendix={...second,simplePageFlow:true,breakType:'oddPage',pageNumberStart:27,pageNumberFormat:'upperLetter'};
+ const layout=previewPageLayout([intro,appendix,appendix],true);
+ expect(layout.map(page=>[page.number,page.blankBefore])).toEqual([[1,false],[3,true],[4,false]]);
+ expect(layout.map(page=>page.pageLabel)).toEqual(['i','AA','BB']);
+});
+
+it('resumes the page label after a restart when an earlier boundary is uncertain',()=>{
+ const intro={...first,simplePageFlow:true};
+ const unsupported={...second,breakType:'continuous'};
+ const follows={...intro,id:'c'};
+ const restart={...intro,id:'d',pageNumberStart:8};
+ expect(previewPageLayout([intro,unsupported,follows,restart]).map(page=>page.pageLabel))
+  .toEqual(['1',undefined,undefined,'8']);
+});
+
 it('keeps both section tools on the same boundaries when write IDs advance',async()=>{
  const host=document.createElement('div');document.body.append(host);
  const [sections,setSections]=createSignal([first,second]);

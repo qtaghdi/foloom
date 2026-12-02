@@ -188,6 +188,21 @@ export class DocumentController {
     if (!this.blocked) this.view.status('미저장 변경','pending');
     this.updateSave();return true;
   }
+  copyLocalList(selection: TextSelection, text: string): string | undefined {
+    return this.structureDraft?.copyLocalList(selection, text);
+  }
+  pasteLocalList(selection: TextSelection, token: string, text: string): boolean {
+    if (this.snapshot?.protection || this.busy || this.loading || this.disposed || this.composing || this.boundaryDraft ||
+      this.imageDraft || this.standaloneDraft || !this.structureDraft) return false;
+    const before = this.checkpoint(selection);
+    const focus = this.structureDraft.pasteLocalList(selection, token, text);
+    if (!focus) return false;
+    this.remember(before);
+    this.view.render(this.preview(), focus);
+    if (!this.blocked) this.view.status('미저장 변경', 'pending');
+    this.updateSave();
+    return true;
+  }
   private preview():Snapshot {
     const snapshot=this.structureDraft!.snapshot([...this.listDrafts.values()]);
     const draft=this.imageDraft;

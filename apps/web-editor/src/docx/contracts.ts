@@ -84,7 +84,10 @@ const runSchema = z.object({
 });
 const spacing = z.number().int().min(0).max(2880).optional();
 const paragraphListSchema=z.object({id:z.number().int().min(0).max(2147483647).optional(),key:z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/).optional(),level:z.number().int().min(0).max(8).optional()});
-const listInfoSchema=z.object({id:z.number().int().positive().max(2147483647),levels:z.array(z.object({level:z.number().int().min(0).max(8),kind:z.string(),text:z.string(),start:z.number().int().nonnegative(),legal:z.boolean().optional(),restart:z.number().int().min(0).max(7).optional()})).max(9)});
+const listIndentSchema=z.object({left:z.number().int().min(-14400).max(14400).optional(),hanging:z.number().int().min(0).max(14400).optional(),firstLine:z.number().int().min(0).max(14400).optional(),unsupported:z.boolean().optional()});
+const listLevelLayoutSchema=z.object({left:z.number().int().min(0).max(14400),hanging:z.number().int().min(0).max(14400),align:z.enum(['left','right','center']),suffix:z.enum(['tab','space','nothing']),tab:z.number().int().min(0).max(28800).optional()});
+export type ListLevelLayout=z.infer<typeof listLevelLayoutSchema>;
+const listInfoSchema=z.object({id:z.number().int().positive().max(2147483647),levels:z.array(z.object({level:z.number().int().min(0).max(8),kind:z.string(),text:z.string(),start:z.number().int().nonnegative(),legal:z.boolean().optional(),restart:z.number().int().min(0).max(7).optional(),layout:listLevelLayoutSchema.optional()})).max(9)});
 const tabStopSchema=z.object({position:z.number().int().min(0).max(28800),align:z.enum(['left','center','right','decimal','bar','clear']),leader:z.enum(['none','dot','hyphen','underscore','heavy','middleDot']).optional()});
 export type TabStop=z.infer<typeof tabStopSchema>;
 const paragraphAlignmentSchema=z.enum(['start','center','end','justify']);
@@ -104,7 +107,7 @@ const paragraphSchema = z.object({
     author:z.string().max(163).optional(),date:z.string().max(30).optional(),label:z.string().max(163),editable:z.boolean()}).optional(),
   alignmentRevision:z.object({kind:z.literal('tracked_format'),text:z.string().max(1027).optional(),
     author:z.string().max(163).optional(),date:z.string().max(30).optional(),label:z.string().max(163),editable:z.boolean()}).optional(),
-  list:paragraphListSchema.optional(),listLabel:z.string().max(240).optional(),
+  list:paragraphListSchema.optional(),listLabel:z.string().max(240).optional(),inheritedListIndent:listIndentSchema.optional(),directListIndent:listIndentSchema.optional(),
   anchor:z.string().regex(/^[0-7][0-9A-F]{7}$/).optional(),
   outlineLevel,outlineOverride:outlineLevel,
   sectionId:z.string().optional(),styleId:z.string().max(120).optional(),id: z.string(), runs: z.array(runSchema), structureEditable: z.boolean().optional(),
@@ -162,7 +165,7 @@ export const eventSchema = z.object({
 });
 export type DocumentEvent = z.infer<typeof eventSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
-export type Paragraph = z.infer<typeof paragraphSchema>;
+export type Paragraph = z.infer<typeof paragraphSchema> & {draftListLayout?: ListLevelLayout};
 export type Run = z.infer<typeof runSchema>;
 export type TextOperation = {
   type: 'replace_run_text' | 'replace_cell_text'; targetId: string; expectedText: string; text: string;
@@ -174,7 +177,7 @@ export type InlineStyle = {proofingLanguage?:string; eastAsiaProofingLanguage?:s
 export type ParagraphFormat = z.infer<typeof paragraphFormatSchema>;
 export type ParagraphOperation = {
  type: 'replace_paragraphs'; targetId: string; endTargetId: string; expectedText: string; text: '';
- paragraphs: Array<{ sourceId: string; format?: ParagraphFormat; runs: Array<{ sourceId: string; text: string; style?: InlineStyle }> }>;
+ paragraphs: Array<{ sourceId: string; newIdentity?: true; format?: ParagraphFormat; runs: Array<{ sourceId: string; text: string; style?: InlineStyle }> }>;
 };
 export type StyleOperation={type:'define_style';styleDefinition:StyleDefinition};
 export type ListSetup =
@@ -222,6 +225,8 @@ export type ObjectTextOperation = {
   type:'insert_control_checkbox';targetId:string;checkbox:{checked:boolean;label?:string};
 } | {
   type:'update_control_checkbox';targetId:string;checkbox:{checked:boolean;expected:boolean};
+} | {
+  type:'delete_smartart';targetId:string;
 } | {
   type:'insert_smartart';targetId:string;smartArtInsert:{labels:string[]};
 } | {

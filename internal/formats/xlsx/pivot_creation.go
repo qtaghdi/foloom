@@ -20,7 +20,7 @@ type PivotSpec struct {
 	OutputSheet string `json:"outputSheet,omitempty" jsonschema:"An existing empty report worksheet for create_pivot only"`
 	Rows        int    `json:"rows" jsonschema:"One-based source field for row categories"`
 	Columns     int    `json:"columns" jsonschema:"One-based source field for column categories"`
-	Values      int    `json:"values" jsonschema:"One-based source field containing numeric values"`
+	Values      int    `json:"values" jsonschema:"One-based source field for saved numbers in sum or stored nonblank values in count"`
 	Filter      int    `json:"filter,omitempty" jsonschema:"Optional one-based source field for the report filter"`
 	Aggregate   string `json:"aggregate" jsonschema:"sum or count"`
 }
@@ -139,28 +139,38 @@ func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, e
 		}
 		address := cell(spec.Values, n)
 		var number float64
-		if cached == nil {
+		switch {
+		case cached != nil:
+			number = cached[n-1]
+			if spec.Aggregate == "count" && number == 0 {
+				continue
+			}
+		case spec.Aggregate == "count":
+			present, err := s.pivotSavedNonempty(op.Sheet, address)
+			if err != nil {
+				return pivotDraft{}, err
+			}
+			if !present {
+				continue
+			}
+			number = 1
+		default:
 			number, err = s.pivotSavedNumber(op.Sheet, address)
 			if err != nil {
 				return pivotDraft{}, err
 			}
-		} else {
-			number = cached[n-1]
-		}
-		if spec.Aggregate == "count" {
-			number = 1
 		}
 		rows[r] += number
 		columns[c] += number
 		values[pivotPair{r, c}] += number
 		total += number
 	}
-	if len(rows) > 32 || len(columns) > 32 {
+	if len(rowKeys) > 32 || len(columnKeys) > 32 {
 		return pivotDraft{}, fmt.Errorf("a pivot report supports up to 32 distinct row and column labels each")
 	}
-	ordered := func(items map[string]float64) []string {
+	ordered := func(items map[string]string) []string {
 		keys := make([]string, 0, len(items))
-		for name := range items {
+		for _, name := range items {
 			keys = append(keys, name)
 		}
 		sort.Slice(keys, func(i, j int) bool { return strings.ToUpper(keys[i]) < strings.ToUpper(keys[j]) })
@@ -188,7 +198,7 @@ func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, e
 		start = 3
 	}
 	draft.report = append(draft.report, []any{spec.Aggregate + " - " + valueField, columnField})
-	rowNames, columnNames := ordered(rows), ordered(columns)
+	rowNames, columnNames := ordered(rowKeys), ordered(columnKeys)
 	head := []any{rowField}
 	for _, name := range columnNames {
 		head = append(head, name)
@@ -204,17 +214,55 @@ func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, e
 				line = append(line, nil)
 			}
 		}
-		draft.report = append(draft.report, append(line, rows[row]))
+		draft.report = append(draft.report, append(line, pivotReportTotal(rows, row)))
 	}
 	last := []any{"Total"}
 	for _, colName := range columnNames {
-		last = append(last, columns[colName])
+		last = append(last, pivotReportTotal(columns, colName))
 	}
-	last = append(last, total)
+	if len(values) > 0 {
+		last = append(last, total)
+	} else {
+		last = append(last, nil)
+	}
 	draft.report = append(draft.report, last)
 	end, _ := excelize.CoordinatesToCellName(len(last), len(draft.report))
 	draft.options.PivotTableRange = nativeRange(spec.OutputSheet, fmt.Sprintf("A%d:%s", start, end))
 	return draft, nil
+}
+
+func pivotReportTotal(totals map[string]float64, label string) any {
+	if value, present := totals[label]; present {
+		return value
+	}
+	return nil
+}
+
+func (s *Session) pivotSavedNonempty(sheet, address string) (bool, error) {
+	formula, err := s.file.GetCellFormula(sheet, address)
+	if err != nil || formula != "" {
+		return false, fmt.Errorf("%s must contain a stored value or be blank", address)
+	}
+	kind, kindErr := s.file.GetCellType(sheet, address)
+	raw, err := s.file.GetCellValue(sheet, address, excelize.Options{RawCellValue: true})
+	if kindErr == nil && err == nil {
+		switch kind {
+		case excelize.CellTypeSharedString, excelize.CellTypeInlineString:
+			return raw != "", nil
+		case excelize.CellTypeBool:
+			if raw == "0" || raw == "1" {
+				return true, nil
+			}
+		case excelize.CellTypeNumber, excelize.CellTypeUnset:
+			if raw == "" {
+				return false, nil
+			}
+			if number, err := strconv.ParseFloat(raw, 64); err == nil && !math.IsInf(number, 0) && !math.IsNaN(number) {
+				return true, nil
+			}
+		}
+	}
+	return false, fmt.Errorf("%s must contain saved text, a finite number, a boolean, or be blank", address)
 }
 
 func (s *Session) pivotSavedNumber(sheet, address string) (float64, error) {

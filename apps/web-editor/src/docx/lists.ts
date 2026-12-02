@@ -1,4 +1,21 @@
-import type { Snapshot, ListDefinition, Paragraph } from './contracts';
+import type { Snapshot, ListDefinition, ListLevelLayout, Paragraph } from './contracts';
+
+export function listParagraphGeometry(p: Paragraph, layout: ListLevelLayout | undefined) {
+  const paragraph = p.layout;
+  // A direct numId applies the numbering-level indent before the paragraph's
+  // direct indent. If the style itself supplies numId, its indent can override.
+  const indent = p.inheritedListIndent ?? p.directListIndent;
+  if (!layout || !p.listLabel || !p.structureEditable || indent?.unsupported || paragraph?.bidi || paragraph?.textDirection && paragraph.textDirection !== 'lrTb' ||
+    paragraph?.align && paragraph.align !== 'start' && paragraph.align !== 'justify') return;
+  const left = indent?.left ?? layout.left;
+  const hanging = indent?.firstLine !== undefined ? -indent.firstLine : indent?.hanging ?? layout.hanging;
+  return {...layout, left, hanging};
+}
+
+export function newListLevelLayout(level: number): ListLevelLayout {
+  const left = 720 + level * 360;
+  return {left, hanging: 360, align: 'left', suffix: 'tab', tab: left};
+}
 
 const romanDigits = [
   [1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],
@@ -14,7 +31,7 @@ export function maxListStart(kind?:string):number {
   }
 }
 
-function formatListNumber(value: number, kind?: string): string | undefined {
+export function formatListNumber(value: number, kind?: string): string | undefined {
   if (kind==='decimal'||kind==='bullet') return String(value);
   if (kind==='upperLetter'||kind==='lowerLetter') {
     if(value<1||value>702)return undefined;
@@ -52,16 +69,16 @@ export function previewLists(snapshot: Snapshot, drafts: ListDefinition[] = []):
         hierarchy+=text;
         text=hierarchy;
       }
-      return {level,kind:d.kind,text,start:level===0?d.start??1:1};
+      return {level,kind:d.kind,text,start:level===0?d.start??1:1,layout:newListLevelLayout(level)};
     }));
   }
   const counters = new Map<string, Array<number | undefined>>();
   const paragraph = (p: Paragraph): Paragraph => {
     const ref = p.list;
-    if (!ref || !ref.id && !ref.key) return {...p,listLabel:undefined};
+    if (!ref || !ref.id && !ref.key) return {...p,listLabel:undefined,draftListLayout:undefined};
     const id = ref.key ?? String(ref.id), level = ref.level ?? 0;
     const levels = catalog.get(id), definition = levels?.find(l=>l.level===level);
-    if (!definition) return {...p,listLabel:undefined};
+    if (!definition) return {...p,listLabel:undefined,draftListLayout:undefined};
     const values = counters.get(id) ?? [];
     values[level] = values[level]===undefined?Math.max(1,definition.start):values[level]!+1;
     for (const deeper of levels??[]) {
@@ -75,7 +92,7 @@ export function previewLists(snapshot: Snapshot, drafts: ListDefinition[] = []):
       if (formatted===undefined) supported=false;
       return formatted??'';
     });
-    return {...p,listLabel:supported?label:`[${definition.kind}]`};
+    return {...p,listLabel:supported?label:`[${definition.kind}]`,draftListLayout:ref.key?definition.layout:undefined};
   };
   return {...snapshot,blocks:snapshot.blocks.map(b=>b.type==='paragraph'?{...b,paragraph:paragraph(b.paragraph)}:
     {...b,rows:b.rows.map(r=>({...r,cells:r.cells.map(c=>({...c,paragraphs:c.paragraphs.map(paragraph)}))}))})};

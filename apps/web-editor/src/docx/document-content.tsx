@@ -1,10 +1,11 @@
 import { runFont, splitRunFonts } from './run-fonts';
 import { TabText, layoutTabCharacters } from './tab-layout';
+import { listParagraphGeometry } from './lists';
 import { resolveHeaderText } from './document-header-footer';
 import { defaultHeaderFooterDistance, previewPageLayout, sectionPaper, singleColumnSectionBreak, topBindingSpace, type PreviewPageLayout } from './sections';
 import { t, localizeMessage, source } from '../i18n';
 import { For, Show, createEffect, onMount, onCleanup, createMemo, createSignal } from 'solid-js';
-import type { PasteMode, ClipboardParagraph } from './clipboard';
+import type { PasteMode, ClipboardParagraph, LocalListClipboard } from './clipboard';
 import { continuousInput } from './continuous-input';
 import type { TextSelection } from './selection';
 import { validateRunText } from './validation';
@@ -64,7 +65,7 @@ export function layoutPreviewPages(pages:PageGroup[], sections:SectionInfo[]|und
     evenAndOddHeaders,pages.map(page=>page.knownSectionStart));
 }
 
-export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onMoveBodyParagraph?: (direction:-1|1,selection:TextSelection)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onMergeProtectedSectionParagraph: (run:Run) => boolean; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
+export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onMoveBodyParagraph?: (direction:-1|1,selection:TextSelection)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; listClipboard?: LocalListClipboard; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onMergeProtectedSectionParagraph: (run:Run) => boolean; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
   let editor!: HTMLDivElement;
   const inputLocked = () => props.saving || Boolean(props.readOnly);
   const [notice, setNotice] = createSignal('');
@@ -77,6 +78,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     history: direction => props.onHistory(direction), snapshot: () => props.snapshot, saving: inputLocked, edit: (operation, selection) => props.onEdit(operation, selection),
     listLevel:(selection,delta)=>props.onListLevel?.(selection,delta)??false,
     replace: (...args) => props.onRange(...args), delete: (...args) => props.onDelete(...args),
+    listClipboard: props.listClipboard,
     moveBodyParagraph: (direction, selection) => props.onMoveBodyParagraph?.(direction, selection) ?? false,
     composition: active => props.onComposition(active), refresh: selection => props.onRefresh(selection), text: selection => props.selectionText(selection),
     focus: run => props.onFocusRun(run), pasteMode: () => props.pasteMode, pasteRich: (...args) => props.onPasteRich(...args), richText: selection => props.richSelection(selection), notice: message => setNotice(message === 'protected' ? source('paragraphStructureUnavailable') : message === 'invalid' ? source('thisInputContainsLineBreaksTabsOrUnsupported') : message === 'clipboard' ? source('clipboardNormalized') : ''),
@@ -102,12 +104,13 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     '--docx-footer-distance':scaled(info.footerDistance??defaultHeaderFooterDistance),
    };
   };
-  const headerText=(layout:PreviewPageLayout|undefined,kind:'header'|'footer')=>{
+  const headerText=(layout:PreviewPageLayout|undefined,kind:'header'|'footer',preview=false)=>{
    const section=layout?.section,variant=layout?.variant;
    const slot=section?.headerFooters?.find(slot=>slot.kind===kind&&slot.variant===variant);
    const text=resolveHeaderText(props.snapshot.sections??[],slot);
-   const fields=slot?.compactPageNumbers?['쪽 번호 / 전체 쪽 수']:[
-    slot?.pageNumber?'쪽 번호 필드':'',slot?.totalPages?'전체 쪽 수 필드':'',
+   const label=preview?layout?.pageLabel:undefined;
+   const fields=slot?.compactPageNumbers?[`${label??'쪽 번호'} / 전체 쪽 수`]:[
+    slot?.pageNumber?label??'쪽 번호 필드':'',slot?.totalPages?'전체 쪽 수 필드':'',
    ];
    return [text,...fields].filter(Boolean).join('\n');
   };
@@ -118,12 +121,16 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     target?.focus({preventScroll:true});
     target?.scrollIntoView({block:'center'});
   };
-  const paragraph = (p: Paragraph, kind: TextOperation['type'], key: string) => <section
+  const listCatalog = createMemo(() => new Map(props.snapshot.lists?.map(list => [list.id, list.levels])));
+  const paragraph = (p: Paragraph, kind: TextOperation['type'], key: string) => {
+    const geometry = createMemo(() => listParagraphGeometry(p, p.draftListLayout ?? listCatalog().get(p.list?.id ?? 0)?.find(level => level.level === (p.list?.level ?? 0))?.layout));
+    const left = () => (geometry()?.left ?? p.layout?.left ?? (p.listLabel ? 720 + (p.list?.level ?? 0) * 360 : 0)) / 20;
+    return <section
     data-docx-tab-stops={JSON.stringify(p.layout?.tabs??[])} contentEditable={p.structureEditable ? undefined : false} class="docx-paragraph relative min-h-[1.35em] min-w-0" id={`docx-paragraph-${key}`} data-docx-paragraph={p.id} tabindex={-1}
     style={{
-      'margin-left': p.layout?.left===undefined?p.listLabel?`${36+(p.list?.level??0)*18}pt`:undefined:`${p.layout.left/20}pt`,
+      'margin-left': `${left()}pt`,
       'margin-right': p.layout?.right===undefined?undefined:`${p.layout.right/20}pt`,
-      'text-indent': p.layout?.hanging!==undefined?`${-p.layout.hanging/20}pt`:p.layout?.firstLine===undefined?p.listLabel?'-18pt':undefined:`${p.layout.firstLine/20}pt`,
+      'text-indent': `${-(geometry()?.hanging ?? p.layout?.hanging ?? (p.layout?.firstLine === undefined ? p.listLabel ? 360 : 0 : -p.layout.firstLine)) / 20}pt`,
       'line-height': p.layout?.line===undefined?undefined:p.layout.lineRule==='exact'?`${p.layout.line/20}pt`:p.layout.lineRule==='atLeast'?`max(1.35em, ${p.layout.line/20}pt)`:String(p.layout.line/240),
       direction: p.layout?.bidi?'rtl':undefined,
       'writing-mode': p.layout?.textDirection==='tbRl'?'vertical-rl':p.layout?.textDirection==='btLr'?'vertical-lr':undefined,
@@ -131,9 +138,9 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
       'margin-block-end': p.layout?.after === undefined ? undefined : `${p.layout.after / 20}pt`,
       'break-after': p.columnBreakAfter ? 'column' : undefined,
     }}>
-    <For each={(p.layout?.tabs??[]).filter(tab=>tab.align==='bar')}>{tab=><span contentEditable={false} aria-hidden="true" class="pointer-events-none absolute top-0 bottom-0 border-l border-slate-500" style={{left:`calc(${tab.position/20}pt - ${p.layout?.left===undefined?p.listLabel?36+(p.list?.level??0)*18:0:p.layout.left/20}pt)`}}/>}</For>
+    <For each={(p.layout?.tabs??[]).filter(tab=>tab.align==='bar')}>{tab=><span contentEditable={false} aria-hidden="true" class="pointer-events-none absolute top-0 bottom-0 border-l border-slate-500" style={{left:`calc(${tab.position/20}pt - ${left()}pt)`}}/>}</For>
     <div class="min-w-0" classList={{ 'pr-12': props.changes.has(key) }} style={{ 'text-align': paragraphAlignment(p) }}>
-    <Show when={p.listLabel}><span data-docx-list-marker contentEditable={false} aria-label={`목록 ${p.listLabel}`} class="inline-block min-w-[18pt] select-none" style={{'text-indent':'0'}}>{p.listLabel}</span></Show>
+    <Show when={p.listLabel}><span data-docx-list-marker data-list-align={geometry()?.align} contentEditable={false} aria-label={`목록 ${p.listLabel}`} class="inline-block select-none whitespace-pre" classList={{'min-w-[18pt]':!geometry()}} style={{'text-indent':'0'}}>{p.listLabel}</span><Show when={geometry()?.suffix==='tab'}><span data-docx-numbering-tab data-list-stop={geometry()?.tab} contentEditable={false} aria-hidden="true" class="inline-block select-none"/></Show><Show when={geometry()?.suffix==='space'}><span contentEditable={false} aria-hidden="true" class="inline-block w-[0.25em] select-none"/></Show></Show>
       <Show when={p.runs.length} fallback={<span aria-hidden="true">&nbsp;</span>}>
         <For each={p.runs}>{(run) => <Show when={run.editable} fallback={<Show when={run.picture?.preview} fallback={<Show when={run.link} fallback={<Show when={run.object} fallback={<span data-docx-text class="whitespace-pre-wrap" style={runStyle(run)} title={t('readOnlyPreservingTheOriginalStructure')}>{run.text || t('unrenderedStructure')}</span>}>{object=>
           object().kind==='tracked_format'
@@ -182,6 +189,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
       </div>}
     </Show>
   </section>;
+  };
   return <>
     <Show when={notice()}><p class="text-sm text-red-800" role="status">{localizeMessage(notice())}</p></Show>
     <div ref={editor} data-continuous-editor role="textbox" aria-multiline="true" aria-readonly={inputLocked()} aria-label={t('docxBodyAndTableEditor')}
@@ -194,6 +202,14 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
       const layout=()=>props.layout[index()];
       const section=()=>layout()?.section;
       const paperStyle=()=>sectionStyle(section());
+      const headerFooterText=(kind:'header'|'footer')=>{
+       const original=()=>headerText(layout(),kind);
+       const approximation=()=>headerText(layout(),kind,true);
+       return <Show when={approximation()!==original()} fallback={original()}>
+        <span class="print:hidden" title="명시적 쪽 나눔 기준">{approximation()}</span>
+        <span class="hidden print:inline">{original()}</span>
+       </Show>;
+      };
       return <>
     <Show when={layout()?.blankBefore}>
       <div class="docx-paper mx-auto w-full border border-slate-200 bg-white shadow-sm" style={paperStyle()}
@@ -203,7 +219,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     <div class="docx-paper mx-auto flex w-full flex-col border border-slate-200 bg-white shadow-sm" style={paperStyle()}
       data-docx-section={section()?.id} data-docx-page={layout()?.number??index()+1} tabindex={-1}>
     <div contentEditable={false} class="docx-page-edge min-h-[var(--docx-body-top,0px)]">
-      <Show when={headerText(layout(),'header')}>{text=><div aria-label="머리글 미리보기" class="whitespace-pre-wrap border-b border-dashed border-slate-200 pt-[var(--docx-header-distance,0px)] pb-2 text-xs break-words text-stone-600 print:mb-4 print:pt-0">{text()}</div>}</Show>
+      <Show when={headerText(layout(),'header')}><div aria-label="머리글 미리보기" class="whitespace-pre-wrap border-b border-dashed border-slate-200 pt-[var(--docx-header-distance,0px)] pb-2 text-xs break-words text-stone-600 print:mb-4 print:pt-0">{headerFooterText('header')}</div></Show>
     </div>
     <Show when={page.blocks.length} fallback={<p>{t('noBodyTextCanBeDisplayedTheOriginal')}</p>}>
     <Show when={section()}>{section=><p contentEditable={false} data-docx-print-hide class="mb-3 select-none text-xs text-stone-500">구역 {(props.snapshot.sections?.findIndex(s=>s.id===section().id)??0)+1} · {section().orientation==='landscape'?'가로 용지':'세로 용지'} · {section().columns}단</p>}</Show>
@@ -224,7 +240,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     </div>
     </Show>
     <div contentEditable={false} class="docx-page-edge mt-auto flex min-h-[var(--docx-body-bottom,0px)] flex-col justify-end">
-      <Show when={headerText(layout(),'footer')}>{text=><div aria-label="바닥글 미리보기" class="whitespace-pre-wrap border-t border-dashed border-slate-200 pt-2 pb-[var(--docx-footer-distance,0px)] text-xs break-words text-stone-600 print:mt-4 print:pb-0">{text()}</div>}</Show>
+      <Show when={headerText(layout(),'footer')}><div aria-label="바닥글 미리보기" class="whitespace-pre-wrap border-t border-dashed border-slate-200 pt-2 pb-[var(--docx-footer-distance,0px)] text-xs break-words text-stone-600 print:mt-4 print:pb-0">{headerFooterText('footer')}</div></Show>
     </div>
     </div></>;
     }}</For></div></>;

@@ -47,7 +47,7 @@ func TestPlainMatrixCellsEditOnlySelectedText(t *testing.T) {
 		Row: 2, Column: 1, ExpectedText: "33", Text: "A < B",
 	}})
 	for _, invalid := range []Operation{
-		op(run.ID, MathEdit{Action: "delete"}),
+		op(run.ID, MathEdit{Action: "delete", Expression: "unexpected payload"}),
 		op(run.ID, MathEdit{Action: "edit_matrix_cell", MatrixCell: &MathMatrixCellEdit{Row: 0, Column: 1, ExpectedText: "33", Text: "5"}}),
 		op(run.ID, MathEdit{Action: "edit_matrix_cell", MatrixCell: &MathMatrixCellEdit{Row: 2, Column: 4, ExpectedText: "33", Text: "5"}}),
 		op(run.ID, MathEdit{Action: "edit_matrix_cell", MatrixCell: &MathMatrixCellEdit{Row: 2, Column: 1, ExpectedText: "stale", Text: "5"}}),

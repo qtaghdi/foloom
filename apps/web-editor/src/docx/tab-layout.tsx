@@ -63,7 +63,44 @@ function decimalWidth(paragraph:HTMLElement,tab:HTMLElement,range:Range,followin
  return following;
 }
 
+function measureNumberingPrefix(label: HTMLElement, defaultTabStop?: number): (() => void) | undefined {
+  const paragraph = label.closest<HTMLElement>('[data-docx-tab-stops]');
+  if (!paragraph) return;
+  const box = paragraph.getBoundingClientRect();
+  const scale = paragraph.offsetWidth ? box.width / paragraph.offsetWidth : 1;
+  if (!scale || !Number.isFinite(scale)) return;
+  const margin = parseFloat(getComputedStyle(paragraph).marginLeft) || 0;
+  const origin = box.left - margin * scale;
+  const marker = label.getBoundingClientRect();
+  const labelWidth = marker.width / scale;
+  const shift = label.dataset.listAlign === 'right' ? labelWidth : label.dataset.listAlign === 'center' ? labelWidth / 2 : 0;
+  const gap = paragraph.querySelector<HTMLElement>('[data-docx-numbering-tab]');
+  let width = '';
+  if (gap) {
+    // Exclude any translation from the previous layout pass before applying
+    // this pass's shift and choosing the first available numbering stop.
+    const prior = parseFloat(label.style.marginRight) || 0;
+    const current = (marker.right - origin) / scale - prior - shift;
+    const prefixStops: TabStop[] = [{position: margin * 15, align: 'left'}];
+    const levelStop = gap.dataset.listStop;
+    if (levelStop !== undefined) prefixStops.push({position: Number(levelStop), align: 'left'});
+    const stops = JSON.parse(paragraph.dataset.docxTabStops ?? '[]') as TabStop[];
+    for (const stop of stops) if (stop.align === 'left' && (!stop.leader || stop.leader === 'none')) prefixStops.push(stop);
+    prefixStops.sort((a, b) => a.position - b.position);
+    const next = tabAdvance(current, 0, 0, prefixStops, defaultTabStop);
+    width = `${Math.min(next.width, Math.max(0, (box.right - origin) / scale - current))}px`;
+  }
+  return () => {
+    label.style.transform = shift ? `translateX(${-shift}px)` : '';
+    label.style.marginRight = `${-shift}px`;
+    if (gap) gap.style.width = width;
+  };
+}
+
 export function layoutTabCharacters(editor:HTMLElement, defaultTabStop?: number) {
+ const prefixes = [...editor.querySelectorAll<HTMLElement>('[data-docx-list-marker][data-list-align]')];
+ // Measure markers together so a long list does not force layout after each row.
+ for (const apply of prefixes.map(label => measureNumberingPrefix(label, defaultTabStop))) apply?.();
  let budget=1000;
  let separators:ReturnType<typeof decimalSeparators>|undefined;
  for(const paragraph of editor.querySelectorAll<HTMLElement>('[data-docx-tab-stops]')) {
@@ -71,7 +108,8 @@ export function layoutTabCharacters(editor:HTMLElement, defaultTabStop?: number)
   try {stops=JSON.parse(paragraph.dataset.docxTabStops??'[]') as TabStop[];}catch{continue;}
   const box=paragraph.getBoundingClientRect(),scale=paragraph.offsetWidth?box.width/paragraph.offsetWidth:1;
   if(!scale||!Number.isFinite(scale))continue;
-  const origin=box.left-(parseFloat(getComputedStyle(paragraph).marginLeft)||0)*scale;
+  const margin=parseFloat(getComputedStyle(paragraph).marginLeft)||0;
+  const origin=box.left-margin*scale;
   const tabs=[...paragraph.querySelectorAll<HTMLElement>('[data-docx-tab]')];
   for(let i=0;i<tabs.length&&budget-->0;i++) {
    const tab=tabs[i]!;

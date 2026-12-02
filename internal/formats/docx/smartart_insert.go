@@ -55,8 +55,8 @@ func (p *documentPackage) insertSmartArt(paragraph *node, labels []string, drawi
 	parts[drawingFile] = []byte(drawing)
 	artParts := []struct{ name, relType, contentType, content string }{
 		{"layout", officeRelNS + "/diagramLayout", smartArtLayoutType, nativeProcessLayoutXML()},
-		{"style", officeRelNS + "/diagramQuickStyle", "application/vnd.openxmlformats-officedocument.drawingml.diagramStyle+xml", nativeProcessStyleXML()},
-		{"colors", officeRelNS + "/diagramColors", "application/vnd.openxmlformats-officedocument.drawingml.diagramColors+xml", nativeProcessColorsXML()},
+		{"style", officeRelNS + "/diagramQuickStyle", smartArtStyleType, nativeProcessStyleXML()},
+		{"colors", officeRelNS + "/diagramColors", smartArtColorsType, nativeProcessColorsXML()},
 		{"data", officeRelNS + "/diagramData", diagramDataContentType, data},
 	}
 	var ids [4]string
