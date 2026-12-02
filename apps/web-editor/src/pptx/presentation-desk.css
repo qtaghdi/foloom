@@ -185,3 +185,21 @@
 }
 .presentation-mode-text h3 { margin-bottom: 0.35rem; font-size: 0.875rem; color: #c1dacd; }
 .presentation-mode-text p { white-space: pre-wrap; }
+
+.presentation-mode-content[data-presenter="true"] {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 3fr) minmax(12rem, 1fr);
+}
+.presentation-audience {
+  min-width: 0;
+  margin: 0;
+  color: #f1f5f9;
+  background: #14211e;
+}
+.presentation-audience-stage { padding: clamp(0.5rem, 2vw, 2rem); }
+.presentation-audience-stage .presentation-mode-slide { max-width: min(100%, 95rem); }
+@media (max-width: 42rem) {
+  .presentation-mode-content[data-presenter="true"] { grid-template-columns: minmax(0, 1fr); }
+}

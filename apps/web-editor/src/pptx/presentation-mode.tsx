@@ -1,10 +1,11 @@
-import { createEffect, createSignal, For, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import { t } from '../i18n';
 import { buttonClass as button } from '../ui/editor-chrome';
 import { SlidePreview, type SlideSize } from './slide-preview';
 import type { SlideObject } from './placement-types';
 
-type PresentedSlide = { number: number; runs: string[]; objects: SlideObject[] };
+type PresentedSlide = { number: number; runs: string[]; objects: SlideObject[]; notes?: { runs: string[] } };
 
 export function PresentationMode(props: {
   slides: PresentedSlide[];
@@ -18,6 +19,8 @@ export function PresentationMode(props: {
   let fullscreenTarget!: HTMLDivElement;
   const [index, setIndex] = createSignal(Math.max(0, props.slides.findIndex(slide => slide.number === props.start)));
   const [fullscreenError, setFullscreenError] = createSignal(false);
+  const [audience, setAudience] = createSignal<{ window: Window; body: HTMLElement }>();
+  const [audienceError, setAudienceError] = createSignal(false);
   const slide = () => props.slides[index()];
   const jump = (value: number) => setIndex(Math.min(props.slides.length - 1, Math.max(0, value)));
   const go = (delta: number) => jump(index() + delta);
@@ -64,11 +67,71 @@ export function PresentationMode(props: {
     }
     event.preventDefault();
   };
+  const closeAudience = () => {
+    const active = audience();
+    if (!active) return;
+    setAudience(undefined);
+    active.window.removeEventListener('keydown', keydown);
+    active.window.removeEventListener('pagehide', closeAudience);
+    active.window.close();
+  };
+  const openAudience = () => {
+    setAudienceError(false);
+    if (audience() && !audience()?.window.closed) {
+      audience()?.window.focus();
+      return;
+    }
+    const popup = window.open('', '_blank', 'popup');
+    if (!popup) {
+      setAudienceError(true);
+      return;
+    }
+    try {
+      popup.opener = null;
+      const display = popup.document;
+      display.title = t('presentationAudience');
+      display.documentElement.lang = document.documentElement.lang;
+      display.body.className = 'presentation-audience';
+      for (const sheet of document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], style')) {
+        const copy = display.importNode(sheet, true);
+        if (copy.tagName === 'LINK') (copy as HTMLLinkElement).href = (sheet as HTMLLinkElement).href;
+        display.head.append(copy);
+      }
+      popup.addEventListener('keydown', keydown);
+      popup.addEventListener('pagehide', closeAudience, { once: true });
+      setAudience({ window: popup, body: display.body });
+    } catch {
+      popup.close();
+      setAudienceError(true);
+    }
+  };
+  onCleanup(closeAudience);
   createEffect(() => {
     const visible = slide();
     if (visible) props.onSlide?.(visible.number);
   });
   onMount(() => dialog.showModal());
+
+  const stage = () => <Show when={slide()} keyed>{item =>
+    <article class="presentation-mode-slide" aria-label={t('slideNumber', { number: index() + 1 })}>
+      <Show when={props.size}>{size =>
+        <SlidePreview size={size()} objects={item.objects}
+          text={run => item.runs[run - 1] ?? ''}
+          picture={id => props.picture(item.number, id)} audience/>
+      }</Show>
+      <Show when={unsupportedText(item).length}>
+        <section class="presentation-mode-text" aria-label={t('presentationModeUnrendered')}>
+          <h3>{t('presentationModeUnrendered')}</h3>
+          <For each={unsupportedText(item)}>{text => <p>{text}</p>}</For>
+        </section>
+      </Show>
+      <Show when={props.size && item.objects.some(object => object.preview?.kind !== undefined && object.preview.kind !== 'picture')}>
+        <ul class="sr-only">
+          <For each={item.objects}>{object => <Show when={object.preview && object.preview.kind !== 'picture' && item.runs[object.preview.run - 1]}>{text => <li>{text()}</li>}</Show>}</For>
+        </ul>
+      </Show>
+    </article>
+  }</Show>;
 
   return <dialog ref={dialog} class="presentation-mode" aria-labelledby="presentation-mode-title" onClose={dismiss} onKeyDown={keydown}>
     <div ref={fullscreenTarget} class="presentation-mode-surface">
@@ -76,9 +139,13 @@ export function PresentationMode(props: {
         <div>
           <h2 id="presentation-mode-title">{t('presentationMode')}</h2>
           <p>{t('presentationModeHint')}</p>
+          <Show when={audienceError()}><p role="alert">{t('presentationAudienceUnavailable')}</p></Show>
           <Show when={fullscreenError()}><p role="alert">{t('presentationModeFullscreenUnavailable')}</p></Show>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+          <Show when={audience()} fallback={<button type="button" class={button} onClick={openAudience}>{t('presentationAudienceOpen')}</button>}>
+            <button type="button" class={button} onClick={closeAudience}>{t('presentationAudienceClose')}</button>
+          </Show>
           <Show when={document.fullscreenEnabled}>
             <button type="button" class={button} onClick={() => void toggleFullscreen()}>{t('presentationModeFullscreen')}</button>
           </Show>
@@ -86,26 +153,15 @@ export function PresentationMode(props: {
         </div>
       </header>
       <div class="presentation-mode-body" aria-label={t('presentationModeSlide')} role="region">
-        <Show when={slide()} keyed>{item =>
-          <article class="presentation-mode-slide" aria-label={t('slideNumber', { number: index() + 1 })}>
-            <Show when={props.size}>{size =>
-              <SlidePreview size={size()} objects={item.objects}
-                text={run => item.runs[run - 1] ?? ''}
-                picture={id => props.picture(item.number, id)} audience/>
-            }</Show>
-            <Show when={unsupportedText(item).length}>
-              <section class="presentation-mode-text" aria-label={t('presentationModeUnrendered')}>
-                <h3>{t('presentationModeUnrendered')}</h3>
-                <For each={unsupportedText(item)}>{text => <p>{text}</p>}</For>
-              </section>
-            </Show>
-            <Show when={props.size && item.objects.some(object => object.preview?.kind !== undefined && object.preview.kind !== 'picture')}>
-              <ul class="sr-only">
-                <For each={item.objects}>{object => <Show when={object.preview && object.preview.kind !== 'picture' && item.runs[object.preview.run - 1]}>{text => <li>{text()}</li>}</Show>}</For>
-              </ul>
-            </Show>
-          </article>
-        }</Show>
+        <div class="presentation-mode-content" data-presenter={Boolean(audience())}>
+          <div>{stage()}</div>
+          <Show when={audience()}>
+            <aside class="presentation-mode-text" aria-label={t('slideSpeakerNotes')}>
+              <h3>{t('slideSpeakerNotes')}</h3>
+              <For each={slide()?.notes?.runs.filter(text => text.trim())} fallback={<p>{t('slideSpeakerNotesUnavailable')}</p>}>{text => <p>{text}</p>}</For>
+            </aside>
+          </Show>
+        </div>
       </div>
       <footer class="presentation-mode-controls">
         <button type="button" class={button} disabled={index() === 0} onClick={() => go(-1)}>{t('presentationModePrevious')}</button>
@@ -113,5 +169,10 @@ export function PresentationMode(props: {
         <button type="button" class={button} disabled={index() >= props.slides.length - 1} onClick={() => go(1)}>{t('presentationModeNext')}</button>
       </footer>
     </div>
+    <Show when={audience()} keyed>{display =>
+      <Portal mount={display.body}>
+        <main class="presentation-audience-stage" aria-label={t('presentationModeSlide')}>{stage()}</main>
+      </Portal>
+    }</Show>
   </dialog>;
 }
