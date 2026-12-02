@@ -155,6 +155,12 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [SmartArt 신규 작성 #299](https://github.com/qtaghdi/foloom/issues/299) | 빈 DOCX에 Basic Process를 넣고 Chrome 1440px·390px와 MCP에서 문구 수정, 마지막 단계 추가·삭제, 실행 취소를 확인했습니다. Writer에서 2·3·12단계의 색과 문구, 네이티브 파트와 재저장본의 Foloom 재열기를 확인했습니다. Mac Word 16.115.2가 2·12단계와 한글·긴 문구를 읽고 SmartArt로 표시했습니다. Word 직접 편집과 재저장은 남습니다. |
 | [XLSX 정의 이름 드롭다운 #361](https://github.com/qtaghdi/foloom/issues/361) | Calc가 저장한 이름을 읽어 다른 시트의 로컬 열을 목록으로 표시했습니다. 쉼표가 있는 항목, 원본 변경 뒤 유효한 선택, 잘못된 입력 거절, 규칙 대상 변경, XLSX 다운로드·재열기에서 값과 관계를 확인했습니다. MCP는 원본과 대상 변경을 한 배치의 최종 값으로 검증했습니다. Excel 직접 편집은 남습니다. |
 
+## 링크가 있는 목차의 쪽 번호 필드
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 목차 PAGEREF #95](https://github.com/qtaghdi/foloom/issues/95) | Writer에서 만든 두 쪽짜리 파일에 각 목차 링크와 같은 북마크를 가리키는 PAGEREF를 넣었습니다. Chrome 1200px·390px와 MCP에서 본문 제목 수정, 목차 제목 갱신, 기존 1·2쪽 유지와 연속 실행 취소를 확인했습니다. 필드 명령·기존 결과·링크는 바뀌지 않았습니다. Writer 재저장본의 PDF가 새 목차 제목과 두 쪽을 표시했습니다. 다른 북마크를 가리키거나 잠긴 필드는 파일 변경 없이 거절했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
