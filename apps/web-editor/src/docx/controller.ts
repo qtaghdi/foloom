@@ -196,7 +196,9 @@ export class DocumentController {
         const paragraph=block.paragraph;
         const layout=image.action==='align'?{...paragraph.layout,align:image.align}:paragraph.layout;
         return {...block,paragraph:{...paragraph,layout,runs:paragraph.runs.map(run=>
-          run.id===draft.targetId&&run.picture?{...run,picture:{...run.picture,...settings}}:run,
+          run.id===draft.targetId&&run.picture?{...run,picture:{...run.picture,...settings,
+            ...(run.picture.importedAnchor?{verticalOffsetEmu:run.picture.verticalOffsetEmu}:{}),
+          }}:run,
         )}};
       });
     }

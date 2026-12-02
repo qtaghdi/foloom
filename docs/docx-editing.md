@@ -1067,6 +1067,16 @@ HTTP·MCP 값은 `square_left`와 `square_right`입니다. 기존 위아래 감�
 `verticalOffsetEmu`를 함께 보냅니다. 생략하면 0입니다. 브라우저 편집 화면에서
 자동 페이지 나눔은 적용되지 않습니다.
 
+Writer가 다시 저장한 위아래 감싸기 그림 중 본문의 전용 문단에 있고 단
+기준 가로 오프셋을 가진 그림은 `그림 위치 적용`에서 가로 위치를 바꿀 수
+있습니다. 이 경우 문단 기준 세로 위치와 그림 위아래 간격, 그림 파일, 관계는
+그대로 유지됩니다. HTTP·MCP는 `update_image`의 `image`에
+`action: "set_placement"`, `placement: "floating_offset"`,
+`horizontalOffsetEmu`를 보내고 `verticalOffsetEmu`는 생략합니다.
+미리보기에서 `importedAnchor`가 표시된 그림에 이 규칙이 적용됩니다.
+페이지 기준 위치, 여러 단·구역, 사각·윤곽 감싸기와 회전·효과가 있는 가져온
+그림의 위치는 보호됩니다.
+
 [Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)를 사용합니다.
 
 번호 캡션이 있는 지원 인라인 그림은 `그림 번호 상호 참조 삽입`에서 선택할 수

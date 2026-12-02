@@ -1,0 +1,160 @@
+package docx
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// A horizontal edit can retain a native Writer-style anchor even when its
+// metadata makes conversion to our inline/floating presets unsafe.
+func importedPictureOffset(t target, data []byte, layout ParagraphLayout) (*node, int) {
+	if !dedicatedDrawingParagraph(t, data) || !plainImportedPictureParagraph(t.paragraph) ||
+		layout.Bidi || layout.TextDirection != "" || layout.Left != nil || layout.Right != nil ||
+		layout.FirstLine != nil || layout.Hanging != nil || t.paragraph.child("pPr").child("ind") != nil {
+		return nil, 0
+	}
+	frame := t.run.child("drawing").children[0]
+	if !sameDrawingName(frame, "anchor") || strings.TrimSpace(frame.text.String()) != "" ||
+		!plainImportedPictureFrame(frame) || !plainImportedPictureGraphic(frame) {
+		return nil, 0
+	}
+	vertical, y := drawingAnchorOffsetNode(frame, data, "positionV", "paragraph", maxPictureVerticalOffset)
+	reserved := previewNumber(attribute(frame, "", "distT"), 0, maxPictureVerticalOffset)
+	// Writer rounds the reserved top distance by at most one twip.
+	if vertical == nil || reserved == nil || y < *reserved || y-*reserved > 635 {
+		return nil, 0
+	}
+	return drawingAnchorOffsetNode(frame, data, "positionH", "column", 50000*635)
+}
+
+func plainImportedPictureParagraph(p *node) bool {
+	if plainVisualParagraphProperties(p) {
+		return true
+	}
+	props := p.child("pPr")
+	if countChild(p, "pPr") != 1 || strings.TrimSpace(props.text.String()) != "" {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, child := range props.children {
+		name := child.name.Local
+		if child.name.Space != wordNS || seen[name] || len(child.children) != 0 || strings.TrimSpace(child.text.String()) != "" {
+			return false
+		}
+		seen[name] = true
+		switch name {
+		case "pStyle":
+			if child.attr("val") != "Normal" {
+				return false
+			}
+		case "autoSpaceDE", "bidi":
+			if v := child.attr("val"); v != "0" && v != "false" && v != "off" {
+				return false
+			}
+		case "rPr":
+			if !onlyNamespaceAttributes(child) {
+				return false
+			}
+		case "jc", "spacing", "widowControl", "keepLines":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func plainImportedPictureFrame(frame *node) bool {
+	height := attribute(frame, "", "relativeHeight")
+	_, err := strconv.ParseUint(height, 10, 32)
+	topDistance := attribute(frame, "", "distT")
+	inCell := attribute(frame, "", "layoutInCell")
+	if err != nil || previewNumber(topDistance, 0, maxPictureVerticalOffset) == nil || inCell != "0" && inCell != "1" {
+		return false
+	}
+	fields := map[string]string{
+		"distT": topDistance, "distB": "0", "distL": "0", "distR": "0", "simplePos": "0",
+		"relativeHeight": height, "behindDoc": "0", "locked": "0", "layoutInCell": inCell, "allowOverlap": "0",
+	}
+	if !drawingFields(frame, fields) || len(frame.children) < 7 {
+		return false
+	}
+	children := frame.children
+	for i, name := range []string{"simplePos", "positionH", "positionV", "extent"} {
+		if !sameDrawingName(children[i], name) {
+			return false
+		}
+	}
+	if !emptyDrawingProperties(children[0], map[string]string{"x": "0", "y": "0"}) {
+		return false
+	}
+	tail := children[4:]
+	if sameDrawingName(tail[0], "effectExtent") {
+		if !emptyDrawingProperties(tail[0], map[string]string{"l": "0", "t": "0", "r": "0", "b": "0"}) {
+			return false
+		}
+		tail = tail[1:]
+	}
+	if (len(tail) != 3 && len(tail) != 4) || !sameDrawingName(tail[0], "wrapTopAndBottom") ||
+		!emptyDrawingProperties(tail[0], nil) || !sameDrawingName(tail[1], "docPr") ||
+		len(tail) == 4 && !sameDrawingName(tail[2], "cNvGraphicFramePr") {
+		return false
+	}
+	last := tail[len(tail)-1]
+	return last.name.Space == drawingNS && last.name.Local == "graphic"
+}
+
+func emptyDrawingProperties(n *node, fields map[string]string) bool {
+	return n != nil && len(n.children) == 0 && strings.TrimSpace(n.text.String()) == "" && drawingFields(n, fields)
+}
+
+func plainImportedPictureGraphic(frame *node) bool {
+	data := singlePayload(uniqueChildNS(frame, drawingNS, "graphic"))
+	if data == nil || data.name.Space != drawingNS || data.name.Local != "graphicData" || attribute(data, "", "uri") != pictureNS {
+		return false
+	}
+	picture := singlePayload(data)
+	if picture == nil || picture.name.Space != pictureNS || picture.name.Local != "pic" {
+		return false
+	}
+	fill := uniqueChildNS(picture, pictureNS, "blipFill")
+	blip := uniqueChildNS(fill, drawingNS, "blip")
+	stretch := singlePayload(uniqueChildNS(fill, drawingNS, "stretch"))
+	if blip == nil || len(blip.children) != 0 || len(fill.children) != 2 ||
+		stretch == nil || stretch.name.Space != drawingNS || stretch.name.Local != "fillRect" || !emptyDrawingProperties(stretch, nil) {
+		return false
+	}
+	shape := uniqueChildNS(picture, pictureNS, "spPr")
+	geometry := uniqueChildNS(shape, drawingNS, "prstGeom")
+	transform := uniqueChildNS(shape, drawingNS, "xfrm")
+	if transform == nil || !onlyNamespaceAttributes(transform) || len(transform.children) != 2 ||
+		attribute(geometry, "", "prst") != "rect" || !adjustmentListEmpty(singlePayload(geometry)) {
+		return false
+	}
+	if len(shape.children) != 2 {
+		if len(shape.children) != 3 || !emptyDrawingProperties(uniqueChildNS(shape, drawingNS, "noFill"), nil) {
+			return false
+		}
+	}
+	extent := uniqueChildNS(frame, drawingWordNS, "extent")
+	offset := uniqueChildNS(transform, drawingNS, "off")
+	size := uniqueChildNS(transform, drawingNS, "ext")
+	info, relationship := pictureFrameInfo(frame)
+	return info != nil && relationship != "" && emptyDrawingProperties(offset, map[string]string{"x": "0", "y": "0"}) &&
+		emptyDrawingProperties(size, map[string]string{"cx": attribute(extent, "", "cx"), "cy": attribute(extent, "", "cy")})
+}
+
+func (p *documentPackage) moveImportedPictureHorizontally(t target, placement string, horizontal, vertical *int) (replacement, error) {
+	offset := t.importedPictureOffset
+	if placement != "floating_offset" || horizontal == nil || vertical != nil ||
+		t.pictureOffsetLimit == nil || *horizontal < 0 || *horizontal > *t.pictureOffsetLimit ||
+		strconv.Itoa(*horizontal) == offset.text.String() {
+		return replacement{}, fmt.Errorf("protected or unchanged DOCX imported picture offset")
+	}
+	frame := offset.parent.parent
+	_, relationship := pictureFrameInfo(frame)
+	if _, _, err := imageConfig(p.partData(p.picturePartMap()[relationship], nil), maxImageReadBytes); err != nil {
+		return replacement{}, err
+	}
+	return replacement{offset.inner, offset.endStart, []byte(strconv.Itoa(*horizontal))}, nil
+}
