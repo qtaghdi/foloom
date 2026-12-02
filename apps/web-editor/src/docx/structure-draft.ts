@@ -329,7 +329,9 @@ export class StructureDraft {
       const {run,paragraph,group}=item!;
       const start=index===0?range.start.offset:0,end=index===found.length-1?range.end.offset:run.text.length;
       if (!collapsed && start===end) continue;
+      // An empty style ID removes the reference and must survive a direct reset.
       const combined:InlineStyle=style.reset?{
+        ...(run.style?.styleId !== undefined && {styleId: run.style.styleId}),
         ...(run.style?.proofingLanguage && {proofingLanguage:run.style.proofingLanguage}),
         ...(run.style?.eastAsiaProofingLanguage && {eastAsiaProofingLanguage:run.style.eastAsiaProofingLanguage}),
         ...style,

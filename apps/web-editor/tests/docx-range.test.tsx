@@ -85,6 +85,30 @@ it('preserves language metadata when direct formatting is cleared before save',(
  ]);
 });
 
+it.each(['Accent', ''])('keeps the pending character style %j when clearing direct format', styleId => {
+ const draft = new StructureDraft(snapshot);
+ const styled = draft.format(selection('p1:0',1,'p1:0',2), {styleId, color:'#112233', eastAsiaProofingLanguage:'ko-KR'})!;
+ const reset = draft.format(styled.selection!, {reset:true})!;
+ expect(draft.selectedRuns(reset.selection!)[0]?.characterStyleId).toBe(styleId);
+ expect(draft.operations()[0]?.paragraphs[0]?.runs.map(run => [run.text, run.style])).toEqual([
+  ['a', undefined], ['b', {styleId, reset:true, eastAsiaProofingLanguage:'ko-KR'}], ['😀', undefined], ['CDe\u0301', undefined],
+ ]);
+});
+
+it('keeps a staged character style through clear, typing and paragraph split', () => {
+ const draft = new StructureDraft(snapshot);
+ const styled = draft.format(selection('p1:0',1), {styleId:'Accent'})!;
+ const reset = draft.format(styled.selection!, {reset:true})!;
+ draft.edit(reset.runId, 'typed');
+ const split = draft.change('split', reset.runId, 5, 5)!;
+ draft.edit(split.runId, '한글');
+ const [operation] = draft.operations();
+ expect(operation?.paragraphs.slice(0,2).map(p => p.runs.map(r => [r.text, r.style]))).toEqual([
+  [['a', undefined], ['typed', {styleId:'Accent', reset:true}]],
+  [['한글', {styleId:'Accent', reset:true}], ['b😀', undefined], ['CDe\u0301', undefined]],
+ ]);
+});
+
 it('keeps East Asian font overrides separate and lets a later all-script choice replace them',()=>{
  const initial:Snapshot={...snapshot,blocks:[{id:'p',type:'paragraph',paragraph:{id:'p',structureEditable:true,runs:[
   {id:'r',text:'Latin 한글',editable:true,bold:false,italic:false,font:'Latin',eastAsiaFont:'원본',baseStyle:{eastAsiaFont:'상속'}},
