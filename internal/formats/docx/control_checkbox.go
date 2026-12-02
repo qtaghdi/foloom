@@ -127,7 +127,7 @@ func (p *documentPackage) insertCheckbox(t target, input *CheckboxEdit, changes 
 		return replacement{}, err
 	}
 	id := int64(1)
-	for used[id] {
+	for used[id] != 0 {
 		id++
 	}
 	if settings == nil {

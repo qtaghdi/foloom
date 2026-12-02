@@ -102,6 +102,8 @@ func boundaryReplacements(root *node, data []byte, session string, revision uint
 		return []replacement{{insert, insert, []byte(raw)}}, nil
 	case "section_next_page":
 		kind = "nextPage"
+	case "section_next_column":
+		kind = "nextColumn"
 	case "section_continuous":
 		kind = "continuous"
 	case "section_even_page":
@@ -227,9 +229,17 @@ func splitSectionProperties(section *node, data []byte, kind string) (string, st
 		}
 		// References remain shared. Editing either header later creates a private part.
 		for _, child := range section.children {
-			if child.name.Space != wordNS || !strings.Contains(" headerReference footerReference type pgSz pgMar pgNumType cols titlePg docGrid ", " "+child.name.Local+" ") {
-				return "", "", fmt.Errorf("unsupported DOCX section property cannot be duplicated")
+			if child.name.Space == wordNS {
+				switch child.name.Local {
+				case "headerReference", "footerReference", "type", "pgSz", "pgMar", "pgNumType", "cols", "titlePg", "docGrid":
+					continue
+				case "formProt", "textDirection":
+					if sectionChildCount(section, child.name.Local) == 1 && neutralWriterSectionProperty(child) {
+						continue
+					}
+				}
 			}
+			return "", "", fmt.Errorf("unsupported DOCX section property cannot be duplicated")
 		}
 		open, close := scopedOpening(section, data, false)
 		left = open + close

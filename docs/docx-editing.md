@@ -1003,18 +1003,21 @@ HTTP·MCP에서는 경계 문단 ID로 `update_boundary`의 `remove_section`을 
 
 
 본문 문단에 커서를 놓고 `페이지·구역 나눔`을 열어 문단 앞 페이지 나눔을
-설정·해제하거나 문단 뒤에 다음 페이지, 홀수·짝수 페이지 또는 연속 구역 나눔을
+설정·해제하거나 문단 뒤에 다음 페이지, 다음 단, 홀수·짝수 페이지, 연속 구역 나눔을
 삽입합니다.
 다른 초안은 먼저 저장하거나 실행 취소합니다. 새 경계는 저장 후 미리보기에
 반영되며 실행 취소할 수 있습니다.
 
 `update_boundary`는 현 리비전의 본문 문단 ID와 `boundary` 값
-`page_before`, `no_page_before`, `section_next_page`, `section_continuous`,
+`page_before`, `no_page_before`, `section_next_page`, `section_next_column`, `section_continuous`,
 `section_even_page`, `section_odd_page`를
 받습니다. 문단 앞 나눔은 `pageBreakBefore`만 수정합니다. 구역 나눔은 양쪽에
 본문이 있고 기존 구역 속성을 안전하게 복제할 수 있을 때만 삽입합니다. 새
 구역은 번호를 이어가며 기존 머리글·바닥글 part를 공유합니다. 기존 구역 경계의
 이동·삭제와 가져온 문단 끝 페이지 나눔에는 각각 위에 설명한 작업을 사용합니다.
+Writer 문서의 꺼진 양식 보호와 기본 가로쓰기 설정은 새 구역에도 보존합니다.
+다음 단 구역 나눔은 새 `sectPr`과 `nextColumn` 유형을 저장합니다. 같은
+구역 안에서 문단 끝에 넣는 단 나눔은 별도의 `column_after` 작업입니다.
 
 ### 구역 끝 문단 나누기
 
@@ -1229,9 +1232,18 @@ Word 번호 필드와 그림은 유지됩니다. HTTP·MCP에서는 그림 run I
 두 문단을 함께 옮깁니다. 같은 본문 구역 또는 같은 셀의 인접한 일반 문단
 한 개를 기준으로 이동합니다. Writer가 번호 필드를 여러 run으로 나눈
 캡션도 완결된 필드와 대응 북마크를 확인한 뒤 옮깁니다. 번호·대체 텍스트·
-그림 파일·상호 참조를 유지하고 다른 셀, 구역 경계, 보호된 문단은 건너지
-않습니다. HTTP·MCP는 이동 가능 방향이 표시된 현재 그림 run ID에
-`move_picture_caption_up` 또는 `move_picture_caption_down` 한 건을 받습니다.
+그림 파일·상호 참조를 유지합니다. HTTP·MCP는 이동 가능 방향이 표시된
+현재 그림 run ID에 `move_picture_caption_up` 또는
+`move_picture_caption_down` 한 건을 받습니다.
+
+고정 폭 단순 표의 한 셀에 그림과 캡션만 있으면 같은 행의 바로 옆 빈 셀로
+옮길 수 있습니다. 양쪽 셀의 너비와 속성이 같아야 합니다. 그림 편집에서
+`그림과 캡션을 이전 셀로` 또는 `그림과 캡션을 다음 셀로`를 선택해 저장합니다.
+자리만 바뀌고 번호·필드·북마크는 유지됩니다. 자동 너비, 고정 행 높이,
+채워진 셀, 보호된 구조, 다른 행이나 구역으로의 이동은 제외됩니다.
+HTTP·MCP는 `moveCaptionPreviousCell` 또는 `moveCaptionNextCell`이 표시된
+현재 그림 run ID에 `move_picture_caption_previous_cell` 또는
+`move_picture_caption_next_cell` 한 건을 받습니다.
 
 ### 인쇄와 PDF 저장
 
@@ -1968,6 +1980,9 @@ UTF-8 1 KiB까지 지원합니다. 저장한 개체를 같은 도구에서 골�
 `expectedText`와 새 `text`를 보냅니다. 컨트롤 ID와 원본 속성·서식은 유지합니다.
 여러 텍스트 run이 있으면 공통된 앞뒤 문자열은 기존 서식 구간에 남고, 새로 입력한 부분은
 변경 시작 위치의 서식을 따릅니다. 내용 잠금, 자리표시자와 복합 컨트롤은 보호합니다.
+본문과 머리글·바닥글 등 저장된 문서 파트의 콘텐츠 컨트롤 ID가 중복되면
+해당 컨트롤을 읽기 전용으로 표시합니다. 반복 구역에는 구역과 반복 항목의
+ID를 확인합니다. 저장된 ID가 없는 일반 컨트롤의 편집 동작은 유지합니다.
 [Word 콘텐츠 컨트롤 구조](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sdtcontentrun)를
 사용합니다.
 

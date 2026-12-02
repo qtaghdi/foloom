@@ -50,6 +50,7 @@ export function DocumentBoundaryToolbar(props: {
         <option value="column_after">문단 끝에서 다음 단으로 이동</option>
         <option value="no_column_after">문단 끝 단 나눔 해제</option>
         <option value="section_next_page">문단 뒤에 다음 페이지 구역 나눔</option>
+        <option value="section_next_column">문단 뒤에 다음 단 구역 나눔</option>
         <option value="section_even_page">문단 뒤에 다음 짝수 페이지 구역 나눔</option>
         <option value="section_odd_page">문단 뒤에 다음 홀수 페이지 구역 나눔</option>
         <option value="section_continuous">문단 뒤에 연속 구역 나눔</option>

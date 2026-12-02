@@ -373,6 +373,9 @@ type PictureInfo struct {
 	VerticalOffsetEMU      *int `json:"verticalOffsetEmu,omitempty"`
 	VerticalOffsetLimitEMU *int `json:"verticalOffsetLimitEmu,omitempty"`
 
+	MoveCaptionPreviousCell bool `json:"moveCaptionPreviousCell,omitempty"`
+	MoveCaptionNextCell     bool `json:"moveCaptionNextCell,omitempty"`
+
 	SquareWrap       bool       `json:"squareWrap,omitempty"`
 	ImportedAnchor   bool       `json:"importedAnchor,omitempty"`
 	RestoreInline    bool       `json:"restoreInline,omitempty"`
@@ -518,6 +521,7 @@ func (s *Session) addPicturePreviews(blocks []Block, targets map[string]target) 
 					continue
 				}
 				info.MoveCaptionUp, info.MoveCaptionDown = source.moveUp != nil, source.moveDown != nil
+				info.MoveCaptionPreviousCell, info.MoveCaptionNextCell = source.moveCaptionPreviousCell != nil, source.moveCaptionNextCell != nil
 				_, info.Caption = editablePictureCaption(source, s.pkg.document)
 				info.DeleteProtected = source.pictureCellCaption && info.Caption != ""
 				insertCaption := captionParagraph(source)

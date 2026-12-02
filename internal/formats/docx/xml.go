@@ -167,6 +167,8 @@ type target struct {
 	importedPictureAlign       *node
 	restoreImportedInline      bool
 
+	moveCaptionPreviousCell, moveCaptionNextCell *node
+
 	trackableParagraphBreak        bool
 	trackableParagraphMerge        bool
 	pictureCellCaption             bool
