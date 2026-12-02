@@ -33,7 +33,7 @@ func isRepeatSection(n *node) bool {
 }
 
 func isProjectedBodyBlock(n *node) bool {
-	return n.is("p") || n.is("tbl") || isRepeatSection(n) || writerTOCCache(n) != nil
+	return n.is("p") || n.is("tbl") || isRepeatSection(n) || writerTOCCache(n) != nil || linkedPaginatedTOC(n) != nil
 }
 
 func projectRepeatSection(section *node, data []byte, writable bool) *ObjectInfo {

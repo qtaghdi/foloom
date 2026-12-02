@@ -442,10 +442,10 @@ func absoluteRuleRange(rect validationRect) string {
 }
 
 func parseSupportedValidation(kind, operator, first, second string, allowBlank bool) *ValidationRule {
-	// Calc writes an unused second operand and default operator for list rules.
-	plain := operator == "" && second == ""
-	calcDefault := operator == "between" && second == "0"
-	if kind == "list" && (plain || calcDefault) {
+	// Calc writes a zero second operand and a default operator for list rules.
+	plainList := operator == "" && second == ""
+	calcList := operator == "between" && second == "0"
+	if kind == "list" && (plainList || calcList) {
 		candidate := strings.TrimPrefix(first, "=")
 		if simpleRuleRange.MatchString(candidate) {
 			rect, err := validationRef(candidate)
@@ -456,6 +456,12 @@ func parseSupportedValidation(kind, operator, first, second string, allowBlank b
 				}
 			}
 		}
+		second = ""
+	}
+	// With one comparison operand, Calc also serializes an unused zero.
+	// Between and notBetween still use both numbers, including a real zero.
+	if (kind == "whole" || kind == "decimal") && operator != "" && operator != "between" && operator != "notBetween" && second == "0" {
+		second = ""
 	}
 	return literalValidation(kind, operator, first, second, allowBlank)
 }
@@ -598,7 +604,7 @@ func (s *Session) validateDataEntries(operations []Operation) error {
 }
 
 func (s *Session) activeValidationRules(sheet string) ([]applicableValidation, error) {
-	values, err := s.file.GetDataValidations(sheet)
+	values, err := s.readableDataValidations(sheet)
 	if err != nil {
 		return nil, fmt.Errorf("read existing data validation: %w", err)
 	}

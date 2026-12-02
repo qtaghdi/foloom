@@ -81,14 +81,21 @@ func splitParagraphText(data []byte, t target, op Operation, ids paragraphIDs, p
 	result.Write(data[left.end:t.run.end])
 	result.Write(data[p.endStart:p.end])
 	result.WriteString(open)
+	// Only paragraph properties and the split run are cloned on the right.
+	// Earlier text runs have already been written to the left paragraph.
+	firstRun := p.children[0]
+	props := p.child("pPr")
+	if firstRun == props {
+		firstRun = p.children[1]
+	}
 	if properties.right == nil {
-		result.Write(data[p.inner:right.start])
+		result.Write(data[p.inner:firstRun.start])
 	} else {
-		props := p.child("pPr")
 		result.Write(data[p.inner:props.start])
 		result.Write(properties.right)
-		result.Write(data[props.end:right.start])
+		result.Write(data[props.end:firstRun.start])
 	}
+	result.Write(data[t.run.start:right.start])
 	result.Write(right.data)
 	// The original markers and their whitespace occur only in the new paragraph.
 	result.Write(data[right.end:p.endStart])

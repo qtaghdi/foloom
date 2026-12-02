@@ -24,6 +24,7 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	Checkbox                *bool                 `json:"checkbox,omitempty"`
 	RepeatSection           *RepeatSectionPreview `json:"repeatSection,omitempty"`
 	BoundControl            bool                  `json:"boundControl,omitempty"`
 	ControlLock             string                `json:"controlLock,omitempty"`

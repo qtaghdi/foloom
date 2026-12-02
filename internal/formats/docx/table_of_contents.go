@@ -181,15 +181,8 @@ func writerTOCCache(control *node) *node {
 		return nil
 	}
 	for index, role := range []string{"begin", "separate", "end"} {
-		field := singleFieldRun(runs[index*2], "fldChar")
-		if field == nil || field.attr("fldCharType") != role || strings.TrimSpace(field.text.String()) != "" {
+		if !tocFieldMarker(runs[index*2], role) {
 			return nil
-		}
-		for _, attr := range field.attrs {
-			if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "fldCharType" &&
-				!(attr.Name.Local == "dirty" && role == "begin")) {
-				return nil
-			}
 		}
 	}
 	instruction := singleFieldRun(runs[1], "instrText")
@@ -223,15 +216,20 @@ func writerTOCCache(control *node) *node {
 	return cache
 }
 
-func (p *documentPackage) updateTableOfContents(t target) ([]replacement, error) {
+func (p *documentPackage) updateTableOfContents(t target, bookmarks *bookmarkIndex) ([]replacement, error) {
 	if t.kind != "toc" {
 		return nil, fmt.Errorf("protected DOCX table of contents")
 	}
 	run := tocCacheRun(t.node, p.document)
-	root := t.paragraph.parent.parent
+	var root *node
 	if isTOCGallery(t.node) {
+		if toc := linkedPaginatedTOC(t.node); toc != nil {
+			return toc.updates(paginatedTOCBookmarks(t.node.parent, bookmarks))
+		}
 		run = writerTOCCache(t.node)
 		root = t.node.parent.parent
+	} else {
+		root = t.paragraph.parent.parent
 	}
 	if run == nil {
 		return nil, fmt.Errorf("protected DOCX table of contents")

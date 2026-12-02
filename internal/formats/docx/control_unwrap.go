@@ -57,6 +57,11 @@ func projectRestrictedControlEdits(root *node, blocks []Block, targets map[strin
 			if canUnwrapControl(t, ranges) {
 				run.Object.UnwrapEditable = true
 			}
+			if t.kind == "update_control_checkbox" && !ranges[t.paragraph] {
+				if check := checkboxControlNodes(t.node, root.source); check != nil {
+					run.Object.Editable, run.Object.Checkbox = true, &check.checked
+				}
+			}
 			if t.kind == "update_control_date" && !ranges[t.paragraph] {
 				run.Object.Editable = true
 				run.Object.DateControl = &ControlDatePreview{Value: t.text, Format: t.node.child("sdtPr").child("date").child("dateFormat").attr("val")}

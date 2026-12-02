@@ -169,10 +169,14 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	s.pkg.projectBoundControlEdits(blocks, targetsByID)
-	if !repeatInsertCompatible(settings, settingsErr) {
+	mode := modernControlMode(settings, settingsErr)
+	if mode != "15" {
 		for _, block := range blocks {
 			if block.Paragraph != nil {
 				block.Paragraph.RepeatInsertable = false
+				if mode != "14" {
+					block.Paragraph.CheckboxInsertable = false
+				}
 			}
 		}
 	}
@@ -380,6 +384,29 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	for _, op := range input.Operations {
 		if op.TrackedRunFormat != nil && op.Type != "track_run_format" {
 			return nil, fmt.Errorf("unexpected DOCX tracked format field")
+		}
+		if op.Checkbox != nil && op.Type != "insert_control_checkbox" && op.Type != "update_control_checkbox" {
+			return nil, fmt.Errorf("unexpected DOCX checkbox input")
+		}
+		if op.Type == "insert_control_checkbox" || op.Type == "update_control_checkbox" {
+			dedicated := Operation{Type: op.Type, TargetID: op.TargetID, Checkbox: op.Checkbox}
+			if len(input.Operations) != 1 || !reflect.DeepEqual(op, dedicated) {
+				return nil, fmt.Errorf("DOCX checkbox edits require one standalone operation")
+			}
+			if op.Type == "insert_control_checkbox" {
+				edit, err := s.pkg.insertCheckbox(targets[op.TargetID], op.Checkbox, parts)
+				if err != nil {
+					return nil, err
+				}
+				edits = append(edits, edit)
+			} else {
+				up, err := s.pkg.updateCheckbox(targets[op.TargetID], op.Checkbox)
+				if err != nil {
+					return nil, err
+				}
+				edits = append(edits, up...)
+			}
+			continue
 		}
 		if op.RepeatInsert != nil && op.Type != "insert_repeat_section" {
 			return nil, fmt.Errorf("unexpected DOCX repeating section input")
@@ -675,14 +702,16 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 					return nil, inspectErr
 				}
 				edit, err = splitNoteParagraph(s.pkg.document, noteTargets[op.TargetID], op, usedParagraphIDs(root))
-			case "split_section_paragraph":
-				edit, err = splitSectionEndingParagraph(s.pkg.document, targets[op.TargetID], op, usedParagraphIDs(root))
-			case "split_layout_paragraph":
+			case "split_section_paragraph", "split_layout_paragraph":
 				_, styledTargets, _, inspectErr := inspectDocument(root, s.id, s.revision, s.pkg.styles)
 				if inspectErr != nil {
 					return nil, inspectErr
 				}
-				edit, err = splitLayoutParagraph(s.pkg.document, styledTargets[op.TargetID], op, usedParagraphIDs(root))
+				if op.Type == "split_section_paragraph" {
+					edit, err = splitSectionEndingParagraph(s.pkg.document, styledTargets[op.TargetID], op, usedParagraphIDs(root))
+				} else {
+					edit, err = splitLayoutParagraph(s.pkg.document, styledTargets[op.TargetID], op, usedParagraphIDs(root))
+				}
 			}
 			if err != nil {
 				return nil, err

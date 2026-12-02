@@ -159,7 +159,7 @@ func escapeText(s string) string {
 }
 
 type target struct {
-	repeatSectionInsertable    bool
+	bodyControlInsertable      bool
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
 	importedPictureOffset      *node
@@ -210,7 +210,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	fieldDepth := 0
 	var markFields func(*node)
 	markFields = func(n *node) {
-		if n.is("p") && fieldDepth > 0 {
+		if (n.is("p") || n.is("sdt")) && fieldDepth > 0 {
 			protected[n] = true
 		}
 		if n.is("fldChar") {
@@ -396,6 +396,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 						}
 						run.Object.Text, run.Object.Editable = value, !bound
 						targets[run.ID] = target{node: r, text: value, paragraph: p, kind: kind, textStories: [][]*node{texts}}
+					} else if check := checkboxControlNodes(r, root.source); check != nil {
+						targets[run.ID] = target{node: r, paragraph: p, kind: "update_control_checkbox"}
 					} else if date, _ := dateControlNodes(r, root.source); date != nil {
 						targets[run.ID] = target{node: r, text: strings.TrimSuffix(date.attr("fullDate"), controlDateSuffix), paragraph: p, kind: "update_control_date"}
 					} else if choice := choiceControlNodes(r, root.source); choice != nil {
@@ -635,10 +637,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 		} else if allowed && p.parent == body && props.child("sectPr") != nil {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_section_boundary"}
-			if splitRun := sectionEndingSplitRun(p, root.source); splitRun != nil {
+			if out.List == nil && sectionEndingSplitAllowed(p, root.source) {
 				for index := range out.Runs {
 					run := &out.Runs[index]
-					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
+					if t := targets[run.ID]; t.kind == "replace_run_text" && splittableTextRun(t.run) {
 						run.SplitSectionParagraph, t.splitSectionParagraph = true, true
 						targets[run.ID] = t
 					}
@@ -681,16 +683,18 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		return controlRangesValid && !controlRanges[child]
 	}
+	var tocBookmarks map[string]tocBookmarkRange
 	for index, child := range body.children {
 		tocCache := writerTOCCache(child)
+		paginatedTOC := linkedPaginatedTOC(child)
 		switch {
 		case child.is("p"):
 			p := paragraph(child, true, false, "replace_run_text")
 			if !protected[child] && p.StructureEditable && canEditBlockControl(child) {
 				target := targets[p.ID]
-				target.repeatSectionInsertable = true
+				target.bodyControlInsertable = true
 				targets[p.ID] = target
-				p.RepeatInsertable = true
+				p.RepeatInsertable, p.CheckboxInsertable = true, true
 			}
 			blocks = append(blocks, Block{ID: p.ID, Type: "paragraph", Paragraph: &p})
 			bodyParagraphs[child] = &p
@@ -758,12 +762,25 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				block.Rows = append(block.Rows, r)
 			}
 			blocks = append(blocks, block)
-		case tocCache != nil:
+		case tocCache != nil || paginatedTOC != nil:
+			var text string
 			editable := canEditBlockControl(child) && !protected[child]
-			object := &ObjectInfo{Kind: "toc", Text: reviewText(textContent(tocCache), 1024), Editable: editable}
+			if paginatedTOC == nil {
+				text = textContent(tocCache)
+			} else {
+				text = paginatedTOC.text()
+				if editable {
+					if tocBookmarks == nil {
+						index := readBookmarks(root)
+						tocBookmarks = paginatedTOCBookmarks(body, &index)
+					}
+					editable = paginatedTOC.canRefresh(tocBookmarks)
+				}
+			}
+			object := &ObjectInfo{Kind: "toc", Text: reviewText(text, 1024), Editable: editable}
 			block := Paragraph{ID: id(), Runs: []Run{{ID: id(), Text: object.Text, Object: object}}}
 			if editable {
-				targets[block.Runs[0].ID] = target{node: child, paragraph: tocCache.parent, kind: "toc"}
+				targets[block.Runs[0].ID] = target{node: child, kind: "toc"}
 			}
 			blocks = append(blocks, Block{ID: block.ID, Type: "paragraph", Paragraph: &block})
 		case isRepeatSection(child):
