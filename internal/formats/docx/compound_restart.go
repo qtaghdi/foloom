@@ -119,7 +119,7 @@ func (p *documentPackage) restartCompoundSublevel(root *node, input ApplyInput, 
 	if op.ListStart == nil || *op.ListStart < 1 || *op.ListStart > 9999 {
 		return nil, fmt.Errorf("invalid DOCX compound sublevel start")
 	}
-	blocks, targets, _, err := p.inspectWithNoteParagraphs(root, input.SessionID, input.BaseRevision)
+	blocks, targets, _, err := p.inspectWithPreservedParagraphMoves(root, input.SessionID, input.BaseRevision)
 	if err != nil {
 		return nil, err
 	}

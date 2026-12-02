@@ -169,7 +169,7 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 
 | 유형 | 실제 진입점과 회귀 근거 | Word 직접 확인 |
 | --- | --- | --- |
-| 인라인·구조 수식 | 삽입의 수식과 MCP `update_math`. OMML, 위치, 주변 XML, 지원 분수·제곱근·행렬·중첩 말단을 비교합니다. 구조 수식 전체 삭제는 Chrome·MCP와 Writer의 PDF·재저장으로 확인합니다. [삭제 검사](../internal/formats/docx/math_delete_test.go) [일반 수식](../internal/formats/docx/objects_test.go), [행렬](../internal/formats/docx/matrix_test.go), [중첩 수식](../internal/formats/docx/nested_math_test.go) | 유형별 편집·재저장 검증 남음 |
+| 인라인·구조 수식 | 삽입의 수식과 MCP `update_math`. OMML, 위치, 주변 XML, 지원 분수·제곱근·행렬·중첩 말단을 비교합니다. 지원 표시 수식 문단 이동과 구조 수식 전체 삭제는 Chrome·MCP와 Writer의 PDF·재저장으로 확인합니다. [표시 수식 이동 검사](../internal/formats/docx/display_math_move_test.go) [삭제 검사](../internal/formats/docx/math_delete_test.go) [일반 수식](../internal/formats/docx/objects_test.go), [행렬](../internal/formats/docx/matrix_test.go), [중첩 수식](../internal/formats/docx/nested_math_test.go) | 유형별 편집·재저장 검증 남음 |
 | 선·사각형·텍스트 상자·그룹 | 삽입의 도형과 텍스트 상자 도구, 해당 MCP 동작. 단독 문단 이동, 인라인 크기·삭제, 지원 부동 앵커와 보호된 그룹의 원본을 확인합니다. [앵커](../internal/formats/docx/imported_shape_test.go), [고정 상자](../internal/formats/docx/textbox_size_test.go), [Writer 근거](release-evidence/office-formats-roadmap-2026-12-02.md) | 배치·대체 표현을 포함한 유형별 편집·재저장 검증 남음 |
 | 차트·연결 데이터 | 삽입의 차트 편집과 MCP. 고유 drawing ID, 관계, 단일 직접 값, 명시적 내장 XLSX 셀과 캐시, 이동·삭제·실행 취소를 비교합니다. [작성](../internal/formats/docx/chart_insert_test.go), [내장 데이터](../internal/formats/docx/chart_workbook_test.go), [모호한 참조](https://github.com/qtaghdi/foloom/issues/381) | 합성 원형 열기 확인. 타 유형과 직접 편집·재저장 남음. [#97](https://github.com/qtaghdi/foloom/issues/97) |
 | SmartArt | 삽입의 새 프로세스와 문구·단계 도구, MCP. 내부 관계, 논리·표시 동기화, 개체 삭제 뒤 관계·사용하지 않는 part의 유지, 실행 취소와 Writer 재저장 확인. [배치 삭제 검사](../internal/formats/docx/smartart_delete_test.go) [구조 검사](../internal/formats/docx/smartart_process_test.go), [작성 검사](../internal/formats/docx/smartart_insert_test.go), [SmartArt 표본](#docx-smartart-구조-검증) | Mac Word 16.115.2에서 열기와 네이티브 개체 인식 확인. 직접 편집·재저장 남음 |
@@ -180,7 +180,7 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
    공유 데이터와 drawing ID를 비교합니다. 그룹의 계층·테마·감싸기·대체
    표현과 외부·모호한 차트 참조는 보존 및 쓰기 거절에서 시작합니다.
 2. 작성·수정·이동·크기·삭제는 [개체별 지원표](docx-editing.md#고급-개체)에
-   있는 각각의 경로에서 저장, 재열기, 실행 취소를 확인합니다. 구조 수식의
+   있는 각각의 경로에서 저장, 재열기, 실행 취소를 확인합니다. 복합 수식의
    이동·크기, SmartArt의 복합 배치와 그룹 조작은 열린
    [#97](https://github.com/qtaghdi/foloom/issues/97)에서 다룹니다.
 3. Writer가 만든 PDF와 DOCX를 비교하고 Foloom에서 재열기합니다. 지원 범위를
@@ -189,6 +189,18 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
    [Word 검증 #304](https://github.com/qtaghdi/foloom/issues/304),
    [SmartArt #299](https://github.com/qtaghdi/foloom/issues/299),
    [콘텐츠 컨트롤 #301](https://github.com/qtaghdi/foloom/issues/301).
+
+### Writer 표시 수식 이동
+
+LibreOfficeDev Writer 26.8.0.0.alpha0로 재저장한 합성 DOCX에 제곱근
+129와 분수 29/11을 넣었습니다. Chrome 1280·1024·390px와 MCP에서
+제곱근 문단을 위아래로 옮기고 저장·재열기했습니다. Foloom 출력에서
+`word/document.xml`의 인접한 두 문단만 자리를 바꿨고, 표시 수식의
+왼쪽 정렬과 다른 분수의 XML은 유지됐습니다. 실행 취소는 이전 저장본의
+바이트를 복원했습니다. Writer 재저장 뒤 Foloom에서 사본을 다시 열었고,
+Writer PDF에서 제곱근이 원래 가로 좌표를 유지한 채 앞 문단 위로
+이동하며 분수 좌표는 유지되는 것을 확인했습니다.
+
 
 ## native 검증 절차
 

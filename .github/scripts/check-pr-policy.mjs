@@ -26,14 +26,54 @@ const requiredHeadings = [
   '## 영향',
   '## 후속 작업',
 ];
+
+function readableSections(markdown) {
+  const sections = new Map();
+  let current;
+  let fence;
+  for (const line of markdown.replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r?\n/)) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = undefined;
+      continue;
+    }
+    if (marker) {
+      fence = marker[1];
+      continue;
+    }
+    if (/^## (?!#)\S/.test(line)) {
+      current = line.trimEnd();
+      if (!sections.has(current)) sections.set(current, []);
+    } else if (current) {
+      sections.get(current).push(line);
+    }
+  }
+  return sections;
+}
+
+const sections = readableSections(body);
 for (const heading of requiredHeadings) {
-  if (!body.includes(heading)) {
+  if (!sections.has(heading)) {
     errors.push(`PR body is missing required heading: ${heading}`);
   }
 }
 
-if (!/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+\b/i.test(body)) {
-  errors.push('PR body must include a closing issue reference such as Closes #123.');
+const closingKeyword = /^(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b/i;
+const closingReference = /^(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#[1-9]\d*$/i;
+const partialReference = /^refs\s+#[1-9]\d*(?:\s*,\s*#[1-9]\d*)*$/i;
+let closes = false;
+let refers = false;
+for (const line of sections.get('## 연결된 이슈') ?? []) {
+  const link = line.trim().replace(/^[-*+]\s+/, '');
+  if (closingReference.test(link)) closes = true;
+  else if (partialReference.test(link)) refers = true;
+  else if (closingKeyword.test(link) || /^refs\b/i.test(link)) errors.push(`Invalid issue reference: ${link}`);
+}
+if (!closes && !refers) {
+  errors.push('Add at least one Closes #123 or Refs #123 line under ## 연결된 이슈.');
+}
+if (!closes && refers && !sections.get('## 후속 작업')?.some(line => line.trim())) {
+  errors.push('Describe the remaining acceptance criteria or work under ## 후속 작업 when using Refs only.');
 }
 
 if (errors.length > 0) {

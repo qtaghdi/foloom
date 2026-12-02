@@ -75,12 +75,15 @@ func structuralParagraphContents(p *node, data []byte, allowedChild string, igno
 		if props := run.child("rPr"); props != nil && !safeProperties(props) {
 			return false
 		}
-		var noteRef *node
-		if allowedChild == "note" {
-			noteRef = plainBodyNoteReference(run)
+		var reference *node
+		switch allowedChild {
+		case "note":
+			reference = plainBodyNoteReference(run)
+		case "comment":
+			reference = plainBodyCommentReference(run)
 		}
 		for _, part := range run.children {
-			if part == noteRef || part == ignoredNode {
+			if part == reference || part == ignoredNode {
 				continue
 			}
 			if !part.is("t") && !part.is("rPr") && !plainLineBreak(part) && !plainTab(part) {
@@ -124,6 +127,7 @@ func structuralParagraphContents(p *node, data []byte, allowedChild string, igno
 				return false
 			}
 		case allowedChild == "bookmark" && (child.is("bookmarkStart") || child.is("bookmarkEnd")):
+		case allowedChild == "comment" && (child.is("commentRangeStart") || child.is("commentRangeEnd")):
 		case allowedChild == "hyperlink" && allowPlainHyperlink(child, validRun):
 		default:
 			return false

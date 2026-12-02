@@ -19,7 +19,8 @@ func validBookmarkTarget(name string) bool {
 
 type ReferenceEdit struct {
 	FigureID    string `json:"figureId,omitempty" jsonschema:"Current inline picture run ID for insert_figure_ref"`
-	Action      string `json:"action" jsonschema:"insert_link, insert_bookmark, insert_bookmark_ref, refresh_bookmark_ref, insert_bookmark_page_ref, insert_bookmark_number_ref, insert_figure_ref, insert_toc, update_toc, insert_date_field, refresh_date_field, insert_figure_list, insert_table_list, update_caption_list, insert_footnote, insert_endnote, set_footnote_text, set_endnote_text, delete_footnote, delete_endnote, rename_bookmark, delete_bookmark, set_link_url, set_link_bookmark, or unlink"`
+	TableID     string `json:"tableId,omitempty" jsonschema:"Current body table ID with tableCaptionReference for insert_table_ref"`
+	Action      string `json:"action" jsonschema:"insert_link, insert_bookmark, insert_bookmark_ref, refresh_bookmark_ref, insert_bookmark_page_ref, insert_bookmark_number_ref, insert_figure_ref, insert_table_ref, insert_toc, update_toc, insert_date_field, refresh_date_field, insert_figure_list, insert_table_list, update_caption_list, insert_footnote, insert_endnote, set_footnote_text, set_endnote_text, delete_footnote, delete_endnote, rename_bookmark, delete_bookmark, set_link_url, set_link_bookmark, or unlink"`
 	Text        string `json:"text,omitempty"`
 	URL         string `json:"url,omitempty"`
 	Bookmark    string `json:"bookmark,omitempty"`
@@ -29,6 +30,7 @@ type ReferenceEdit struct {
 
 type BookmarkInfo struct {
 	Figure          bool   `json:"figure,omitempty"`
+	Table           bool   `json:"table,omitempty"`
 	NumberReference bool   `json:"numberReference,omitempty"`
 	TextReference   bool   `json:"textReference,omitempty"`
 	Name            string `json:"name"`
@@ -417,9 +419,13 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 				names[key] = name
 				figureNumber := bookmarkedFigureNumber(&index, marker, p.document)
 				figure := figureNumber != nil
+				tableNumber := bookmarkedTableNumber(&index, marker, p.document)
+				table := tableNumber != nil
 				var text string
 				if figure {
 					text = figureNumber.text.String()
+				} else if table {
+					text = tableNumber.text.String()
 				} else {
 					text = bookmarkedPlainText(&index, marker)
 				}
@@ -427,14 +433,14 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 					referenceTexts[key] = text
 				}
 				number := ""
-				if text != "" && !figure {
+				if text != "" && !figure && !table {
 					number = numberedBookmarkText(block.Paragraph, numbering)
 				}
 				if number != "" {
 					numberTexts[key] = number
 				}
-				bookmarks = append(bookmarks, BookmarkInfo{Name: name, ParagraphID: block.Paragraph.ID, Figure: figure,
-					RenameEditable: targets[block.Paragraph.ID].kind == "bookmark_paragraph", TextReference: !figure && text != "", NumberReference: number != ""})
+				bookmarks = append(bookmarks, BookmarkInfo{Name: name, ParagraphID: block.Paragraph.ID, Figure: figure, Table: table,
+					RenameEditable: targets[block.Paragraph.ID].kind == "bookmark_paragraph", TextReference: !figure && !table && text != "", NumberReference: number != ""})
 			}
 		}
 	}
