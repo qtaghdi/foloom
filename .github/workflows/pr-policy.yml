@@ -17,6 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Test issue linking rules
+        run: node --test .github/scripts/check-pr-policy.test.mjs
       - name: Validate pull request metadata
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}

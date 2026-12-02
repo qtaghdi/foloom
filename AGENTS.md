@@ -280,8 +280,10 @@ and expected outputs.
 - Keep commit subjects at 72 characters or fewer and do not end them with a
   period.
 - Use the repository issue and pull request templates. A pull request must use
-  a Conventional Commits title and include `Closes #<issue-number>` in its
-  linked-issue section.
+  a Conventional Commits title and include issue references in its linked-issue
+  section. Use `Closes #<issue-number>` for issues whose acceptance criteria are
+  met and `Refs #<issue-number>` for partial work. List the outstanding criteria
+  or follow-up work if the pull request uses only `Refs`.
 - Keep the issue and pull request current when scope, risks, verification, or
   follow-up work changes. Create another issue for unrelated work.
 - The repository owner has delegated merge decisions for `develop` and `main`
