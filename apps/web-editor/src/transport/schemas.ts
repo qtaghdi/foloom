@@ -67,6 +67,7 @@ export const workbookRangeSchema = z.object({
     operator: z.string(), minimum: z.number(), maximum: z.number().optional(), fill: z.string(),
   })).optional(),
   conditionalFormatting: z.array(z.object({
+    priority: z.number().int().positive().optional(), stopIfTrue: z.boolean().optional(),
     range: z.string(), type: z.string(), criteria: z.string().optional(),
     value: z.string().optional(), minType: z.string().optional(),
     midType: z.string().optional(), maxType: z.string().optional(),

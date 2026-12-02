@@ -66,6 +66,9 @@ func TestConditionalRuleTransactions(t *testing.T) {
 	if authored.ExistingPriority != 8 || authored.Fill != "#D0E0F0" || *authored.Maximum != maximum {
 		t.Fatalf("saved rule = %+v", authored)
 	}
+	if result.ConditionalFormatting[0].Priority != 1 || result.ConditionalFormatting[1].Priority != 8 {
+		t.Fatalf("preview priorities = %+v", result.ConditionalFormatting)
+	}
 	if style := result.ConditionalFormatting[1].Style; style == nil || style.FillColor != "#D0E0F0" {
 		t.Fatalf("rendered fill = %+v", style)
 	}

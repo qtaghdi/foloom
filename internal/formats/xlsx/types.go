@@ -53,6 +53,8 @@ type DataValidation struct {
 
 type ConditionalFormat struct {
 	Range        string     `json:"range"`
+	Priority     int        `json:"priority,omitempty"`
+	StopIfTrue   bool       `json:"stopIfTrue,omitempty"`
 	Type         string     `json:"type"`
 	Criteria     string     `json:"criteria,omitempty"`
 	Value        string     `json:"value,omitempty"`

@@ -80,6 +80,8 @@ export interface DataValidation {
 
 export interface ConditionalFormat {
   range: string;
+  priority?: number;
+  stopIfTrue?: boolean;
   type: string;
   criteria?: string;
   value?: string;

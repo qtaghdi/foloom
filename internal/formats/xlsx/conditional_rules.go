@@ -74,6 +74,8 @@ type nativeConditionalRule struct {
 	priority   int
 	style      int
 	operator   string
+	kind       string
+	stopIfTrue bool
 	formula    []string
 	editable   bool
 }
@@ -183,7 +185,6 @@ type xmlRuleFormula struct {
 
 func parseNativeConditionalRule(decoder *xml.Decoder, element xml.StartElement, start int) (nativeConditionalRule, error) {
 	rule := nativeConditionalRule{start: start, style: -1, editable: true}
-	kind := ""
 	for _, attr := range element.Attr {
 		if isXMLNamespaceAttribute(attr) {
 			continue
@@ -194,7 +195,7 @@ func parseNativeConditionalRule(decoder *xml.Decoder, element xml.StartElement, 
 		}
 		switch attr.Name.Local {
 		case "type":
-			kind = attr.Value
+			rule.kind = attr.Value
 		case "operator":
 			rule.operator = attr.Value
 		case "priority":
@@ -203,7 +204,10 @@ func parseNativeConditionalRule(decoder *xml.Decoder, element xml.StartElement, 
 			if value, err := strconv.Atoi(attr.Value); err == nil {
 				rule.style = value
 			}
-		case "stopIfTrue", "aboveAverage", "equalAverage", "bottom", "percent", "rank":
+		case "stopIfTrue":
+			rule.stopIfTrue = attr.Value == "1" || attr.Value == "true"
+			rule.editable = rule.editable && (attr.Value == "0" || attr.Value == "false")
+		case "aboveAverage", "equalAverage", "bottom", "percent", "rank":
 			rule.editable = rule.editable && (attr.Value == "0" || attr.Value == "false")
 		case "text":
 			rule.editable = rule.editable && attr.Value == ""
@@ -224,7 +228,7 @@ func parseNativeConditionalRule(decoder *xml.Decoder, element xml.StartElement, 
 		rule.formula = append(rule.formula, formula.Text)
 	}
 	rule.end = int(decoder.InputOffset())
-	rule.editable = rule.editable && kind == "cellIs" && rule.priority > 0 && rule.style >= 0
+	rule.editable = rule.editable && rule.kind == "cellIs" && rule.priority > 0 && rule.style >= 0
 	return rule, nil
 }
 
@@ -538,21 +542,49 @@ func conditionalPartPaths(workbook workbookPackage, relationships packageRelatio
 
 // Existing rules are read from the same worksheet and style parts used for
 // writes. The rendered preview keeps its established Excelize read contract.
-func (s *Session) editableConditionalRules(sheetName string, target validationRect) []EditableConditionalRule {
+func (s *Session) conditionalPreviewParts(sheetName string) (conditionalSheet, []byte) {
 	var workbook workbookPackage
 	var relationships packageRelationships
 	if !s.loadConditionalPackageXML("xl/workbook.xml", &workbook) ||
 		!s.loadConditionalPackageXML("xl/_rels/workbook.xml.rels", &relationships) {
-		return nil
+		return conditionalSheet{}, nil
 	}
 	sheetPath, stylePath := conditionalPartPaths(workbook, relationships, sheetName)
 	worksheet := s.conditionalPackageBytes(sheetPath)
-	styles := s.conditionalPackageBytes(stylePath)
-	if worksheet == nil || styles == nil {
-		return nil
+	if worksheet == nil {
+		return conditionalSheet{}, nil
 	}
 	parsed, err := parseConditionalSheet(worksheet)
 	if err != nil || parsed.ambiguous {
+		return conditionalSheet{}, nil
+	}
+	return parsed, s.conditionalPackageBytes(stylePath)
+}
+
+func (sheet conditionalSheet) previewRules() map[string][]nativeConditionalRule {
+	// GetConditionalFormats skips XML types absent from Excelize's extractors
+	// and appends extended icons separately. Keep the standard indexes aligned.
+	result := make(map[string][]nativeConditionalRule)
+	for _, group := range sheet.groups {
+		if _, repeated := result[group.ref]; repeated {
+			result[group.ref] = nil
+			continue
+		}
+		result[group.ref] = []nativeConditionalRule{}
+		for _, rule := range group.rules {
+			switch rule.kind {
+			case "cellIs", "timePeriod", "containsText", "notContainsText", "beginsWith", "endsWith", "top10", "aboveAverage",
+				"duplicateValues", "uniqueValues", "containsBlanks", "notContainsBlanks", "containsErrors", "notContainsErrors",
+				"colorScale", "dataBar", "expression", "iconSet":
+				result[group.ref] = append(result[group.ref], rule)
+			}
+		}
+	}
+	return result
+}
+
+func (sheet conditionalSheet) editableRules(styles []byte, target validationRect) []EditableConditionalRule {
+	if styles == nil {
 		return nil
 	}
 	fills, err := parseDifferentialStyles(styles)
@@ -560,7 +592,7 @@ func (s *Session) editableConditionalRules(sheetName string, target validationRe
 		return nil
 	}
 	result := make([]EditableConditionalRule, 0)
-	for _, group := range parsed.groups {
+	for _, group := range sheet.groups {
 		region, err := validationRef(group.ref)
 		if err != nil || !region.intersects(target) {
 			continue

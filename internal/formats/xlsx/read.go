@@ -3,6 +3,7 @@ package xlsx
 import (
 	"fmt"
 	"html"
+	"sort"
 	"strings"
 
 	"github.com/xuri/excelize/v2"
@@ -68,16 +69,9 @@ func (s *Session) ReadRange(sheet, ref string) (Range, error) {
 	if err != nil {
 		return Range{}, err
 	}
-	conditionalFormatting, err := s.conditionalFormattingInRange(sheet, c1, r1, c2, r2)
+	conditionalFormatting, editableRules, err := s.conditionalFormattingInRange(sheet, c1, r1, c2, r2)
 	if err != nil {
 		return Range{}, err
-	}
-	var editableRules []EditableConditionalRule
-	for _, format := range conditionalFormatting {
-		if format.Type == "cell" {
-			editableRules = s.editableConditionalRules(sheet, validationRect{c1, r1, c2, r2})
-			break
-		}
 	}
 	return Range{Sheet: sheet, Ref: ref, Rows: rows, Merges: merges, Validations: validations, ConditionalFormatting: conditionalFormatting, ConditionalRules: editableRules}, nil
 }
@@ -120,17 +114,22 @@ func decodeValidationFormula(formula string) string {
 	return html.UnescapeString(formula)
 }
 
-func (s *Session) conditionalFormattingInRange(sheet string, c1, r1, c2, r2 int) ([]ConditionalFormat, error) {
+func (s *Session) conditionalFormattingInRange(sheet string, c1, r1, c2, r2 int) ([]ConditionalFormat, []EditableConditionalRule, error) {
 	formats, err := s.file.GetConditionalFormats(sheet)
 	if err != nil {
-		return nil, fmt.Errorf("read conditional formatting for %s: %w", sheet, err)
+		return nil, nil, fmt.Errorf("read conditional formatting for %s: %w", sheet, err)
 	}
+	if len(formats) == 0 {
+		return nil, nil, nil
+	}
+	parsed, styles := s.conditionalPreviewParts(sheet)
+	priorities := parsed.previewRules()
 	result := make([]ConditionalFormat, 0)
 	for ref, options := range formats {
 		if !rangeIntersects(ref, c1, r1, c2, r2) {
 			continue
 		}
-		for _, option := range options {
+		for i, option := range options {
 			item := ConditionalFormat{
 				Range: ref, Type: option.Type, Criteria: option.Criteria, Value: option.Value,
 				MinType: option.MinType, MidType: option.MidType, MaxType: option.MaxType,
@@ -139,17 +138,27 @@ func (s *Session) conditionalFormattingInRange(sheet string, c1, r1, c2, r2 int)
 				BarColor: option.BarColor, BarOnly: option.BarOnly, BarSolid: option.BarSolid,
 				AboveAverage: option.AboveAverage, Percent: option.Percent,
 			}
+			if rules := priorities[ref]; i < len(rules) {
+				item.Priority, item.StopIfTrue = rules[i].priority, rules[i].stopIfTrue
+			}
 			if option.Format != nil {
 				style, styleErr := s.file.GetConditionalStyle(*option.Format)
 				if styleErr != nil {
-					return nil, fmt.Errorf("read conditional style for %s!%s: %w", sheet, ref, styleErr)
+					return nil, nil, fmt.Errorf("read conditional style for %s!%s: %w", sheet, ref, styleErr)
 				}
 				item.Style = cellStyleFromExcelize(style)
 			}
 			result = append(result, item)
 		}
 	}
-	return result, nil
+	sort.SliceStable(result, func(i, j int) bool {
+		left, right := result[i], result[j]
+		if left.Priority == right.Priority {
+			return left.Range < right.Range
+		}
+		return right.Priority == 0 || (left.Priority > 0 && left.Priority < right.Priority)
+	})
+	return result, parsed.editableRules(styles, validationRect{c1, r1, c2, r2}), nil
 }
 
 func optionalString(value *string) string {
