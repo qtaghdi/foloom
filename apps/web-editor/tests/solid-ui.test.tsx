@@ -428,6 +428,41 @@ it('keeps the newly created style selected after a second definition is inserted
  }finally{show.mockRestore();close.mockRestore();}
 });
 
+it('edits the following paragraph style and keeps unsupported next links read-only',async()=>{
+ const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.open=true;});
+ const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});
+ try{
+  const f=docxFixture({...snapshot,styles:[
+   {id:'Heading',name:'Heading',kind:'paragraph',editable:true,nextStyleId:'Original'},
+   {id:'Body',name:'Body',kind:'paragraph',editable:true},
+   {id:'LockedNext',name:'Locked next',kind:'paragraph',editable:true,nextStyleProtected:true},
+   {id:'Accent',name:'Accent',kind:'character',editable:true},
+  ]});
+  const root=mount(()=><DocumentApp/>);await settle();button(root,'스타일 정의 편집').click();await settle();
+  const dialog=root.querySelector('dialog[aria-label="스타일 정의 편집"]')!;
+  const next=()=>dialog.querySelector<HTMLSelectElement>('[aria-label="다음 문단 스타일"]');
+  const style=dialog.querySelector<HTMLSelectElement>('[aria-label="편집할 스타일"]')!;
+  const change=async(input:HTMLSelectElement,value:string)=>{
+   input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));await settle();
+  };
+  expect(next()!.value).toBe('Original');
+  expect(next()!.selectedOptions[0]!.disabled).toBe(true);
+  expect([...next()!.options].map(option=>option.value)).toEqual(['','Original','Heading','Body','LockedNext']);
+  await change(style,'LockedNext');
+  expect(next()!.disabled).toBe(true);
+  await change(style,'Accent');
+  expect(next()).toBeNull();
+  await change(style,'Heading');
+  await change(next()!,'Body');
+  expect(next()!.value).toBe('Body');
+  button(root,'닫기').click();await settle();
+  button(root,'저장').click();await settle();
+  const writes=f.fetcher.mock.calls.filter(([,init])=>init?.method==='POST');
+  const body=JSON.parse(writes[0]![1]!.body as string);
+  expect(body.operations).toEqual([{type:'define_style',styleDefinition:{id:'Heading',kind:'paragraph',nextStyleId:'Body'}}]);
+ }finally{show.mockRestore();close.mockRestore();}
+});
+
 it('edits Latin and East Asian style fonts independently and previews the latest scope',async()=>{
  const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.open=true;});
  const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});

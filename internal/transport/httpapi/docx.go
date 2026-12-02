@@ -166,7 +166,7 @@ func (s *Server) addDOCXTools(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{Name: "apply_docx_operations", Title: "DOCX 편집", Description: "Atomically edit a DOCX using the operation schema and the current sessionId, baseRevision, and applicable IDs from get_docx. " +
 		"Use replace_run_text or replace_cell_text with exact expectedText for text. LF inserts an inline break. " +
 		"Use replace_paragraphs for a contiguous editable sibling range with source IDs and exact paragraph texts joined by LF. " +
-		"Paragraph plans support styles, direction, spacing, tab stops, and list references. Define styles with define_style. " +
+		"Paragraph plans support styles, direction, spacing, tab stops, and list references. Define styles with define_style. A paragraph style definition can set nextStyleId to a paragraph style in the same document, or an empty string to clear it; omit the field to keep the setting. " +
 		"Use define_list to create a nine-level list with kind bullet, decimal, upperRoman, lowerRoman, upperLetter, or lowerLetter. Set compound to true on a fresh numbered list to include upper-level counters. Restart a supported list level with sourceId, level, and start. Use restart_compound_sublevel with targetId, endTargetId, and listStart for contiguous terminal compound children marked compoundRestart. " +
 		"Use list {key, level} to apply a new definition in the same batch, {id, level} to continue a list from snapshot.lists, or {id:0, level:0} to remove numbering. " +
 		"Use update_section for paper settings and supported header or footer text, PAGE, and NUMPAGES fields, including compactPageNumbers to combine the two fields, or update_boundary for supported page and section breaks, including section_even_page and section_odd_page. " +

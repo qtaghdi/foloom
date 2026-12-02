@@ -114,6 +114,11 @@ func (p *documentPackage) styleCatalog() []StyleInfo {
 		}
 		info := StyleInfo{ID: id, Name: name, Kind: kind, OutlineLevel: paragraphOutlineLevel(n.child("pPr")), BasedOn: n.child("basedOn").attr("val"), Editable: editableStyle(n, p.styleData()), Run: directInlineStyle(n.child("rPr")), Paragraph: directParagraphFormat(n.child("pPr"))}
 		if kind == "paragraph" {
+			id, editable := n.directStyleNext()
+			if styleText(id, false) {
+				info.NextStyleID = id
+			}
+			info.NextStyleProtected = !editable
 			info.Following = p.styles.followingParagraphStyle(n)
 		}
 		result = append(result, info)
@@ -140,6 +145,9 @@ func patchStyle(root *node, data []byte, d StyleDefinition) ([]byte, error) {
 	}
 	if d.BasedOn != nil && !styleText(*d.BasedOn, true) {
 		return nil, fmt.Errorf("invalid DOCX style base")
+	}
+	if d.NextStyleID != nil && (d.Kind != "paragraph" || !styleText(*d.NextStyleID, true)) {
+		return nil, fmt.Errorf("invalid DOCX following paragraph style")
 	}
 	if d.Run != nil && d.Run.StyleID != nil || d.Paragraph != nil && (d.Paragraph.StyleID != nil || d.Paragraph.List != nil) {
 		return nil, fmt.Errorf("style definitions use basedOn rather than style references")
@@ -195,6 +203,16 @@ func patchStyle(root *node, data []byte, d StyleDefinition) ([]byte, error) {
 			replacements["basedOn"] = scalar("basedOn", *d.BasedOn)
 		}
 	}
+	if d.NextStyleID != nil {
+		_, editable := old.directStyleNext()
+		if !editable {
+			return nil, fmt.Errorf("DOCX following paragraph style has protected markup")
+		}
+		replacements["next"] = ""
+		if *d.NextStyleID != "" {
+			replacements["next"] = scalar("next", *d.NextStyleID)
+		}
+	}
 	if d.Run != nil {
 		var n *node
 		if old != nil {
@@ -221,7 +239,7 @@ func patchStyle(root *node, data []byte, d StyleDefinition) ([]byte, error) {
 	chunks := []chunk{}
 	if old != nil {
 		for _, c := range old.children {
-			if _, changed := replacements[c.name.Local]; !changed {
+			if _, changed := replacements[c.name.Local]; c.name.Space != wordNS || !changed {
 				chunks = append(chunks, chunk{c.name.Local, string(data[c.start:c.end])})
 			}
 		}
@@ -314,6 +332,25 @@ func (p *documentPackage) prepareStyles(operations []Operation) (map[string][]by
 		return nil, previewStyles{}, err
 	}
 	styles := readPreviewStyles(root)
+	// Following is a transition between paragraphs, not an inheritance chain.
+	// Validate the destinations after all definitions exist, including self links.
+	for _, d := range defs {
+		if d.NextStyleID == nil || *d.NextStyleID == "" {
+			continue
+		}
+		if err := validateStyleReference(styles, d.NextStyleID, "paragraph"); err != nil {
+			return nil, previewStyles{}, err
+		}
+		count := 0
+		for _, n := range root.children {
+			if n.is("style") && n.attr("styleId") == *d.NextStyleID {
+				count++
+			}
+		}
+		if count != 1 {
+			return nil, previewStyles{}, fmt.Errorf("ambiguous DOCX following paragraph style")
+		}
+	}
 	// Validate touched inheritance, including existing descendants affected by edits.
 	for id, n := range styles.byID {
 		visited := map[string]bool{}

@@ -383,7 +383,7 @@ export class DocumentController {
       if(definition.run?.latinFont)run.font=definition.run.latinFont;
       if(definition.run?.font)run.eastAsiaFont=definition.run.eastAsiaFont??definition.run.font;
       styles.set(definition.id,{id:definition.id,outlineLevel:original?.outlineLevel,name:definition.name??original?.name??definition.id,kind:definition.kind,editable:original?.editable??true,
-        basedOn:definition.basedOn??original?.basedOn,run,paragraph});
+        basedOn:definition.basedOn??original?.basedOn,nextStyleId:definition.nextStyleId??original?.nextStyleId,nextStyleProtected:original?.nextStyleProtected,run,paragraph});
     }
     return [...styles.values()];
   }

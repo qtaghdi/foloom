@@ -83,18 +83,30 @@ func directRun(run *Run, props *node) {
 	}
 }
 
-func (s previewStyles) followingParagraphStyle(style *node) *FollowingParagraphStyle {
+func (style *node) directStyleNext() (id string, editable bool) {
 	next := style.child("next")
-	if next == nil || countChild(style, "next") != 1 || len(next.children) != 0 || strings.TrimSpace(next.text.String()) != "" {
-		return nil
+	if next == nil {
+		return "", true
 	}
+	if countChild(style, "next") != 1 || len(next.children) != 0 || strings.TrimSpace(next.text.String()) != "" {
+		return "", false
+	}
+	found := false
 	for _, attr := range next.attrs {
-		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "val") {
-			return nil
+		if isNamespaceAttribute(attr) {
+			continue
 		}
+		if found || attr.Name.Space != wordNS || attr.Name.Local != "val" {
+			return "", false
+		}
+		found = true
 	}
-	id := next.attr("val")
-	if !styleText(id, false) || id == style.attr("styleId") {
+	return next.attr("val"), true
+}
+
+func (s previewStyles) followingParagraphStyle(style *node) *FollowingParagraphStyle {
+	id, editable := style.directStyleNext()
+	if !editable || !styleText(id, false) || id == style.attr("styleId") {
 		return nil
 	}
 	chain := s.chain(id, "paragraph")

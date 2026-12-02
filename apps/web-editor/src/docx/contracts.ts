@@ -143,7 +143,7 @@ export type SectionFormat=z.infer<typeof sectionFormatSchema>;
 export type SectionInfo=z.infer<typeof sectionSchema>;
 export type SectionOperation={type:'update_section';sectionId:string;section:SectionFormat};
 const followingStyleSchema=z.object({id:z.string().max(120),layout:paragraphFormatSchema.optional(),outlineLevel,run:runSchema});
-const styleInfoSchema=z.object({outlineLevel,id:z.string().max(120),name:z.string().max(256),kind:z.enum(['paragraph','character']),basedOn:z.string().optional(),editable:z.boolean(),run:baseStyleSchema.extend({reset:z.boolean().optional()}).optional(),paragraph:paragraphFormatSchema.optional(),following:followingStyleSchema.optional()});
+const styleInfoSchema=z.object({outlineLevel,id:z.string().max(120),name:z.string().max(256),kind:z.enum(['paragraph','character']),basedOn:z.string().optional(),nextStyleId:z.string().max(120).optional(),nextStyleProtected:z.boolean().optional(),editable:z.boolean(),run:baseStyleSchema.extend({reset:z.boolean().optional()}).optional(),paragraph:paragraphFormatSchema.optional(),following:followingStyleSchema.optional()});
 export const snapshotSchema = z.object({
   protection:z.enum(['readOnly','comments','trackedChanges','forms']).optional(),
   lists:z.array(listInfoSchema).max(500).optional(),
@@ -179,7 +179,7 @@ export type TextOperation = {
 };
 
 export type StyleInfo=z.infer<typeof styleInfoSchema>;
-export type StyleDefinition={id:string;name?:string;kind:'paragraph'|'character';basedOn?:string;run?:InlineStyle;paragraph?:ParagraphFormat};
+export type StyleDefinition={id:string;name?:string;kind:'paragraph'|'character';basedOn?:string;nextStyleId?:string;run?:InlineStyle;paragraph?:ParagraphFormat};
 export type InlineStyle = {proofingLanguage?:string; eastAsiaProofingLanguage?:string; styleId?:string; reset?: boolean; underline?: boolean; strike?: boolean; highlight?: string; vertical?: string; bold?: boolean; italic?: boolean; color?: string; font?: string; latinFont?: string; eastAsiaFont?: string; sizeHalfPoints?: number };
 export type ParagraphFormat = z.infer<typeof paragraphFormatSchema>;
 export type ParagraphOperation = {

@@ -11,6 +11,7 @@ export function DocumentStyleToolbar(props:{styles:StyleInfo[];paragraphIds:stri
  const [open,setOpen]=createSignal(false),[selectedId,setSelectedId]=createSignal('');
  const [newName,setNewName]=createSignal('새 스타일'),[newKind,setNewKind]=createSignal<'paragraph'|'character'>('paragraph');
  const selected=()=>props.styles.find(style=>style.id===selectedId());
+ const paragraphStyles=()=>props.styles.filter(style=>style.kind==='paragraph');
  let dialog:HTMLDialogElement|undefined,opener!:HTMLButtonElement;
  const close=()=>{dialog?.close();setOpen(false);opener.focus({preventScroll:true});};
  const define=(patch:Partial<StyleDefinition>)=>{const style=selected();if(style?.editable)props.onDefine({id:style.id,kind:style.kind,...patch});};
@@ -43,12 +44,24 @@ export function DocumentStyleToolbar(props:{styles:StyleInfo[];paragraphIds:stri
      <label class="flex flex-wrap items-center gap-2">기준 스타일<select aria-label="기준 스타일" value={style().basedOn??''} disabled={props.definitionDisabled||!style().editable} class="editor-select min-h-11 min-w-0 flex-1 rounded px-2" onChange={e=>define({basedOn:e.currentTarget.value})}>
       <option value="">상속 없음</option><For each={props.styles.filter(s=>s.kind===style().kind&&s.id!==style().id)}>{base=><option value={base.id} selected={style().basedOn===base.id}>{base.name} ({base.id})</option>}</For>
      </select></label>
+     <Show when={style().kind==='paragraph'}>
+      <label class="flex flex-wrap items-center gap-2">다음 문단 스타일<select aria-label="다음 문단 스타일" value={style().nextStyleId??''}
+       disabled={props.definitionDisabled||!style().editable||style().nextStyleProtected} class="editor-select min-h-11 min-w-0 flex-1 rounded px-2"
+       onChange={e=>define({nextStyleId:e.currentTarget.value})}>
+       <option value="" selected={!style().nextStyleId}>{style().nextStyleProtected?'보호된 원본 설정':'현재 스타일 유지 (기본값)'}</option>
+       <Show when={style().nextStyleId&&!paragraphStyles().some(next=>next.id===style().nextStyleId)}>
+        <option value={style().nextStyleId} selected disabled>원본 스타일 ({style().nextStyleId})</option>
+       </Show>
+       <For each={paragraphStyles()}>{next=><option value={next.id} selected={style().nextStyleId===next.id}>{next.name} ({next.id})</option>}</For>
+      </select></label>
+      <p class="text-xs leading-5 text-slate-600">저장한 뒤 일반 본문 문단 끝에서 Enter를 누르면 적용됩니다.</p>
+     </Show>
      <Show when={!style().editable}><p role="status">이 정의에는 보호된 원본 구조가 있어 수정하지 않습니다. 새 스타일을 추가할 수 있습니다.</p></Show>
      <p class="text-xs leading-5 text-slate-600">스타일의 굵게·기울임·취소선 버튼은 상속한 상태를 반전하는 Word 규칙을 설정합니다. 해제하면 해당 반전을 적용하지 않습니다.</p>
      <DocumentFormatToolbar styleDefinition styles={[style().run??{}]} disabled={props.definitionDisabled||!style().editable} onFormat={run=>define({run})}/>
      <Show when={style().kind==='paragraph'}><DocumentParagraphToolbar styleDefinition formats={[style().paragraph??{}]} disabled={props.definitionDisabled||!style().editable} onFormat={paragraph=>define({paragraph})}/></Show>
     </div>}</Show>
-    <p class="mt-3 text-xs text-slate-600">변경을 마친 뒤 닫고 문서를 저장하세요. 잘못된 상속과 순환 참조는 저장하지 않습니다. 목록은 최대 500개입니다.</p>
+    <p class="mt-3 text-xs text-slate-600">변경을 마친 뒤 닫고 문서를 저장하세요. 잘못되거나 순환하는 기준 스타일 상속은 저장할 수 없습니다. 목록은 최대 500개입니다.</p>
    </dialog>
   </Show>
  </>;
