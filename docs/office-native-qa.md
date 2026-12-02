@@ -93,6 +93,11 @@ Calc 26.8.0.0.alpha0에서 `_x0041_`, `_x005F_`, `_X0041_`,
 텍스트 표현에서 동일하게 재현됐습니다. 별도 글꼴 속성을 부여해 텍스트 런을
 나눈 실험에서는 Calc 표시값만 보존되고 서식과 다른 읽기 경로가 달라졌습니다.
 
+[공식 안정판](https://www.libreoffice.org/download/) Calc 26.8.3.1의 macOS arm64
+빌드에서도 같은 결과를 확인했습니다. 인라인 일반 문자열, 단일 서식 run,
+서식 없는 분할 run, 각 문자 전체 이스케이프, 공유 문자열 모두 첫 열기에서
+원문을 표시했고 XLSX 재저장 후 같은 방식으로 일부 문자를 잃었습니다.
+
 ## Microsoft Excel에서 저장과 재계산
 
 [X-07·X-08 #343](https://github.com/qtaghdi/foloom/issues/343) · [규칙 #361](https://github.com/qtaghdi/foloom/issues/361) · [피벗 #365](https://github.com/qtaghdi/foloom/issues/365)
