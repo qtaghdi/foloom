@@ -13,7 +13,7 @@ import {
   workbookSnapshotSchema,
   sheetObjectsSchema,
 } from './schemas';
-import type { EventSubscription, WorkbookClient } from './workbook-client';
+import { WorkbookRequestError, type EventSubscription, type WorkbookClient } from './workbook-client';
 
 export class MCPWorkbookClient implements WorkbookClient {
   private documentId?: string;
@@ -113,6 +113,9 @@ export class MCPWorkbookClient implements WorkbookClient {
         .filter((item): item is { type: 'text'; text: string } => item.type === 'text')
         .map((item) => item.text)
         .join('\n');
+      if (name === 'apply_user_operations' && result._meta?.['com.foloom/errorCode'] === 'data_validation_rejected') {
+        throw new WorkbookRequestError(message, 400, 'data_validation_rejected');
+      }
       throw new Error(message || `Tool ${name} failed`);
     }
     if (!result.structuredContent) {

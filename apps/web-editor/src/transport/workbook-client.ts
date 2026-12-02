@@ -11,7 +11,7 @@ import type {
 } from '../contracts';
 
 export class WorkbookRequestError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly code?: string) { super(message); }
 }
 
 export interface ApplyResponse {

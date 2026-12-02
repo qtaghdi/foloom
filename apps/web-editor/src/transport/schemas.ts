@@ -221,7 +221,7 @@ export const eventPollResponseSchema = z.object({
 });
 
 export const presenceResponseSchema = z.object({ updated: z.boolean() });
-export const errorResponseSchema = z.object({ error: z.string() });
+export const errorResponseSchema = z.object({ error: z.string(), code: z.string().optional() });
 
 export const searchResultSchema = z.object({
   id: z.string(), revision: z.number().int().nonnegative(), truncated: z.boolean(),

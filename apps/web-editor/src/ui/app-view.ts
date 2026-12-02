@@ -1,4 +1,5 @@
 import { createSignal } from 'solid-js';
+import { source } from '../i18n';
 import { externalDataReadOnlyFeature, type FeatureWarning, type WorkbookEvent, type SelectionChange } from '../contracts';
 import { featureMessage, problemMessage } from './messages';
 import { createActivityModel, type ActivityEntry } from './activity';
@@ -36,6 +37,9 @@ export class AppView {
   }
   setFileBusy(fileBusy: boolean): void { this.patch({ fileBusy }); }
   clearError(): void { if (this.state().error?.dismissible) this.patch({ error: undefined }); }
+  clearValidationError(): void {
+    if (this.state().error?.title === source('invalidWorkbookCellValue')) this.clearError();
+  }
   setWorkbookName(name: string): void { this.patch({ name }); }
   showWarnings(warnings: FeatureWarning[]): void {
     this.patch({ externalDataReadOnly: warnings.some(warning => warning.feature === externalDataReadOnlyFeature), warning: warnings.length ? { title: '호환성 안내', message: warnings.map(featureMessage).join('\n\n'), details: warnings.map(warning => `${warning.feature}: ${warning.message}`).join('\n'), dismissible: true } : undefined });
@@ -67,6 +71,11 @@ export class AppView {
   showError(error: unknown, revision: number): void {
     this.patch({ error: { title: '작업 실패', message: `${problemMessage(error instanceof Error ? error.message : String(error))} 연결과 문서 접근 상태를 확인하세요.`, details: error instanceof Error ? error.message : String(error), dismissible: true } });
     this.showRevision('작업 실패', revision, 'error'); this.focusError();
+  }
+  showValidationError(location: string, error: Error, revision: number): void {
+    const title = source('invalidWorkbookCellValue');
+    this.patch({ error: { title, message: source('correctWorkbookCellValue', { location }), details: error.message, dismissible: true } });
+    this.showRevision(title, revision, 'error');
   }
   showRecovery(message: string, revision: number): void {
     this.activity.markUncertain();
