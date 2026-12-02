@@ -378,6 +378,10 @@ func parseXMLBoolean(value string) (bool, error) {
 }
 
 func replaceZIPParts(content []byte, replacements map[string][]byte) ([]byte, error) {
+	return patchZIPParts(content, replacements, nil)
+}
+
+func patchZIPParts(content []byte, replacements, additions map[string][]byte) ([]byte, error) {
 	archive, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
 	if err != nil {
 		return nil, err
@@ -389,6 +393,10 @@ func replaceZIPParts(content []byte, replacements map[string][]byte) ([]byte, er
 	}
 	for _, entry := range archive.File {
 		name := path.Clean(entry.Name)
+		if _, duplicate := additions[name]; duplicate {
+			_ = writer.Close()
+			return nil, fmt.Errorf("ZIP part already exists: %s", name)
+		}
 		replacement, replace := replacements[name]
 		if !replace {
 			if err := writer.Copy(entry); err != nil {
@@ -411,6 +419,22 @@ func replaceZIPParts(content []byte, replacements map[string][]byte) ([]byte, er
 		if _, writeErr := part.Write(replacement); writeErr != nil {
 			_ = writer.Close()
 			return nil, writeErr
+		}
+	}
+	keys := make([]string, 0, len(additions))
+	for name := range additions {
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+	for _, name := range keys {
+		part, err := writer.Create(name)
+		if err != nil {
+			_ = writer.Close()
+			return nil, err
+		}
+		if _, err := part.Write(additions[name]); err != nil {
+			_ = writer.Close()
+			return nil, err
 		}
 	}
 	if err := writer.Close(); err != nil {

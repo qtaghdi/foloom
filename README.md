@@ -40,10 +40,10 @@ MCP 인증 정보는 현재 사용자만 접근할 수 있게 보관하세요.
 
 | 형식 | 지원하는 작업 | 상세 안내 |
 | --- | --- | --- |
-| **Word · DOCX** | 새 문서, 본문·표·기본 서식 편집, 지원하는 그림과 개체, 실행 취소·다시 실행 | [DOCX 편집](docs/docx-editing.md) |
-| **PowerPoint · PPTX** | 새 프레젠테이션, 슬라이드 텍스트·개체 배치 윤곽과 수치 편집, 순서·추가·제한된 삭제 | [PPTX 편집](docs/pptx-editing.md) |
+| **Word · DOCX** | 새 문서, 본문·표·기본 서식 편집, 지원하는 그림과 개체, 두 판본 비교, 로컬 메일 머지, 실행 취소·다시 실행 | [DOCX 편집](docs/docx-editing.md) |
+| **PowerPoint · PPTX** | 슬라이드 구성, 기본 개체·이미지, 발표자 노트와 관객 창, Impress PDF | [PPTX 편집](docs/pptx-editing.md) |
 | **PowerPoint · PPT** | LibreOffice로 원본을 보존하며 편집용 PPTX로 가져오기 | [기존 PPT 가져오기](docs/ppt-import.md) |
-| **Excel · XLSX** | 새 통합 문서, 셀·수식·서식, 시트 추가·이름 변경·삭제, 지원 개체와 실행 취소·다시 실행 | [형식별 지원표](docs/format-support.md) |
+| **Excel · XLSX** | 새 통합 문서, 셀·수식·서식, 시트 관리, 유효성 검사·기본 조건부 서식, Calc 인쇄 미리보기와 PDF | [형식별 지원표](docs/format-support.md) |
 
 워크시트 참조나 슬라이드 관계를 안전하게 유지하기 어려운 편집은 저장 전에
 거부됩니다. Writer, Impress, Calc에서 대표 파일의 재저장과 재열기를 검증했고,

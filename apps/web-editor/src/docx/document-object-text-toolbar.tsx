@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
 import { t } from '../i18n';
-import type { ObjectTextOperation, Paragraph, Snapshot } from './contracts';
+import type { ObjectTextOperation, Paragraph, ShapeOperation, Snapshot } from './contracts';
 import { utf8Length, validChartValue } from './validation';
 import { DocumentChartForm } from './document-chart-form';
 
@@ -17,7 +17,7 @@ export function DocumentObjectTextToolbar(props:{
   kind:'control'|'textbox'|'chart';
   pending:boolean;
   disabled:boolean;
-  onApply:(operation:ObjectTextOperation)=>boolean;
+  onApply:(operation:ObjectTextOperation|Extract<ShapeOperation,{type:'move_shape_up'|'move_shape_down'}>)=>boolean;
 }) {
   const [id,setID]=createSignal(''),[error,setError]=createSignal('');
   const [point,setPoint]=createSignal(0),[series,setSeries]=createSignal(0);
@@ -171,6 +171,49 @@ export function DocumentObjectTextToolbar(props:{
             </label>
             <button type="submit" class={buttonClass} disabled={disabled()}>{props.kind==='chart'?'차트 제목 적용':`${labels().name} 내용 적용`}</button>
           </form>
+          </Show>
+          <Show when={run.object?.textBoxSize}>{size=>
+            <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
+              event.preventDefault();
+              if(disabled())return;
+              const inputs=event.currentTarget.elements;
+              const widthEmu=Math.round((inputs.namedItem('textBoxWidth') as HTMLInputElement).valueAsNumber*12700);
+              const heightEmu=Math.round((inputs.namedItem('textBoxHeight') as HTMLInputElement).valueAsNumber*12700);
+              if(![widthEmu,heightEmu].every(value=>Number.isFinite(value)&&value>=12700&&value<=18288000)
+                ||widthEmu===size().widthEmu&&heightEmu===size().heightEmu)return;
+              const accepted=props.onApply({type:'resize_textbox',targetId:run.id,textBoxSize:{widthEmu,heightEmu}});
+              setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+            }}>
+              <label class="flex min-w-0 flex-col gap-1">{t('docxTextBoxWidth')}
+                <input name="textBoxWidth" type="number" min="1" max="1440" step="any" required
+                  value={Number((size().widthEmu/12700).toFixed(5))} disabled={disabled()}
+                  class="min-h-11 w-24 rounded border border-slate-300 px-2"/>
+              </label>
+              <label class="flex min-w-0 flex-col gap-1">{t('docxTextBoxHeight')}
+                <input name="textBoxHeight" type="number" min="1" max="1440" step="any" required
+                  value={Number((size().heightEmu/12700).toFixed(5))} disabled={disabled()}
+                  class="min-h-11 w-24 rounded border border-slate-300 px-2"/>
+              </label>
+              <button type="submit" class={buttonClass} disabled={disabled()}>{t('docxTextBoxApplySize')}</button>
+              <span class="basis-full text-slate-600">{t('docxTextBoxFixedSizeHint')}</span>
+            </form>
+          }</Show>
+          <Show when={props.kind==='textbox'&&(run.object?.moveShapeUp||run.object?.moveShapeDown)}>
+            <For each={([
+              {type:'move_shape_up',enabled:run.object?.moveShapeUp,label:'docxTextBoxMoveUp'},
+              {type:'move_shape_down',enabled:run.object?.moveShapeDown,label:'docxTextBoxMoveDown'},
+            ] as const)}>{action=>
+              <button type="button" class={buttonClass} disabled={disabled()||!action.enabled} onClick={()=>{
+                const accepted=props.onApply({type:action.type,targetId:run.id});
+                setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+              }}>{t(action.label)}</button>
+            }</For>
+          </Show>
+          <Show when={props.kind==='textbox'&&run.object?.deleteEditable}>
+            <button type="button" class={buttonClass} disabled={disabled()} onClick={()=>{
+              const accepted=props.onApply({type:'delete_textbox',targetId:run.id});
+              setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+            }}>{t('docxTextBoxDelete')}</button>
           </Show>
           <Show when={run.object?.chartFrame}>{frame=>
             <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{

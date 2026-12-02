@@ -21,9 +21,13 @@ const (
 )
 
 type Slide struct {
-	Number  int      `json:"number"`
-	Runs    []string `json:"runs"`
-	Objects []Object `json:"objects"`
+	Number          int           `json:"number"`
+	Runs            []string      `json:"runs"`
+	Objects         []Object      `json:"objects"`
+	Layout          int           `json:"layout,omitempty"`
+	CanChangeLayout bool          `json:"canChangeLayout,omitempty"`
+	Notes           *SpeakerNotes `json:"notes,omitempty"`
+	Background      string        `json:"background,omitempty"`
 }
 type textRun struct {
 	start, end int
@@ -31,14 +35,19 @@ type textRun struct {
 	raw        bool
 }
 type slidePart struct {
-	name    string
-	runs    []textRun
-	objects []objectPart
+	name            string
+	runs            []textRun
+	objects         []objectPart
+	layoutID        int
+	canChangeLayout bool
+	notes           notesPart
+	background      string
 }
 
 type packageMetadata struct {
-	signed bool
-	size   SlideSize
+	signed  bool
+	size    SlideSize
+	layouts []registeredLayout
 }
 
 func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error) {
@@ -86,6 +95,8 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 	if err != nil {
 		return nil, nil, packageMetadata{}, err
 	}
+	layouts := loadRegisteredLayouts(parts, main)
+	remainingLayoutRels := uint64(8 << 20)
 	slides := make([]slidePart, 0, len(names))
 	var count, textSize int
 	for _, name := range names {
@@ -118,9 +129,14 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		if count > 12000 {
 			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
 		}
-		slides = append(slides, slidePart{name: name, runs: runs, objects: objects})
+		slide := slidePart{name: name, runs: runs, objects: objects, background: directSlideBackground(data)}
+		if !signed && len(layouts) > 1 && !tree.layoutBlocked {
+			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels)
+		}
+		slides = append(slides, slide)
 	}
-	return reader, slides, packageMetadata{signed: signed, size: size}, nil
+	attachSpeakerNotes(parts, slides)
+	return reader, slides, packageMetadata{signed: signed, size: size, layouts: layouts}, nil
 }
 
 func validName(name string) bool {

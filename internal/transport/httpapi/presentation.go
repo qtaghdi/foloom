@@ -276,7 +276,7 @@ func (s *Server) addPresentationTools(server *mcp.Server) {
 		result, err := session.Snapshot()
 		return nil, result, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "apply_pptx_operations", Description: "Atomically edit PPTX text runs, slide order, slide structure, supported object geometry or native object authoring using the current document ID, base revision and expected values."}, func(ctx context.Context, _ *mcp.CallToolRequest, input presentationWrite) (*mcp.CallToolResult, pptx.Snapshot, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "apply_pptx_operations", Description: "Atomically edit PPTX text runs, supported speaker note runs, slide order, slide structure, supported object geometry or native object authoring using the current document ID, base revision and expected values."}, func(ctx context.Context, _ *mcp.CallToolRequest, input presentationWrite) (*mcp.CallToolResult, pptx.Snapshot, error) {
 		session, release, err := s.acquirePresentation(input.DocumentID)
 		if err != nil {
 			return nil, pptx.Snapshot{}, err

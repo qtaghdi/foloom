@@ -53,7 +53,7 @@ func TestPresentationWorkspaceAndMCP(t *testing.T) {
 	if result := call("get_pptx", presentationTarget{DocumentID: opened.ID}); result.IsError {
 		t.Fatalf("MCP read: %+v", result)
 	}
-	structure := presentationWrite{DocumentID: opened.ID, BaseRevision: 1, Operations: []pptx.Operation{{Structure: &pptx.SlideStructureEdit{Append: true}}}}
+	structure := presentationWrite{DocumentID: opened.ID, BaseRevision: 1, Operations: []pptx.Operation{{Structure: &pptx.SlideStructureEdit{Append: true, Layout: 1}}}}
 	if result := call("apply_pptx_operations", structure); result.IsError {
 		t.Fatalf("MCP append: %+v", result)
 	}
