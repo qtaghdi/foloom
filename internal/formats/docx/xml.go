@@ -323,6 +323,14 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		if hasParagraphLayout(layout) {
 			out.Layout = &layout
 		}
+		if allowed {
+			if list := writerCaptionList(p, root.source); list != nil {
+				runID := id()
+				out.Runs = []Run{{ID: runID, Object: &ObjectInfo{Kind: list.kind, Text: list.text, Editable: true}}}
+				targets[runID] = target{node: p, paragraph: p, kind: list.kind}
+				return out
+			}
+		}
 		var complexField *complexFieldResult
 		if allowed {
 			complexField = findComplexFieldResult(p, root.source)
