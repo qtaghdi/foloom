@@ -23,6 +23,8 @@ PowerPoint 95 이전 파일, 암호가 걸린 파일, 원본 PPT 형식 편집 �
 
 ## 검증
 
+[공통 Office QA 목록](office-qa-checklist.md)에 후보와 가져오기 결과를 기록합니다.
+
 `testdata/ppt/import-source.fodp`는 이 저장소에서 작성한 한국어·영어 혼합
 텍스트 한 장짜리 합성 자료입니다. 아래 명령은 LibreOffice로 PPT를 생성하고
 폴룸 명령으로 가져온 뒤, LibreOffice Impress에서 PPTX를 다시 읽어 새 PPTX로

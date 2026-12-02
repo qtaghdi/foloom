@@ -1,0 +1,39 @@
+# Office 형식 QA 체크리스트
+
+[형식 지원표](format-support.md)와 [진행 근거](release-evidence/office-workbench-qa-2026-12-02.md)를
+함께 사용합니다. 후보마다 커밋, 브라우저 및 로컬 앱 버전, 테스트 파일 출처·해시와
+결과를 남깁니다. 합성 파일에서 읽기, 직접 수정, 재저장과 재열기를 각각 확인합니다.
+
+## 공통 승인
+
+- [ ] 작업 공간에서 각 형식의 열기와 새 문서, 모바일 파일 도구, 탭 이동과 접근성 키보드를 확인합니다.
+- [ ] 초안·네트워크 실패·오래된 리비전·외부 저장·보호에서 원본, 확정 이력과 편집 중 입력을 확인합니다.
+- [ ] 지원되는 편집을 브라우저와 MCP의 실제 진입점에서 저장·다운로드·재열기합니다. 버전과 문제 없던 부분을 비교합니다.
+- [ ] Chromium에서 데스크톱·노트북·모바일 폭과 모션 감소, 키보드 탐색·포커스 복귀를 확인합니다.
+- [ ] LibreOffice를 사용할 수 있는 환경에서 작성된 사본을 Writer·Calc·Impress로 다시 열고, 가능한 경우 별도 사본으로 다시 저장합니다.
+- [ ] GitHub 통합 검사, 내장 UI와 MCP App, 깨끗한 후보 패키지에서 공백이 포함된 경로를 확인합니다.
+
+```sh
+FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibility-test package-test package-smoke
+```
+
+## 형식별 검사
+
+| 형식과 사용 시나리오 | 확인 항목 | 상세 기준 |
+| --- | --- | --- |
+| DOCX 본문과 검토 | 문단·표·서식·목록·구역·참조, 초안 및 저장 이력, 문서 보호, 차트와 수식, Writer 재저장 | [DOCX 품질 검증](docx-quality.md) |
+| XLSX 표 계산과 출력 | 셀·수식·격자, 잠긴 셀, 규칙과 표시, 외부 데이터, 실행 취소와 계산 캐시, 인쇄 영역·반복 제목·배율 | [XLSX 체크리스트](xlsx-release-checklist.md) |
+| PPTX 편집과 이력 | 슬라이드 순서, 텍스트·개체의 지원 편집, 테마·마스터와 연결 part, 같은 세션의 저장 이력, Impress 재저장 | [PPTX 편집](pptx-editing.md) |
+| 기존 PPT 가져오기 | 원본 해시, 새 PPTX의 슬라이드와 텍스트 및 다시 저장 결과 | [PPT 가져오기](ppt-import.md) |
+
+## 직접 환경 증거
+
+| 구분 | 필요한 환경과 기록 |
+| --- | --- |
+| Microsoft Office | 활성화된 Word·Excel·PowerPoint에서 해당 기능을 편집하고 별도 사본으로 저장·재열기합니다. 복구 여부와 파일·시각 차이를 기록합니다. [Word #304](https://github.com/qtaghdi/foloom/issues/304) · [Excel #343](https://github.com/qtaghdi/foloom/issues/343) · [PowerPoint #347](https://github.com/qtaghdi/foloom/issues/347) |
+| OS 입력기와 실기기 | 일본어·중국어 입력기의 후보 선택·취소·확정, 모바일 실기기의 키보드·선택·저장과 원격 충돌을 확인합니다. [#305](https://github.com/qtaghdi/foloom/issues/305) |
+| 호스트 | 실제 Codex·Claude 호스트, 브라우저 대체 화면과 MCP 호출 환경을 구분해 기록합니다. [호스트 호환성](host-compatibility.md) |
+
+각 판정에서 `통과`, `실패`, `환경 미확보`와 함께 사용한 환경을 기록합니다.
+LibreOffice 재저장, Chromium 터치·IME 에뮬레이션, MCP 프로토콜 결과는
+각각 해당 검사의 근거로 사용합니다.
