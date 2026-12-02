@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/xml"
 	"fmt"
@@ -229,7 +230,7 @@ func (s *Session) editChartInWorkbook(content []byte, op Operation, series chart
 	if err != nil {
 		return nil, err
 	}
-	if path.Dir(chart) != "xl/charts" || parts[partRelationshipsPath(chart)] != nil {
+	if path.Dir(chart) != "xl/charts" || !chartStylesOnly(parts, chart) {
 		return nil, fmt.Errorf("charts with external or related data cannot be edited")
 	}
 	if err := independentDrawingReference(parts, chart, "xl/drawings", "chart"); err != nil {
@@ -254,6 +255,31 @@ func (s *Session) editChartInWorkbook(content []byte, op Operation, series chart
 		return nil, err
 	}
 	return replaceZIPParts(content, map[string][]byte{chart: raw})
+}
+
+func chartStylesOnly(parts map[string]*zip.File, chart string) bool {
+	relsPath := partRelationshipsPath(chart)
+	if parts[relsPath] == nil {
+		return true
+	}
+	rels, err := readPackageXML[packageRelationships](parts, relsPath)
+	if err != nil {
+		return false
+	}
+	const styleRelationship = "http://schemas.microsoft.com/office/2011/relationships/chart"
+	seen := make(map[string]bool, len(rels.Items))
+	for _, rel := range rels.Items {
+		if rel.ID == "" || seen[rel.ID] || (rel.Type != styleRelationship+"Style" && rel.Type != styleRelationship+"ColorStyle") ||
+			(rel.Mode != "" && rel.Mode != "Internal") || strings.ContainsAny(rel.Target, ":?#\\") {
+			return false
+		}
+		target := resolvePackageTarget(chart, rel.Target)
+		if target == chart || path.Dir(target) != path.Dir(chart) || parts[target] == nil {
+			return false
+		}
+		seen[rel.ID] = true
+	}
+	return true
 }
 
 type chartSpan struct {
