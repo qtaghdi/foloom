@@ -64,3 +64,32 @@ it('moves selected plain body paragraphs but excludes section, page and list bou
   }
   expect(draft.canMoveBodyParagraph(1, { ...backwards, focus: { runId: 'r3', offset: 0 } })).toBe(false);
 });
+
+it('moves a selected list block and its descendants, preserving sibling levels and style sources', () => {
+  const levels = [0, 1, 0, 1, 0, 1, 0, 0];
+  const input: Snapshot = { ...snapshot, lists: [{id: 4, levels: [
+    {level: 0, kind: 'decimal', text: '%1.', start: 1},
+    {level: 1, kind: 'decimal', text: '%1.%2.', start: 1},
+  ]}], blocks: levels.map((level, i) => ({id: `p${i}`, type: 'paragraph', paragraph: {
+    id: `p${i}`, structureEditable: true, styleId: 'Inherited', list: {id: i === 7 ? 5 : 4, level},
+    runs: [{id: `r${i}`, text: `item${i}`, editable: true, bold: false, italic: false}],
+  }})) };
+  const draft = new StructureDraft(input);
+  const selection = {anchor: {runId: 'r4', offset: 3}, focus: {runId: 'r2', offset: 1}};
+  expect(draft.moveBodyParagraph(-1, selection)?.selection).toEqual(selection);
+  expect(draft.operations()[0]?.paragraphs.map(paragraph => paragraph.sourceId)).toEqual(['p2', 'p3', 'p4', 'p5', 'p0', 'p1', 'p6', 'p7']);
+  const result = draft.snapshot().blocks;
+  expect(result.map(block => block.type === 'paragraph' && block.paragraph.styleId)).toEqual(Array(8).fill('Inherited'));
+  expect(result.slice(0, 7).map(block => block.type === 'paragraph' && block.paragraph.listLabel)).toEqual(['1.', '1.1.', '2.', '2.1.', '3.', '3.1.', '4.']);
+  expect(draft.moveBodyParagraph(1, selection)).toBeDefined();
+  expect(draft.snapshot().blocks.map(block => block.id)).toEqual(input.blocks.map(block => block.id));
+
+  const child = {anchor: {runId: 'r3', offset: 1}, focus: {runId: 'r3', offset: 1}};
+  expect(draft.canMoveBodyParagraph(-1, child)).toBe(false);
+  expect(draft.canMoveBodyParagraph(1, child)).toBe(false);
+  for (const boundary of [{structureEditable: false}, {pageBreakBefore: true}, {columnBreakAfter: true}]) {
+    const blocks = input.blocks.map((block, i) => i === 5 && block.type === 'paragraph'
+      ? {...block, paragraph: {...block.paragraph, ...boundary}} : block);
+    expect(new StructureDraft({...input, blocks}).moveBodyParagraph(-1, selection)).toBeUndefined();
+  }
+});
