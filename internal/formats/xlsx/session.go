@@ -232,13 +232,13 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if op.Type == "create_pivot" {
 			workingBytes, err = s.createNativePivot(previous, op)
 		} else {
-			workingBytes, err = s.refreshNativePivot(previous, op.Sheet)
+			workingBytes, err = s.updateNativePivot(previous, op.Sheet, op.Pivot)
 		}
 		if err != nil {
 			return Snapshot{}, err
 		}
 	}
-	if operations[0].Type == "refresh_pivot" && bytes.Equal(workingBytes, previous) {
+	if pivotChange && bytes.Equal(workingBytes, previous) {
 		return s.snapshotLocked(), nil
 	}
 	if chartChange {
@@ -770,7 +770,7 @@ func introducesFormula(operations []Operation) bool {
 func affectsFormulaResults(operations []Operation) bool {
 	for _, operation := range operations {
 		switch operation.Type {
-		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet", "create_pivot", "refresh_pivot":
+		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet", "create_pivot", "refresh_pivot", "configure_pivot":
 			return true
 		}
 	}

@@ -196,8 +196,11 @@ export type ConditionalOperation =
   | { type: 'set_conditional_format'; sheet: string; range: string; rulePriority?: number; conditional: ConditionalRule }
   | { type: 'delete_conditional_format'; sheet: string; range: string; rulePriority: number };
 export type RefreshPivotOperation = { type: 'refresh_pivot'; sheet: string };
+export type PivotFields = { rows: number; columns: number; values: number; filter?: number; aggregate: 'sum' | 'count' };
+export type PivotReport = { id: string; revision: number; sourceSheet: string; sourceRange: string; fields: string[]; pivot: PivotFields & { outputSheet: string } };
+export type ConfigurePivotOperation = { type: 'configure_pivot'; sheet: string; pivot: PivotFields };
 export type CreatePivotOperation = { type: 'create_pivot'; sheet: string; range: string;
-  pivot: { outputSheet: string; rows: number; columns: number; values: number; filter: number; aggregate: 'sum' | 'count' } };
+  pivot: PivotFields & { outputSheet: string } };
 export type ChartSource = { nameCell?: string; categoryRange: string; valueRange: string };
 export type WorkbookChartOperation =
   | { type: 'add_chart'; sheet: string; cell: string; title?: string; chart: { kind: 'col' | 'line' | 'pie'; series: ChartSource[] } }
@@ -233,6 +236,7 @@ export type WorkbookOperation =
   | AddWorkbookImageOperation
   | CreatePivotOperation
   | RefreshPivotOperation
+  | ConfigurePivotOperation
   | TableFilterOperation
   | TableManagementOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })

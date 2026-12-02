@@ -9,6 +9,7 @@ import {
   eventPollResponseSchema,
   presenceResponseSchema,
   workbookRangeSchema,
+  pivotReportSchema,
   workbookSnapshotSchema,
   sheetObjectsSchema,
 } from './schemas';
@@ -44,6 +45,10 @@ export class MCPWorkbookClient implements WorkbookClient {
 
   async readRange(sheet: string, range: string) {
     return this.callTool('read_range', { sheet, range, documentId: this.documentId }, workbookRangeSchema);
+  }
+
+  async readPivot(sheet: string) {
+    return this.callTool('read_pivot', { sheet, documentId: this.documentId }, pivotReportSchema);
   }
 
   async readSheetObjects(sheet: string) {

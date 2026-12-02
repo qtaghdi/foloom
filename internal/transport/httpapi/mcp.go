@@ -298,6 +298,20 @@ func (s *Server) mcpServer() *mcp.Server {
 		return nil, returnValue, err
 	})
 	mcp.AddTool(server, &mcp.Tool{
+		Name:        "read_pivot",
+		Title:       "Read Foloom Pivot",
+		Description: "Read the source, saved field assignments, and revision of a verified Foloom pivot by report sheet before configure_pivot.",
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld},
+	}, func(_ context.Context, _ *mcp.CallToolRequest, input sheetInput) (*mcp.CallToolResult, xlsx.PivotReport, error) {
+		session, release, err := s.acquireWorkbookTarget(input.DocumentID, false)
+		if err != nil {
+			return nil, xlsx.PivotReport{}, err
+		}
+		defer release()
+		report, err := session.ReadPivot(input.Sheet)
+		return nil, report, err
+	})
+	mcp.AddTool(server, &mcp.Tool{
 		Name:        "get_events",
 		Title:       "Get Workbook Events",
 		Description: "Read retained workbook and presence events after a sequence number for MCP App synchronization.",

@@ -6,17 +6,11 @@ import (
 	"time"
 )
 
-const controlDateFormat = "yyyy-MM-dd"
+const controlDateFormat = defaultWordDateFormat
 const controlDateSuffix = "T00:00:00Z"
 
-var controlDateLayouts = map[string]string{
-	controlDateFormat: time.DateOnly,
-	"yyyy.MM.dd":      "2006.01.02",
-	"MM/dd/yyyy":      "01/02/2006",
-}
-
 func controlDateDisplay(iso, format string) string {
-	layout := controlDateLayouts[format]
+	layout := wordNumericDateLayouts[format]
 	if layout == "" {
 		return ""
 	}
@@ -100,7 +94,7 @@ func supportedControlDateProperties(date *node) bool {
 		}
 		seen[key] = true
 		switch {
-		case key == "dateFormat" && controlDateLayouts[value] != "":
+		case key == "dateFormat" && wordNumericDateLayouts[value] != "":
 		case key == "lid" && value == "en-US":
 		case key == "calendar" && value == "gregorian":
 		case key == "storeMappedDataAs" && (value == "date" || value == "dateTime"):

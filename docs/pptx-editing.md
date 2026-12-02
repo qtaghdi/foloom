@@ -80,6 +80,16 @@ MCP 작업의
 {"structure":{"masterBackground":{"master":1,"expected":"#E4F1EA","color":"#153A70"}}}
 ```
 
+**마스터 제목 글꼴**은 등록된 마스터에 정의된 첫 수준의 기본 라틴 제목
+글꼴을 바꿉니다. 그 기본값을 이어받는 모든 슬라이드에 적용됩니다. 저장 후
+Impress 또는 PowerPoint에서 제목을 확인할 수 있으며 실행 취소를 지원합니다.
+MCP에서 현재 `masterTitleFonts`를 확인한 뒤 글꼴 이름을 지정합니다. 기존
+값이 테마 참조면 `expected`에 반환된 값을 그대로 씁니다.
+
+```json
+{"structure":{"masterTitleFont":{"master":1,"expected":"+mj-lt","family":"Courier New"}}}
+```
+
 **테마 강조색**은 등록된 마스터 한 개가 사용하는 테마의 직접 지정 RGB
 강조색을 변경합니다. 해당 강조색을 참조하는 내용에 적용되며 독립적으로 지정한
 색은 유지됩니다. 여러 마스터나 다른 구성 파일이 함께 쓰는 테마는 읽기

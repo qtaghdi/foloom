@@ -8,6 +8,8 @@ import (
 	"time"
 )
 
+const dateFieldInstruction = `DATE \@ "yyyy-MM-dd"`
+
 func TestInsertDateFieldPersistsAndUndoes(t *testing.T) {
 	ctx := context.Background()
 	session, filename := withDocument(t, bodyXML(`<w:p/><w:p><w:r><w:t>Keep me</w:t></w:r></w:p>`))
@@ -18,9 +20,14 @@ func TestInsertDateFieldPersistsAndUndoes(t *testing.T) {
 			{Type: "update_reference", TargetID: v.Blocks[0].ID, Reference: &edit},
 		}}, "human")
 	}
-	if _, err := insert(ReferenceEdit{Action: "insert_date_field", Text: "arbitrary code"}); err == nil ||
-		!bytes.Equal(before, fileBytes(t, filename)) {
-		t.Fatal("unexpected data changed the document")
+	for _, invalid := range []ReferenceEdit{
+		{Action: "insert_date_field", Text: "arbitrary code"},
+		{Action: "insert_date_field", DateFormat: `yyyy" INCLUDETEXT`},
+		{Action: "insert_toc", DateFormat: "yyyy.MM.dd"},
+	} {
+		if _, err := insert(invalid); err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+			t.Fatal("unexpected data changed the document")
+		}
 	}
 
 	beforeDate := time.Now().UTC().Format(dateFieldLayout)
@@ -49,8 +56,40 @@ func TestInsertDateFieldPersistsAndUndoes(t *testing.T) {
 
 func TestDateFieldFormatsUTC(t *testing.T) {
 	now := time.Date(2026, time.November, 18, 1, 0, 0, 0, time.FixedZone("UTC+09", 9*60*60))
-	if !strings.Contains(dateFieldXML(now), ">2026-11-17<") {
+	field, err := dateFieldXML(now, "")
+	if err != nil || !strings.Contains(field, ">2026-11-17<") {
 		t.Fatal("date field must use the server's UTC calendar date")
+	}
+}
+
+func TestDateFieldNumericFormatsKeepInstructionAndCache(t *testing.T) {
+	old, next := time.Date(2000, time.February, 29, 0, 0, 0, 0, time.UTC),
+		time.Date(2032, time.November, 3, 0, 0, 0, 0, time.UTC)
+	for _, test := range []struct{ format, previous, updated string }{
+		{"yyyy.MM.dd", "2000.02.29", "2032.11.03"},
+		{"MM/dd/yyyy", "02/29/2000", "11/03/2032"},
+	} {
+		t.Run(test.format, func(t *testing.T) {
+			source, err := dateFieldXML(old, test.format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw := []byte(bodyXML(`<w:p><w:r><w:t>Keep me</w:t></w:r>` + source + `</w:p>`))
+			root, err := parseXML(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			field := root.child("body").child("p").child("fldSimple")
+			replacements, err := refreshDateField(raw, target{kind: "date_field", node: field}, next)
+			if err != nil || len(replacements) != 1 {
+				t.Fatalf("expected one cache update, got %v, %v", replacements, err)
+			}
+			cache := replacements[0]
+			if field.attr("instr") != `DATE \@ "`+test.format+`"` ||
+				string(raw[cache.start:cache.end]) != test.previous || string(cache.data) != test.updated {
+				t.Fatal("date format or cache was lost")
+			}
+		})
 	}
 }
 

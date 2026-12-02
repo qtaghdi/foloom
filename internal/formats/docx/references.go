@@ -18,6 +18,7 @@ type ReferenceEdit struct {
 	Text        string `json:"text,omitempty"`
 	URL         string `json:"url,omitempty"`
 	Bookmark    string `json:"bookmark,omitempty"`
+	DateFormat  string `json:"dateFormat,omitempty" jsonschema:"Display format for insert_date_field: yyyy-MM-dd (default), yyyy.MM.dd, or MM/dd/yyyy"`
 	NewBookmark string `json:"newBookmark,omitempty"`
 }
 
@@ -116,6 +117,9 @@ func (p *documentPackage) addHyperlink(raw string, changes map[string][]byte) (s
 }
 
 func (p *documentPackage) referenceEdits(data []byte, t target, edit ReferenceEdit, bookmarks *bookmarkIndex, changes map[string][]byte) ([]replacement, error) {
+	if edit.DateFormat != "" && edit.Action != "insert_date_field" {
+		return nil, fmt.Errorf("unexpected DOCX date field format")
+	}
 	if edit.Action == "rename_bookmark" || edit.Action == "delete_bookmark" {
 		return p.editBookmark(data, t, edit, bookmarks)
 	}
@@ -197,7 +201,11 @@ func (p *documentPackage) referenceEdits(data []byte, t target, edit ReferenceEd
 		if edit.URL != "" || edit.Text != "" || edit.Bookmark != "" {
 			return nil, fmt.Errorf("unexpected DOCX date field data")
 		}
-		return appendRun(dateFieldXML(time.Now())), nil
+		field, err := dateFieldXML(time.Now(), edit.DateFormat)
+		if err != nil {
+			return nil, err
+		}
+		return appendRun(field), nil
 	case "insert_toc":
 		if edit.URL != "" || edit.Text != "" || edit.Bookmark != "" {
 			return nil, fmt.Errorf("unexpected DOCX table of contents fields")

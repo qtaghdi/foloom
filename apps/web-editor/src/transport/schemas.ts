@@ -42,6 +42,22 @@ export const workbookSnapshotSchema = z.object({
   }),
 });
 
+export const pivotReportSchema = z.object({
+  id: z.string(),
+  revision: z.number().int().nonnegative(),
+  sourceSheet: z.string(),
+  sourceRange: z.string(),
+  fields: z.array(z.string()),
+  pivot: z.object({
+    outputSheet: z.string(),
+    rows: z.number().int().positive(),
+    columns: z.number().int().positive(),
+    values: z.number().int().positive(),
+    filter: z.number().int().nonnegative().optional(),
+    aggregate: z.enum(['sum', 'count']),
+  }),
+});
+
 export const workbookRangeSchema = z.object({
   sheet: z.string(),
   ref: z.string(),

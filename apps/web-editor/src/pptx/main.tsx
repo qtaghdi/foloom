@@ -15,6 +15,9 @@ import '../styles.css';
 import './presentation-desk.css';
 
 const rgb = z.string().regex(/^#[0-9A-F]{6}$/);
+const literalTitleFamily = z.string().refine(value =>
+  [...value].length <= 64 && value.trim() === value && /^[\p{L}\p{Nd} -]+$/u.test(value));
+const titleFamily = z.union([literalTitleFamily, z.enum(['+mj-lt', '+mn-lt'])]);
 const themeSlot = z.enum(['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']);
 const snapshotSchema = z.object({
   id: z.string(),
@@ -26,6 +29,7 @@ const snapshotSchema = z.object({
   layouts: z.array(z.object({ id: z.number().int().positive(), name: z.string().optional(),
     type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
   masterBackgrounds: z.array(z.object({ master: z.number().int().positive(), color: rgb })).max(24).default([]),
+  masterTitleFonts: z.array(z.object({ master: z.number().int().positive(), family: titleFamily })).max(24).default([]),
   themeAccents: z.array(z.object({ theme: z.number().int().positive(), slot: themeSlot, color: rgb })).max(144).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
   slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), groupedObjects: z.array(objectSchema).optional(),
@@ -41,6 +45,7 @@ type OrderEdit = { order: number[] };
 type StructureEdit = { structure: { append: true; layout?: number } | { delete: number } |
   { changeLayout: { slide: number; expected: number; layout: number } } |
   { masterBackground: { master: number; expected: string; color: string } } |
+  { masterTitleFont: { master: number; expected: string; family: string } } |
   { themeAccent: { theme: number; slot: z.infer<typeof themeSlot>; expected: string; color: string } } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
@@ -272,6 +277,19 @@ function PresentationEditor() {
     } }] }, currentSlide());
   };
 
+  const changeMasterTitleFont = async (master: number, family: string) => {
+    const base = snapshot();
+    const title = base?.masterTitleFonts.find(item => item.master === master);
+    if (!base || !title || base.readOnly || busy() || dirty() || title.family === family) return;
+    if (!literalTitleFamily.safeParse(family).success) {
+      setError(t('slideMasterTitleFontInvalid'));
+      return;
+    }
+    await commit(base, { operations: [{ structure: {
+      masterTitleFont: { master, expected: title.family, family },
+    } }] }, currentSlide());
+  };
+
   const changeThemeAccent = async (color: string) => {
     const base = snapshot(), accent = selectedAccent();
     if (!base || !accent || base.readOnly || busy() || dirty() || !rgb.safeParse(color).success || accent.color === color) return;
@@ -432,6 +450,26 @@ function PresentationEditor() {
                           value={item().color} disabled={busy() || dirty()}/>
                       </label>
                       <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideMasterBackgroundApply')}</button>
+                    </form>
+                  )}</Index>
+                </details>
+              </Show>
+              <Show when={!deck().readOnly && deck().masterTitleFonts.length > 0}>
+                <details class="mt-3 rounded-md border border-slate-200 p-3 text-sm">
+                  <summary class="cursor-pointer font-medium">{t('slideMasterTitleFont')}</summary>
+                  <p class="my-2 text-slate-600">{t('slideMasterTitleFontHint')}</p>
+                  <Index each={deck().masterTitleFonts}>{item => (
+                    <form class="mt-2 flex flex-wrap items-end gap-2" onSubmit={event => {
+                      event.preventDefault();
+                      const family = new FormData(event.currentTarget).get('family');
+                      if (typeof family === 'string') void changeMasterTitleFont(item().master, family);
+                    }}>
+                      <label class="grid min-w-0 gap-1">
+                        {t('slideMasterTitleFontFamily', { number: item().master })}
+                        <input type="text" name="family" class="min-h-9 w-full rounded-md border border-slate-300 bg-white px-2"
+                          value={item().family} disabled={busy() || dirty()} required/>
+                      </label>
+                      <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideMasterTitleFontApply')}</button>
                     </form>
                   )}</Index>
                 </details>

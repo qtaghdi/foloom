@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Session) validateOperation(op Operation) error {
-	if op.Pivot != nil && op.Type != "create_pivot" {
+	if op.Pivot != nil && op.Type != "create_pivot" && op.Type != "configure_pivot" {
 		return fmt.Errorf("pivot payload does not match operation")
 	}
 	if op.ImageBase64 != "" && op.Type != "add_image" {
@@ -56,6 +56,12 @@ func (s *Session) validateOperation(op Operation) error {
 	}
 	if op.Type == "create_pivot" {
 		return s.validatePivot(op)
+	}
+	if op.Type == "configure_pivot" {
+		if op.Range != "" || op.Cell != "" || op.Pivot == nil || op.Pivot.OutputSheet != "" {
+			return fmt.Errorf("pivot configuration requires a report sheet and field assignments with its existing source")
+		}
+		return nil
 	}
 	if op.Type == "refresh_pivot" {
 		if op.Range != "" || op.Cell != "" {

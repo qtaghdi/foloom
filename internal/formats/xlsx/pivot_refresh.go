@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/xuri/excelize/v2"
 )
 
 const pivotReportTagPrefix = "FoloomPivotV1:"
@@ -56,7 +58,7 @@ type nativePivotSource struct {
 }
 
 func isPivotOperation(kind string) bool {
-	return kind == "create_pivot" || kind == "refresh_pivot"
+	return kind == "create_pivot" || kind == "refresh_pivot" || kind == "configure_pivot"
 }
 
 func independentPivotPart(parts map[string]*zip.File, owner, kind, expected string) error {
@@ -285,79 +287,150 @@ func checkPivotRegistry(parts map[string]*zip.File, table []byte) error {
 	return nil
 }
 
-func (s *Session) refreshNativePivot(content []byte, output string) ([]byte, error) {
+type PivotReport struct {
+	ID          string    `json:"id"`
+	Revision    uint64    `json:"revision"`
+	SourceSheet string    `json:"sourceSheet"`
+	SourceRange string    `json:"sourceRange"`
+	Fields      []string  `json:"fields"`
+	Pivot       PivotSpec `json:"pivot"`
+}
+
+type ownedPivot struct {
+	operation                     Operation
+	headers                       []string
+	sheetPath                     string
+	table, rawTable, cache, sheet []byte
+}
+
+func (s *Session) ReadPivot(output string) (PivotReport, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	content, err := s.readCurrentLocked()
+	if err != nil {
+		return PivotReport{}, err
+	}
+	existing, err := s.readOwnedPivot(content, output)
+	if err != nil {
+		return PivotReport{}, err
+	}
+	return PivotReport{ID: s.id, Revision: s.revision, SourceSheet: existing.operation.Sheet, SourceRange: existing.operation.Range,
+		Fields: existing.headers, Pivot: *existing.operation.Pivot}, nil
+}
+
+func (s *Session) readOwnedPivot(content []byte, output string) (ownedPivot, error) {
 	parts, sheetPath, _, err := conditionalPackageParts(content, output)
 	if err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	if path.Dir(sheetPath) != "xl/worksheets" {
-		return nil, fmt.Errorf("the report needs a standard worksheet part")
+		return ownedPivot{}, fmt.Errorf("the report needs a standard worksheet part")
 	}
 	if err := independentPivotPart(parts, sheetPath, "pivotTable", pivotTablePath); err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	if err := independentDrawingReference(parts, pivotTablePath, "xl/worksheets", "pivotTable"); err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	for _, owner := range []string{pivotTablePath, pivotWorkbookPath} {
 		if err := independentPivotPart(parts, owner, "pivotCacheDefinition", pivotDefinitionPath); err != nil {
-			return nil, err
+			return ownedPivot{}, err
 		}
 	}
 	if err := independentDrawingReference(parts, pivotDefinitionPath, "xl/pivotTables", "pivotCacheDefinition"); err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	table, err := readWorksheetForValidation(parts[pivotTablePath])
 	if err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 
 	if err := checkPivotRegistry(parts, table); err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	cache, err := readWorksheetForValidation(parts[pivotDefinitionPath])
 	if err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	sheet, err := readWorksheetForValidation(parts[sheetPath])
 	if err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	rawTable, savedTag, err := untaggedPivot(table)
 	if err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	if savedTag == "" {
-		return nil, fmt.Errorf("only a pivot created by a Foloom version with refresh support can be refreshed here")
+		return ownedPivot{}, fmt.Errorf("only a pivot created by a Foloom version with refresh support can be refreshed here")
 	}
 	currentTag, err := pivotDigest(rawTable, cache, sheet)
 	if err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	if currentTag != savedTag {
-		return nil, fmt.Errorf("the report cells, layout or cache were edited outside Foloom's pivot controls")
+		return ownedPivot{}, fmt.Errorf("the report cells, layout or cache were edited outside Foloom's pivot controls")
 	}
 	op, savedHeaders, err := pivotSourceOperation(table, cache, output)
 	if err != nil {
-		return nil, err
+		return ownedPivot{}, err
 	}
 	if !s.hasSheet(op.Sheet) {
-		return nil, fmt.Errorf("the original pivot source sheet is unavailable")
+		return ownedPivot{}, fmt.Errorf("the original pivot source sheet is unavailable")
 	}
 	if err := s.validatePivot(op); err != nil {
+		return ownedPivot{}, err
+	}
+	return ownedPivot{operation: op, headers: savedHeaders, sheetPath: sheetPath,
+		table: table, rawTable: rawTable, cache: cache, sheet: sheet}, nil
+}
+
+func (s *Session) updateNativePivot(content []byte, output string, configure *PivotSpec) ([]byte, error) {
+	existing, err := s.readOwnedPivot(content, output)
+	if err != nil {
 		return nil, err
+	}
+	op := existing.operation
+	changed := false
+	if configure != nil {
+		updated := *configure
+		updated.OutputSheet = output
+		changed = updated != *op.Pivot
+		op.Pivot = &updated
+		if err := s.validatePivot(op); err != nil {
+			return nil, err
+		}
 	}
 	draft, err := s.readPivot(op)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Equal(draft.headers, savedHeaders) {
+	if !slices.Equal(draft.headers, existing.headers) {
 		return nil, fmt.Errorf("the original pivot source headers have changed")
 	}
-	report, err := renderPivotReportSheet(sheet, draft.report, false)
+	report, err := renderPivotReportSheet(existing.sheet, draft.report, false)
 	if err != nil {
 		return nil, err
 	}
+	rawTable := existing.rawTable
+	if changed {
+		rawTable, err = generatePivotLayout(draft, existing.rawTable, op.Pivot.Filter > 0)
+	} else {
+		rawTable, err = resizePivotLayout(rawTable, draft.options.PivotTableRange)
+	}
+	if err != nil {
+		return nil, err
+	}
+	updated, err := markPivot(rawTable, existing.cache, report)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Equal(existing.table, updated) && bytes.Equal(existing.sheet, report) {
+		return content, nil
+	}
+	return replaceZIPParts(content, map[string][]byte{existing.sheetPath: report, pivotTablePath: updated})
+}
+
+func resizePivotLayout(rawTable []byte, reportRange string) ([]byte, error) {
 	start, end, err := pivotStartElement(rawTable, "location", 2)
 	if err != nil {
 		return nil, err
@@ -366,17 +439,54 @@ func (s *Session) refreshNativePivot(content []byte, output string) ([]byte, err
 	if len(current) != 1 {
 		return nil, fmt.Errorf("the old pivot report location could not be verified")
 	}
+	_, location, ok := strings.Cut(reportRange, "!")
+	if !ok {
+		return nil, fmt.Errorf("the new pivot report location could not be verified")
+	}
+	return replaceValidationBytes(rawTable, start+current[0][0], start+current[0][1], []byte(` ref="`+location+`"`)), nil
+}
+
+func generatePivotLayout(draft pivotDraft, previous []byte, filtered bool) ([]byte, error) {
+	// The generator only needs source headings for unfiltered field definitions.
+	// The actual workbook cache, relationship and source reference remain in place.
 	_, location, ok := strings.Cut(draft.options.PivotTableRange, "!")
 	if !ok {
 		return nil, fmt.Errorf("the new pivot report location could not be verified")
 	}
-	rawTable = replaceValidationBytes(rawTable, start+current[0][0], start+current[0][1], []byte(` ref="`+location+`"`))
-	updated, err := markPivot(rawTable, cache, report)
+	scratch := excelize.NewFile()
+	defer scratch.Close()
+	if _, err := scratch.NewSheet("Report"); err != nil {
+		return nil, err
+	}
+	header := make([]any, len(draft.headers))
+	for i, field := range draft.headers {
+		header[i] = field
+	}
+	if err := scratch.SetSheetRow("Sheet1", "A1", &header); err != nil {
+		return nil, err
+	}
+	lastCol, _ := excelize.ColumnNumberToName(len(header))
+	draft.options.DataRange = "Sheet1!A1:" + lastCol + "2"
+	draft.options.PivotTableRange = "Report!" + location
+	if err := scratch.AddPivotTable(&draft.options); err != nil {
+		return nil, err
+	}
+	buffer, err := scratch.WriteToBuffer()
 	if err != nil {
 		return nil, err
 	}
-	if bytes.Equal(table, updated) && bytes.Equal(sheet, report) {
-		return content, nil
+	parts, _, _, err := conditionalPackageParts(buffer.Bytes(), "Report")
+	if err != nil {
+		return nil, err
 	}
-	return replaceZIPParts(content, map[string][]byte{sheetPath: report, pivotTablePath: updated})
+	layout, err := readWorksheetForValidation(parts[pivotTablePath])
+	if err != nil {
+		return nil, err
+	}
+	var old, generated nativePivotReport
+	if xml.Unmarshal(previous, &old) != nil || xml.Unmarshal(layout, &generated) != nil ||
+		old.CacheID != generated.CacheID || old.Name != generated.Name {
+		return nil, fmt.Errorf("the generated pivot does not match the workbook cache registration")
+	}
+	return withPivotLayoutMetadata(layout, filtered)
 }

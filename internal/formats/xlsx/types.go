@@ -145,7 +145,7 @@ type Operation struct {
 	Chart            *ChartInput      `json:"chart,omitempty" jsonschema:"Worksheet chart type and saved data references"`
 	ChartSeriesIndex *int             `json:"chartSeriesIndex,omitempty" jsonschema:"One-based existing series position for set_chart_series"`
 	ImageBase64      string           `json:"imageBase64,omitempty" jsonschema:"For add_image, PNG or JPEG base64 without a data URI prefix, up to 512 KiB decoded"`
-	Pivot            *PivotSpec       `json:"pivot,omitempty" jsonschema:"Native local pivot configuration for create_pivot"`
+	Pivot            *PivotSpec       `json:"pivot,omitempty" jsonschema:"Local pivot fields for create_pivot or configure_pivot"`
 	TableSort        *TableSort       `json:"tableSort,omitempty" jsonschema:"Sort column and order for sort_table"`
 	TableName        string           `json:"tableName,omitempty" jsonschema:"Unique native table name for table operations"`
 	TableAutoFilter  *bool            `json:"tableAutoFilter,omitempty" jsonschema:"Include native filter buttons when creating a table; defaults to true"`

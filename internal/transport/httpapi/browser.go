@@ -146,6 +146,21 @@ func (s *Server) getRange(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+func (s *Server) getPivot(w http.ResponseWriter, r *http.Request) {
+	session, release, err := s.acquireSession()
+	if err != nil {
+		writeError(w, http.StatusConflict, err)
+		return
+	}
+	defer release()
+	report, err := session.ReadPivot(r.URL.Query().Get("sheet"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
 func (s *Server) getSheetObjects(w http.ResponseWriter, r *http.Request) {
 	session, release, err := s.acquireSession()
 	if err != nil {
