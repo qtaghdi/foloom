@@ -176,6 +176,7 @@ type target struct {
 	trackable               bool
 	boldTrackable           bool
 	textStories             [][]*node
+	complexDate             *complexDateCache
 	moveUp, moveDown        *node
 	paragraph, run          *node
 	node                    *node
@@ -289,6 +290,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		out.OutlineOverride = paragraphOutlineLevel(props)
 		if hasParagraphLayout(layout) {
 			out.Layout = &layout
+		}
+		var complexDate *complexDateCache
+		if allowed {
+			complexDate = findComplexDateCache(p, root.source)
 		}
 		// Fields and tracked changes can span runs. Fail closed for the paragraph.
 		for _, name := range []string{"fldChar", "instrText", "fldSimple", "ins", "del", "moveFrom", "moveTo", "sdt", "rPrChange", "pPrChange"} {
@@ -418,6 +423,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			run.ID, run.Text, run.Editable = id(), text, editable
 			if !editable {
 				run.Object = objectPreview(r)
+				if complexDate != nil && complexDate.run == r {
+					run.Object = &ObjectInfo{Kind: "date_field", Text: text, Editable: true}
+					targets[run.ID] = target{node: r, paragraph: p, kind: "date_field", complexDate: complexDate}
+				}
 				if run.Object != nil && run.Object.Kind == "embedded" && embeddedObject(r) != nil {
 					kind := "embedded_preview"
 					if allowed && !protected[r] && p.parent == body {

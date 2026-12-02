@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const (
@@ -21,13 +22,27 @@ func dateFieldDisplayLayout(field *node) string {
 	if !field.is("fldSimple") {
 		return ""
 	}
-	parts := strings.Fields(field.attr("instr"))
-	if len(parts) != 3 || !strings.EqualFold(parts[0], "DATE") || parts[1] != `\@` ||
-		len(parts[2]) < 2 || parts[2][0] != '"' || parts[2][len(parts[2])-1] != '"' {
+	return numericDateInstruction(field.attr("instr"))
+}
+
+func numericDateInstruction(instruction string) string {
+	instruction = strings.TrimSpace(instruction)
+	end := strings.IndexFunc(instruction, unicode.IsSpace)
+	if end == -1 || !strings.EqualFold(instruction[:end], "DATE") {
 		return ""
 	}
-	return wordNumericDateLayouts[parts[2][1:len(parts[2])-1]]
+	format, ok := strings.CutPrefix(strings.TrimSpace(instruction[end:]), `\@`)
+	format = strings.TrimSpace(format)
+	if !ok || len(format) < 2 || format[0] != '"' || format[len(format)-1] != '"' {
+		return ""
+	}
+	// Writer exports the literal punctuation with a backslash inside the
+	// quoted switch. Accept just the same exact numeric display formats.
+	format = dateFieldPunctuation.Replace(format[1 : len(format)-1])
+	return wordNumericDateLayouts[format]
 }
+
+var dateFieldPunctuation = strings.NewReplacer(`\.`, ".", `\/`, "/", `\-`, "-")
 
 func dateFieldXML(now time.Time, format string) (string, error) {
 	if format == "" {
@@ -42,30 +57,49 @@ func dateFieldXML(now time.Time, format string) (string, error) {
 		now.UTC().Format(layout) + `</w:t></w:r></w:fldSimple>`, nil
 }
 
+func dateFieldParagraph(paragraph *node) bool {
+	if !paragraph.is("p") || paragraph.parent == nil || !paragraph.parent.is("body") {
+		return false
+	}
+	for _, name := range []string{"delInstrText", "ins", "del", "moveFrom", "moveTo", "pPrChange", "rPrChange"} {
+		if paragraph.has(name) {
+			return false
+		}
+	}
+	return true
+}
+
 func dateFieldCache(field *node, data []byte) *node {
 	layout := dateFieldDisplayLayout(field)
-	if layout == "" || field.parent == nil || !field.parent.is("p") ||
-		field.parent.parent == nil || !field.parent.parent.is("body") || len(field.children) != 1 {
+	if layout == "" || field.parent == nil || !dateFieldParagraph(field.parent) ||
+		field.parent.has("fldChar") || field.parent.has("instrText") || len(field.children) != 1 {
 		return nil
-	}
-	for _, name := range []string{"fldChar", "instrText", "delInstrText", "ins", "del", "moveFrom", "moveTo", "pPrChange", "rPrChange"} {
-		if field.parent.has(name) {
-			return nil
-		}
 	}
 	for _, attr := range field.attrs {
 		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "instr" && attr.Name.Local != "dirty") {
 			return nil
 		}
 	}
-	run := field.children[0]
-	cache := run.child("t")
-	if !run.is("r") || cache == nil || len(cache.children) != 0 || !plainTextAttributes(cache) ||
+	return numericDateCache(singleDateFieldRun(field.children[0], "t"), layout, data)
+}
+
+func singleDateFieldRun(run *node, kind string) *node {
+	if !run.is("r") || strings.TrimSpace(run.text.String()) != "" ||
 		len(run.children) != 1 && !(len(run.children) == 2 && run.children[0].is("rPr")) {
 		return nil
 	}
-	// Replace just the canonical numeric text so container formatting and XML
-	// comments outside the date are preserved.
+	node := run.children[len(run.children)-1]
+	if node.is(kind) && len(node.children) == 0 {
+		return node
+	}
+	return nil
+}
+
+func numericDateCache(cache *node, layout string, data []byte) *node {
+	if cache == nil || !plainTextAttributes(cache) {
+		return nil
+	}
+	// Replace only canonical numeric text, preserving markup and run properties.
 	value := cache.text.String()
 	if len(value) != len(layout) || string(data[cache.inner:cache.endStart]) != value {
 		return nil
@@ -77,15 +111,79 @@ func dateFieldCache(field *node, data []byte) *node {
 	return cache
 }
 
+type complexDateCache struct {
+	run    *node
+	result *node
+	layout string
+}
+
+func findComplexDateCache(paragraph *node, data []byte) *complexDateCache {
+	if len(paragraph.children) < 5 || !paragraph.has("fldChar") || !dateFieldParagraph(paragraph) ||
+		paragraph.has("fldSimple") {
+		return nil
+	}
+	// A single field in one body paragraph with direct, separate runs is the
+	// form emitted by Writer. Layout/tracking envelopes and nested fields
+	// continue to use the generic protected-field path.
+	first, count := -1, 0
+	for index, run := range paragraph.children {
+		if run.has("fldChar") {
+			count++
+			if first == -1 {
+				first = index
+			}
+		}
+	}
+	if count != 3 || first+5 > len(paragraph.children) {
+		return nil
+	}
+	runs := paragraph.children[first : first+5]
+	markers := []struct {
+		run  *node
+		kind string
+	}{{runs[0], "begin"}, {runs[2], "separate"}, {runs[4], "end"}}
+	for _, item := range markers {
+		marker := singleDateFieldRun(item.run, "fldChar")
+		if marker == nil || marker.attr("fldCharType") != item.kind || strings.TrimSpace(marker.text.String()) != "" {
+			return nil
+		}
+		for _, attr := range marker.attrs {
+			if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "fldCharType" &&
+				!(attr.Name.Local == "dirty" && item.kind == "begin")) {
+				return nil
+			}
+		}
+	}
+	instruction := singleDateFieldRun(runs[1], "instrText")
+	if instruction == nil || !plainTextAttributes(instruction) {
+		return nil
+	}
+	layout := numericDateInstruction(instruction.text.String())
+	if layout == "" {
+		return nil
+	}
+	cache := numericDateCache(singleDateFieldRun(runs[3], "t"), layout, data)
+	if cache == nil {
+		return nil
+	}
+	return &complexDateCache{run: runs[3], result: cache, layout: layout}
+}
+
 func refreshDateField(data []byte, target target, now time.Time) ([]replacement, error) {
 	if target.kind != "date_field" {
 		return nil, fmt.Errorf("protected DOCX date field")
 	}
-	cache := dateFieldCache(target.node, data)
+	var cache *node
+	var layout string
+	if field := target.complexDate; field != nil {
+		cache, layout = field.result, field.layout
+	} else {
+		cache, layout = dateFieldCache(target.node, data), dateFieldDisplayLayout(target.node)
+	}
 	if cache == nil {
 		return nil, fmt.Errorf("protected DOCX date field")
 	}
-	value := now.UTC().Format(dateFieldDisplayLayout(target.node))
+	value := now.UTC().Format(layout)
 	if value == cache.text.String() {
 		return nil, nil
 	}

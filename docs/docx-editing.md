@@ -1213,8 +1213,10 @@ HTTP·MCP는 본문 문단 ID에 `reference: { action: "insert_date_field", date
 `기존 날짜 필드`에서 해당 필드를 선택하고 `오늘 날짜로 갱신`을 적용해
 저장하면 필드 코드와 문서 서식을 유지한 채 저장된 날짜만 바뀝니다.
 HTTP·MCP는 필드 run ID에 `reference: { action: "refresh_date_field" }`를
-사용합니다. 파일을 열 때는 저장된 값을 표시합니다. 잠긴 필드, 다른 날짜
-형식 및 복합 필드는 원본을 보존합니다.
+사용합니다. 파일을 열 때는 저장된 값을 표시합니다. Writer가 복합 구조로
+저장한 숫자 날짜 필드는 한 본문 문단 안의 분리된 명령·표시 run에서
+날짜 값만 갱신합니다. 잠겼거나 중첩된 필드, 여러 문단에 걸친 필드 및 다른
+날짜 형식은 원본을 보존합니다.
 [Word 날짜 필드 형식](https://support.microsoft.com/en-us/word/format-field-results)을 참고하세요.
 
 편집 가능한 본문 문단에서 `각주 삽입`을 선택하면 문단 끝에 각주를 연결합니다.
