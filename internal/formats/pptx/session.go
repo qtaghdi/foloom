@@ -49,6 +49,7 @@ type Operation struct {
 	Order        []int               `json:"order,omitempty"`
 	Structure    *SlideStructureEdit `json:"structure,omitempty"`
 	Authoring    *SlideObjectEdit    `json:"authoring,omitempty"`
+	Note         *SpeakerNotesEdit   `json:"note,omitempty"`
 }
 
 type ObjectEdit struct {
@@ -166,6 +167,13 @@ func (s *Session) snapshot() Snapshot {
 			}
 		}
 		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects}
+		if len(slide.notes.runs) > 0 {
+			notes := &SpeakerNotes{Runs: make([]string, len(slide.notes.runs)), Editable: slide.notes.editable && !s.signed}
+			for j, run := range slide.notes.runs {
+				notes.Runs[j] = run.text
+			}
+			slides[i].Notes = notes
+		}
 	}
 	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed,
 		CanUndo: s.history.canUndo(), CanRedo: s.history.canRedo()}
@@ -211,7 +219,7 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	}
 	if len(operations) == 1 && operations[0].Structure != nil {
 		op := operations[0]
-		if op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil || op.Authoring != nil {
+		if op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil || op.Authoring != nil || op.Note != nil {
 			return Snapshot{}, fmt.Errorf("슬라이드 추가·삭제는 독립적으로 저장해야 합니다")
 		}
 		if err := s.checkSource(); err != nil {
@@ -225,7 +233,7 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	}
 	if len(operations) == 1 && operations[0].Authoring != nil {
 		op := operations[0]
-		if op.Slide < 1 || op.Slide > len(s.slides) || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil {
+		if op.Slide < 1 || op.Slide > len(s.slides) || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil || op.Note != nil {
 			return Snapshot{}, fmt.Errorf("슬라이드 개체 작성 요청을 확인하세요")
 		}
 		if err := s.checkSource(); err != nil {
@@ -243,13 +251,15 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	patches := make(map[string][]textRun)
 	seen := make(map[[2]int]bool)
 	seenObjects := make(map[[2]uint32]bool)
+	seenNotes := make(map[[2]int]bool)
+	noteSizeChanges := make(map[int]int)
 	var reorderSeen bool
 	for _, op := range operations {
 		if op.Structure != nil || op.Authoring != nil {
 			return Snapshot{}, fmt.Errorf("슬라이드 구성과 개체 작성은 독립적으로 저장해야 합니다")
 		}
 		if op.Order != nil {
-			if reorderSeen || op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil {
+			if reorderSeen || op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Note != nil {
 				return Snapshot{}, fmt.Errorf("슬라이드 순서 요청을 확인하세요")
 			}
 			reorderSeen = true
@@ -266,6 +276,22 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 			return Snapshot{}, fmt.Errorf("슬라이드 위치를 찾을 수 없습니다")
 		}
 		slide := s.slides[op.Slide-1]
+		if op.Note != nil {
+			key := [2]int{op.Slide, op.Note.Run}
+			if seenNotes[key] || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil {
+				return Snapshot{}, fmt.Errorf("발표자 노트 변경 요청을 확인하세요")
+			}
+			seenNotes[key] = true
+			run, err := prepareSpeakerNote(slide, *op.Note)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			if run.text != op.Note.ExpectedText {
+				patches[slide.notes.name] = append(patches[slide.notes.name], run)
+				noteSizeChanges[op.Slide] += len(run.text) - len(op.Note.ExpectedText)
+			}
+			continue
+		}
 		if op.Object != nil {
 			key := [2]uint32{uint32(op.Slide), op.Object.ID}
 			if seenObjects[key] || op.Run != 0 || op.ExpectedText != "" || op.Text != "" {
@@ -306,6 +332,22 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 		}
 		run.text = op.Text
 		patches[slide.name] = append(patches[slide.name], run)
+	}
+	if len(noteSizeChanges) > 0 {
+		var total int
+		for i, slide := range s.slides {
+			size := noteSizeChanges[i+1]
+			for _, run := range slide.notes.runs {
+				size += len(run.text)
+			}
+			if size > maxNotesSlideBytes {
+				return Snapshot{}, fmt.Errorf("발표자 노트의 용량 한도를 확인하세요")
+			}
+			total += size
+		}
+		if total > maxNotesDeckBytes {
+			return Snapshot{}, fmt.Errorf("발표자 노트의 전체 용량 한도를 확인하세요")
+		}
 	}
 	if err := s.checkSource(); err != nil {
 		return Snapshot{}, err

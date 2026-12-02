@@ -21,9 +21,10 @@ const (
 )
 
 type Slide struct {
-	Number  int      `json:"number"`
-	Runs    []string `json:"runs"`
-	Objects []Object `json:"objects"`
+	Number  int           `json:"number"`
+	Runs    []string      `json:"runs"`
+	Objects []Object      `json:"objects"`
+	Notes   *SpeakerNotes `json:"notes,omitempty"`
 }
 type textRun struct {
 	start, end int
@@ -34,6 +35,7 @@ type slidePart struct {
 	name    string
 	runs    []textRun
 	objects []objectPart
+	notes   notesPart
 }
 
 type packageMetadata struct {
@@ -120,6 +122,7 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		}
 		slides = append(slides, slidePart{name: name, runs: runs, objects: objects})
 	}
+	attachSpeakerNotes(parts, slides)
 	return reader, slides, packageMetadata{signed: signed, size: size}, nil
 }
 

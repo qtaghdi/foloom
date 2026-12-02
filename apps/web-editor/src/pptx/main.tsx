@@ -21,7 +21,7 @@ const snapshotSchema = z.object({
   canUndo: z.boolean().default(false),
   canRedo: z.boolean().default(false),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
-  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema) })),
+  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional() })),
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
@@ -30,7 +30,8 @@ type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geo
 type OrderEdit = { order: number[] };
 type StructureEdit = { structure: { append: true } | { delete: number } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
-type Edit = TextEdit | ObjectEdit | OrderEdit;
+type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
+type Edit = TextEdit | ObjectEdit | OrderEdit | NoteEdit;
 type HistoryDirection = 'undo' | 'redo';
 type Commit = { operations: (Edit | StructureEdit | AuthoringEdit)[] } | { direction: HistoryDirection };
 const geometryFields = [
@@ -100,6 +101,10 @@ function PresentationEditor() {
     const change = draft()[`text:${currentSlide()}:${run}`];
     return change && 'text' in change ? change.text : text;
   };
+  const noteValue = (run: number, text: string) => {
+    const change = draft()[`note:${currentSlide()}:${run}`];
+    return change && 'note' in change ? change.note.text : text;
+  };
   const geometryValue = (object: SlideObject) => {
     const change = draft()[`object:${currentSlide()}:${object.id}`];
     return change && 'object' in change ? change.object.geometry : object.geometry;
@@ -126,12 +131,12 @@ function PresentationEditor() {
     }
   };
 
-  const edit = (slide: number, run: number, expectedText: string, text: string) => {
-    const key = `text:${slide}:${run}`;
+  const edit = (slide: number, run: number, expectedText: string, text: string, notes = false) => {
+    const key = `${notes ? 'note' : 'text'}:${slide}:${run}`;
     setDraft(previous => {
       const next = { ...previous };
       if (text === expectedText) delete next[key];
-      else next[key] = { slide, run, expectedText, text };
+      else next[key] = notes ? { slide, note: { run, expectedText, text } } : { slide, run, expectedText, text };
       return next;
     });
     setError('');
@@ -344,6 +349,20 @@ function PresentationEditor() {
                   </label>;
                 }}</Index>
               </div>
+              <details class="mt-5 border-t border-slate-200 pt-4">
+                <summary class="cursor-pointer font-semibold">{t('slideSpeakerNotes')}</summary>
+                <Show when={slide()?.notes} fallback={<p class="mt-2 text-sm text-slate-600">{t('slideSpeakerNotesUnavailable')}</p>}>{notes => <>
+                  <p class="mt-2 text-sm text-slate-600">{t(notes().editable ? 'slideSpeakerNotesSave' : 'slideSpeakerNotesReadonly')}</p>
+                  <div class="mt-4 grid gap-3">
+                    <Index each={notes().runs}>{(text, index) => <label class="grid gap-1 text-sm text-slate-700">
+                      {t('slideTextRun', { number: index + 1 })}
+                      <input class="min-w-0 rounded-md border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-teal-700"
+                        readOnly={!notes().editable} disabled={busy()} value={noteValue(index + 1, text())} maxLength={16384}
+                        onInput={event => edit(currentSlide(), index + 1, text(), event.currentTarget.value, true)}/>
+                    </label>}</Index>
+                  </div>
+                </>}</Show>
+              </details>
               <Show when={(slide()?.objects.length ?? 0) > 0}>
                 <h3 class="mt-6 border-t border-slate-200 pt-4 font-semibold">{t('slideObjectGeometry')}</h3>
                 <For each={slide()?.objects}>{object => (
