@@ -125,3 +125,75 @@ func TestSmartArtProjectsParentConnectionsAndSiblingOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestBasicProcessEditsMatchedLogicalAndCachedLabels(t *testing.T) {
+	ctx := context.Background()
+	dataPart, drawPart, layoutPart := "word/diagrams/data1.xml", "word/diagrams/drawing1.xml", "word/diagrams/layout1.xml"
+	for _, mode := range []string{"valid", "mismatch", "shared"} {
+		t.Run(mode, func(t *testing.T) {
+			_, filename := createTest(t)
+			const label = "Plan"
+			cached := label
+			if mode == "mismatch" {
+				cached = "Stale"
+			}
+			presentation := smartArtTestDrawing
+			if mode == "shared" {
+				presentation += smartArtTestDrawing
+			}
+			data := strings.Replace(smartArtDataStart, "><dgm:ptLst>", ` xmlns:dsp="`+smartArtDrawingNS+`"><dgm:ptLst>`, 1) +
+				`<dgm:pt modelId="doc" type="doc"/><dgm:pt modelId="item"><dgm:t><a:p><a:r><a:t>` + label + `</a:t></a:r></a:p></dgm:t></dgm:pt>` +
+				`<dgm:pt modelId="render" type="pres"><dgm:prSet presAssocID="item"/></dgm:pt></dgm:ptLst><dgm:cxnLst>` +
+				`<dgm:cxn type="parOf" srcId="doc" destId="item" srcOrd="0"/><dgm:cxn type="presOf" srcId="item" destId="render"/>` +
+				`</dgm:cxnLst><dgm:extLst><a:ext><dsp:dataModelExt relId="draw"/></a:ext></dgm:extLst></dgm:dataModel>`
+			override := func(name, contentType string) string {
+				return `<Override PartName="/` + name + `" ContentType="` + contentType + `"/>`
+			}
+			rewritePackage(t, filename, func(name string, content []byte) []byte {
+				switch name {
+				case "word/document.xml":
+					return []byte(bodyXML("<w:p>" + presentation + "</w:p>"))
+				case "[Content_Types].xml":
+					return []byte(strings.Replace(string(content), "</Types>", override(dataPart, diagramDataContentType)+override(drawPart, smartArtDrawingType)+override(layoutPart, smartArtLayoutType)+"</Types>", 1))
+				default:
+					return content
+				}
+			}, map[string][]byte{
+				documentRelationships: []byte(`<Relationships xmlns="` + packageRelNS + `"><Relationship Id="data" Type="` + officeRelNS + `/diagramData" Target="diagrams/data1.xml"/>` +
+					`<Relationship Id="layout" Type="` + officeRelNS + `/diagramLayout" Target="diagrams/layout1.xml"/>` +
+					`<Relationship Id="draw" Type="` + smartArtDrawingRel + `" Target="diagrams/drawing1.xml"/></Relationships>`),
+				dataPart:   []byte(data),
+				layoutPart: []byte(`<dgm:layoutDef xmlns:dgm="` + diagramNS + `" uniqueId="` + smartArtProcessLayout + `"/>`),
+				drawPart:   []byte(`<dsp:drawing xmlns:dsp="` + smartArtDrawingNS + `" xmlns:a="` + drawingNS + `"><dsp:spTree><dsp:sp modelId="render"><dsp:txBody><a:p><a:r><a:t>` + cached + `</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree></dsp:drawing>`),
+			})
+			session, err := Open(ctx, filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := fileBytes(t, filename)
+			snapshot := mustSnapshot(t, session)
+			run := snapshot.Blocks[0].Paragraph.Runs[0]
+			index := 1
+			input := ApplyInput{SessionID: snapshot.ID, BaseRevision: snapshot.Revision, Operations: []Operation{{Type: "update_smartart_text", TargetID: run.ID, SmartArtItem: &index, ExpectedText: label, Text: "Review & approve"}}}
+			changed, err := session.Apply(ctx, input, "human")
+			if mode != "valid" {
+				if err == nil || len(run.Object.SmartArt.EditableItems) != 0 || !bytes.Equal(before, fileBytes(t, filename)) {
+					t.Fatal("ambiguous diagram was changed")
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(run.Object.SmartArt.EditableItems, []int{1}) || changed.Blocks[0].Paragraph.Runs[0].Object.SmartArt.Items[0] != "Review & approve" {
+				t.Fatalf("SmartArt edit failed: %v", err)
+			}
+			for _, name := range []string{dataPart, drawPart} {
+				if !bytes.Contains(session.pkg.partData(name, nil), []byte("Review &amp; approve")) {
+					t.Fatalf("%s did not save the synchronized label", name)
+				}
+			}
+			historyRestore(t, session, "undo")
+			if !bytes.Equal(before, fileBytes(t, filename)) {
+				t.Fatal("SmartArt undo changed package bytes")
+			}
+		})
+	}
+}

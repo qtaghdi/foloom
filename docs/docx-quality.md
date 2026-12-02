@@ -56,8 +56,14 @@ Hierarchy는 부모·자식 관계를 확인하고 빈 말단 항목은 생략�
 Chrome 1440px·390px와 MCP에서 원본과 LibreOfficeDev Writer 26.8.0.0.alpha0
 재저장본의 관계·순서가 일치했습니다. Writer가 만든 두 PDF에도 도형 문구가
 표시됐습니다. MCP에서 인접 문단을 저장했을 때 `word/document.xml`만
-바뀌었고 실행 취소는 원본 바이트까지 복원했습니다. SmartArt 작성·수정과
+바뀌었고 실행 취소는 원본 바이트까지 복원했습니다. SmartArt 작성·항목 추가·삭제와
 Word 수정·저장·재열기는 [#299](https://github.com/qtaghdi/foloom/issues/299)에 남아 있습니다.
+기존 Basic Process 문구의 변경은 논리 데이터와 표시용 drawing part만
+바꿨습니다. Word 생성 원본과 Writer 재저장본을 Chrome 1440px·390px와
+MCP에서 편집하고, Writer PDF와 DOCX 재저장본에서 새 문구를 확인했습니다.
+Writer PDF는 기존 도형 너비에 맞춰 긴 문구를 여러 줄로 배치했습니다.
+오래된 값이나 두 part의 기존 문구가 다를 때 요청을 거절했고 실행 취소하면
+원본 바이트가 복원됐습니다.
 [Basic Process 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/basic_process.docx), [Hierarchy 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/hierarchy.docx).
 
 ## 기능별 지원표

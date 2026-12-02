@@ -469,6 +469,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					}
 					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: kind}
 				}
+				if run.Object != nil && run.Object.Kind == "smartart" && allowed && !protected[r] && p.parent == body &&
+					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
+					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "smartart_text"}
+				}
 				if run.Object != nil && run.Object.Kind == "chart" && allowed && !protected[r] && p.parent == body &&
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
 					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "chart"}
