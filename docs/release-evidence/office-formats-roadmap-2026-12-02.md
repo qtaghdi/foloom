@@ -404,6 +404,13 @@ XLSX 필터로 변환하면 두 셀이 같은 공유 문자열 `_x005F_x0041_`�
 문자열로 판단해 그대로 씁니다. [LibreOffice 26.8.3.1 직렬화 코드](https://github.com/LibreOffice/core/blob/861effc5289d539f15c4c18d1ba8579ffd78728b/sax/source/tools/fastserializer.cxx#L225-L242)
 · [XLSX 내보내기 호출](https://github.com/LibreOffice/core/blob/861effc5289d539f15c4c18d1ba8579ffd78728b/sc/source/filter/excel/xestring.cxx#L386-L394)
 
+## 원격 문단 편집과 기존 목록 이어쓰기
+
+| 이슈 | 재현 결과 |
+| --- | --- |
+| [다른 탭·MCP의 문단 편집 #83](https://github.com/qtaghdi/foloom/issues/83) | 독립 Chrome 세션과 MCP에서 일반 본문 1440px와 같은 표 셀 390px의 원격 분리·병합을 확인했습니다. 선택 양끝과 방향, AI 활동의 결과 문단 위치가 유지됐습니다. 미저장 구조 초안은 충돌 뒤에도 유지됐고 이력으로 원본 바이트를 복원했습니다. Writer 재저장은 혼합 서식을 유지하고 `w14:paraId`를 제거했습니다. |
+| [기존 하위 번호 이어쓰기 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 1440·390px에서 Writer 문서의 기존 목록과 하위 수준을 골라 1.2.를 저장했습니다. 다른 영문 목록과 번호 XML이 유지됐으며 MCP의 같은 문단 변경 계약과 바이트 단위 실행 취소를 확인했습니다. Writer 26.8.3.1 재저장 뒤 PDF에서도 1.2.와 독립 A) 목록을 확인했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
