@@ -585,17 +585,23 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, updated...)
 			continue
 		}
-		if op.Type == "split_note_paragraph" {
+		if op.Type == "split_note_paragraph" || op.Type == "split_section_paragraph" {
 			if len(input.Operations) != 1 || op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil {
-				return nil, fmt.Errorf("invalid DOCX note paragraph split fields")
+				return nil, fmt.Errorf("invalid DOCX paragraph split fields")
 			}
-			_, noteTargets, _, err := s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
-			if err != nil {
-				return nil, err
+			var edit replacement
+			var err error
+			if op.Type == "split_note_paragraph" {
+				_, noteTargets, _, inspectErr := s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
+				if inspectErr != nil {
+					return nil, inspectErr
+				}
+				edit, err = splitNoteParagraph(s.pkg.document, noteTargets[op.TargetID], op, usedParagraphIDs(root))
+			} else {
+				edit, err = splitSectionEndingParagraph(s.pkg.document, targets[op.TargetID], op, usedParagraphIDs(root))
 			}
-			edit, err := splitNoteParagraph(s.pkg.document, noteTargets[op.TargetID], op, usedParagraphIDs(root))
 			if err != nil {
 				return nil, err
 			}

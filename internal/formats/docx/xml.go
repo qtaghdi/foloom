@@ -167,6 +167,7 @@ type target struct {
 	pictureCellCaption      bool
 	squareWrap              bool
 	splitNoteParagraph      bool
+	splitSectionParagraph   bool
 	picturePlacement        string
 	tableCaptionInsertable  bool
 	refreshableBookmarkRef  bool
@@ -583,6 +584,15 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			targets[out.ID] = target{node: p, paragraph: p, text: textContent(p), kind: "update_boundary"}
 		} else if allowed && p.parent == body && props.child("sectPr") != nil {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_section_boundary"}
+			if splitRun := sectionEndingSplitRun(p, root.source); splitRun != nil {
+				for index := range out.Runs {
+					run := &out.Runs[index]
+					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
+						run.SplitSectionParagraph, t.splitSectionParagraph = true, true
+						targets[run.ID] = t
+					}
+				}
+			}
 		} else if allowed && p.parent == body && (out.PageBreakAfter || out.ColumnBreakAfter) {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_trailing_boundary"}
 		}

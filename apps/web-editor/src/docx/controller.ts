@@ -12,14 +12,14 @@ import { StructureDraft } from './structure-draft';
 import { compareParagraphs } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
-import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type SplitNoteParagraphOperation, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
+import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
 
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
 const commentOperations = new Set(['add_comment', 'reply_comment', 'resolve_comment', 'reopen_comment']);
 const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
 
-type StandaloneOperation = EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|SplitNoteParagraphOperation|CompoundListRestartOperation|DefaultTabStopOperation;
+type StandaloneOperation = EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|CompoundListRestartOperation|DefaultTabStopOperation;
 type DraftCheckpoint = { lists:Array<[string,ListDefinition]>; standalone?:StandaloneOperation; image?:ImageOperation; boundary?: BoundaryOperation; headerParity?: boolean; sections:Array<[string,SectionFormat]>; styles: Array<[string,StyleDefinition]>; structure: string; drafts: Array<[string, TextOperation]>; selection?: TextSelection };
 export interface DocumentView {
   recovery?(status: RecoveryStatus): void;
@@ -229,15 +229,17 @@ export class DocumentController {
   editTable(operation: TableOperation): boolean { return this.editStandalone(operation); }
   pendingStandalone(): boolean { return Boolean(this.standaloneDraft); }
   pendingParagraphSplit(): boolean {
-    return this.standaloneDraft?.type === 'split_note_paragraph' || this.standaloneDraft?.type === 'track_paragraph_break';
+    return this.standaloneDraft?.type === 'split_note_paragraph' ||
+      this.standaloneDraft?.type === 'split_section_paragraph' || this.standaloneDraft?.type === 'track_paragraph_break';
   }
-  splitNoteParagraph(run:Run, offset:number): boolean {
+  splitProtectedParagraph(run:Run, offset:number): boolean {
+    if (run.splitSectionParagraph) return this.stageParagraphSplit('split_section_paragraph',run,offset);
     return Boolean(run.splitNoteParagraph) && this.stageParagraphSplit('split_note_paragraph',run,offset);
   }
   trackParagraphBreak(run:Run, offset:number): boolean {
     return Boolean(run.breakTrackable) && this.stageParagraphSplit('track_paragraph_break',run,offset);
   }
-  private stageParagraphSplit(type:'split_note_paragraph'|'track_paragraph_break',run:Run,offset:number): boolean {
+  private stageParagraphSplit(type:ProtectedParagraphSplit['type']|'track_paragraph_break',run:Run,offset:number): boolean {
     if (offset<=0 || offset>=run.text.length) return false;
     if (typeof Intl.Segmenter==='function' &&
       !Array.from(new Intl.Segmenter().segment(run.text)).some(segment=>segment.index===offset)) return false;
@@ -443,7 +445,7 @@ export class DocumentController {
     try {
       let snapshot = this.snapshot;
       const draft = this.standaloneDraft;
-      const splitId = draft?.type==='split_note_paragraph'||draft?.type==='track_paragraph_break' ? draft.targetId : undefined;
+      const splitId = this.pendingParagraphSplit() && draft && 'targetId' in draft ? draft.targetId : undefined;
       const splitIndex = splitId ? snapshot.blocks.findIndex(block=>block.type==='paragraph'&&block.paragraph.runs.some(run=>run.id===splitId)) : -1;
       if (hasChanges) {
         if (this.recovery) {
