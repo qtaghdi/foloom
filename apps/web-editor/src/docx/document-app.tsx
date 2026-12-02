@@ -36,7 +36,7 @@ import { DocumentMathToolbar, DocumentShapeToolbar } from './document-objects';
 import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
 import { DocumentRepeatInsertToolbar, DocumentRepeatToolbar } from './document-repeat-toolbar';
-import { DocumentSmartArtToolbar } from './document-smartart-toolbar';
+import { DocumentSmartArtStructureToolbar, DocumentSmartArtToolbar } from './document-smartart-toolbar';
 import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, type VisibleDocumentChange } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
@@ -112,7 +112,7 @@ export function DocumentApp() {
       if (current) document.getElementById(`docx-paragraph-${current.key}`)?.focus();
     });
   };
-  const paragraphSplitPending = () => { state().snapshot; draftVersion(); return controller.pendingParagraphSplit(); };
+  const paragraphSplitPending = () => { state().snapshot; draftVersion(); return controller.pendingProtectedParagraphEdit(); };
   const standalonePending = () => { state().snapshot; draftVersion(); return controller.pendingStandalone(); };
   const documentLinks = createMemo(() => {
     const snapshot = state().snapshot;
@@ -498,6 +498,9 @@ export function DocumentApp() {
     <DocumentRepeatToolbar snapshot={state().snapshot}
       disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
+    <DocumentSmartArtStructureToolbar snapshot={state().snapshot}
+      disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
+      onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
     <DocumentSmartArtToolbar snapshot={state().snapshot}
       disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
@@ -563,6 +566,11 @@ export function DocumentApp() {
           onRange={(selection, text, inline) => { const changed = controller.replaceSelection(selection, text, inline); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onDelete={(selection, direction, word) => { const changed = controller.deleteSelection(selection, direction, word); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onComposition={active => controller.composition(active)} onRefresh={selection => controller.refreshSelection(selection)} selectionText={selection => controller.selectionText(selection)}
+          onMergeProtectedSectionParagraph={run => {
+            const staged = controller.mergeProtectedSectionParagraph(run);
+            if (staged) setDraftVersion(v => v + 1);
+            return staged;
+          }}
           onSplitProtectedParagraph={(run, offset) => {
             const staged = controller.splitProtectedParagraph(run, offset);
             if (staged) setDraftVersion(v => v + 1);

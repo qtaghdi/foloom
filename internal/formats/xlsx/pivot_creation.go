@@ -74,6 +74,10 @@ type pivotDraft struct {
 }
 
 func (s *Session) readPivot(op Operation) (pivotDraft, error) {
+	return s.readPivotValues(op, nil)
+}
+
+func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, error) {
 	spec := op.Pivot
 	col, row, width, height, _ := parseRange(op.Range)
 	cell := func(column, line int) string {
@@ -134,16 +138,14 @@ func (s *Session) readPivot(op Operation) (pivotDraft, error) {
 			}
 		}
 		address := cell(spec.Values, n)
-		formula, err := s.file.GetCellFormula(op.Sheet, address)
-		if err != nil || formula != "" {
-			return pivotDraft{}, fmt.Errorf("%s must contain a saved number", address)
-		}
-		raw, err := s.file.GetCellValue(op.Sheet, address, excelize.Options{RawCellValue: true})
-		kind, kindErr := s.file.GetCellType(op.Sheet, address)
-		number, parseErr := strconv.ParseFloat(raw, 64)
-		if err != nil || kindErr != nil || (kind != excelize.CellTypeNumber && kind != excelize.CellTypeUnset) ||
-			parseErr != nil || math.IsNaN(number) || math.IsInf(number, 0) || math.Abs(number) > 1e100 {
-			return pivotDraft{}, fmt.Errorf("%s must contain a supported saved number", address)
+		var number float64
+		if cached == nil {
+			number, err = s.pivotSavedNumber(op.Sheet, address)
+			if err != nil {
+				return pivotDraft{}, err
+			}
+		} else {
+			number = cached[n-1]
 		}
 		if spec.Aggregate == "count" {
 			number = 1
@@ -213,6 +215,21 @@ func (s *Session) readPivot(op Operation) (pivotDraft, error) {
 	end, _ := excelize.CoordinatesToCellName(len(last), len(draft.report))
 	draft.options.PivotTableRange = nativeRange(spec.OutputSheet, fmt.Sprintf("A%d:%s", start, end))
 	return draft, nil
+}
+
+func (s *Session) pivotSavedNumber(sheet, address string) (float64, error) {
+	formula, err := s.file.GetCellFormula(sheet, address)
+	if err != nil || formula != "" {
+		return 0, fmt.Errorf("%s must contain a saved number", address)
+	}
+	raw, err := s.file.GetCellValue(sheet, address, excelize.Options{RawCellValue: true})
+	kind, kindErr := s.file.GetCellType(sheet, address)
+	number, parseErr := strconv.ParseFloat(raw, 64)
+	if err != nil || kindErr != nil || (kind != excelize.CellTypeNumber && kind != excelize.CellTypeUnset) ||
+		parseErr != nil || math.IsNaN(number) || math.IsInf(number, 0) || math.Abs(number) > 1e100 {
+		return 0, fmt.Errorf("%s must contain a supported saved number", address)
+	}
+	return number, nil
 }
 
 const pivotWorkbookPath = "xl/workbook.xml"

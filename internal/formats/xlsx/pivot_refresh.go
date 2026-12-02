@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -17,6 +18,8 @@ import (
 )
 
 const pivotReportTagPrefix = "FoloomPivotV1:"
+
+var errUnmarkedPivot = errors.New("the report is not marked as created by Foloom")
 
 var pivotRootTag = regexp.MustCompile(`[\t\r\n ]tag="FoloomPivotV1:[0-9a-f]{64}"`)
 var pivotName = regexp.MustCompile(`^FoloomPivot(_[0-9]+)?$`)
@@ -321,10 +324,10 @@ type PivotReport struct {
 }
 
 type ownedPivot struct {
-	operation                     Operation
-	headers                       []string
-	sheetPath, tablePath          string
-	table, rawTable, cache, sheet []byte
+	operation                       Operation
+	headers                         []string
+	sheetPath, tablePath, cachePath string
+	table, rawTable, cache, sheet   []byte
 }
 
 func (s *Session) ReadPivot(output string) (PivotReport, error) {
@@ -400,7 +403,7 @@ func (s *Session) readOwnedPivot(content []byte, output string) (ownedPivot, err
 		return ownedPivot{}, err
 	}
 	if savedTag == "" {
-		return ownedPivot{}, fmt.Errorf("only a pivot created by a Foloom version with refresh support can be refreshed here")
+		return ownedPivot{sheetPath: sheetPath, tablePath: tablePath, cachePath: cachePath, table: table, cache: cache, sheet: sheet}, errUnmarkedPivot
 	}
 	currentTag, err := pivotDigest(rawTable, cache, sheet)
 	if err != nil {
@@ -435,6 +438,9 @@ func (s *Session) readOwnedPivot(content []byte, output string) (ownedPivot, err
 
 func (s *Session) updateNativePivot(content []byte, output string, configure *PivotSpec) ([]byte, error) {
 	existing, err := s.readOwnedPivot(content, output)
+	if errors.Is(err, errUnmarkedPivot) && configure == nil {
+		return s.refreshCalcPivotValues(content, output, existing)
+	}
 	if err != nil {
 		return nil, err
 	}

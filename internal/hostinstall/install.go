@@ -25,13 +25,18 @@ const (
 //go:embed assets/foloom/SKILL.md
 var foloomSkill []byte
 
-// The exact preceding template can be upgraded. A changed template still
-// belongs to the user, even if its instructions resemble our previous version.
-const priorFoloomSkillDigest = "455737a3e7cc9501b2057f8c29b9864e370d49b2c47e259e69f1ac3f947165fd"
-
+// Recognize only exact shipped templates. A modified copy belongs to the user.
 func canInstallFoloomSkill(current []byte) bool {
-	return len(current) == 0 || bytes.Equal(current, foloomSkill) ||
-		fmt.Sprintf("%x", sha256.Sum256(current)) == priorFoloomSkillDigest
+	if len(current) == 0 || bytes.Equal(current, foloomSkill) {
+		return true
+	}
+	switch fmt.Sprintf("%x", sha256.Sum256(current)) {
+	case "455737a3e7cc9501b2057f8c29b9864e370d49b2c47e259e69f1ac3f947165fd",
+		"6e95ab31b36e89c04acf7985f5842d0f4a35686dd5be3fecf1f10cd17c3e6577":
+		return true
+	default:
+		return false
+	}
 }
 
 // The original bytes identify an unmodified managed skill. Never delete a

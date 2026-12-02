@@ -1372,7 +1372,7 @@ export const catalog = {
   "workbookTableSaved": {"ko":"표를 저장했습니다.","en":"Table saved.","ja":"テーブルを保存しました。","zh-CN":"已保存表格。"},
   "workbookPivotAction": {"ko": "피벗 작업", "en": "Pivot action", "ja": "ピボット操作", "zh-CN": "透视表操作"},
   "workbookPivotRefresh": {"ko": "피벗 새로 고침", "en": "Refresh pivot", "ja": "ピボットを更新", "zh-CN": "刷新透视表"},
-  "workbookPivotRefreshHelp": {"ko": "Foloom에서 작성한 보고서 시트를 선택하면 저장된 원본의 값으로 다시 집계합니다.", "en": "Select a report created with Foloom to refresh it from the saved source cells.", "ja": "Foloomで作成したレポートを選択し、保存済みの元のセルから更新します。", "zh-CN": "选择在 Foloom 中创建的报表，从已保存的源单元格重新汇总。"},
+  "workbookPivotRefreshHelp": {"ko": "저장된 원본 값으로 Foloom 피벗과 일부 고정 범위 합계 피벗을 새로 고칩니다.", "en": "Refresh Foloom pivots and supported fixed-range sum pivots from the saved source values.", "ja": "保存済みの元データから、Foloom のピボットと対応する固定範囲の合計ピボットを更新します。", "zh-CN": "使用已保存的源数据刷新 Foloom 数据透视表和受支持的固定区域求和透视表。"},
   "workbookPivotRefreshed": {"ko": "피벗 보고서를 새로 고쳤습니다.", "en": "Pivot report refreshed.", "ja": "ピボットレポートを更新しました。", "zh-CN": "已刷新数据透视报表。"},
   "workbookPivotConfigure": {"ko": "피벗 필드 변경", "en": "Change pivot fields", "ja": "ピボットフィールドを変更", "zh-CN": "更改透视表字段"},
   "workbookPivotConfigureHelp": {"ko": "Foloom에서 만든 보고서에서 필드를 불러와 행, 열, 값, 필터 또는 집계 방식을 바꾸세요.", "en": "Load the fields of a Foloom report to change its rows, columns, values, filter or aggregation.", "ja": "Foloomのレポートのフィールドを読み込み、行、列、値、フィルター、集計方法を変更します。", "zh-CN": "加载 Foloom 报表的字段以更改行、列、值、筛选或汇总方式。"},
