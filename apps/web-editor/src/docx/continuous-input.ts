@@ -1,4 +1,4 @@
-import { parseClipboardHTML, clipboardHTML, type PasteMode, type ClipboardParagraph, type LocalListClipboard } from './clipboard';
+import { parseClipboardHTML, parseListClipboardTemplate, clipboardHTML, type PasteMode, type ClipboardParagraph, type ListClipboard } from './clipboard';
 import type { Snapshot, Run, TextOperation } from './contracts';
 import { readTextSelection, restoreTextSelection, targetTextSelection, type TextSelection } from './selection';
 import { validateRunText } from './validation';
@@ -18,11 +18,12 @@ type InputCallbacks = {
   pasteMode: () => PasteMode;
   pasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean;
   richText: (selection: TextSelection) => ClipboardParagraph[] | undefined;
-  listClipboard?: LocalListClipboard;
+  listClipboard?: ListClipboard;
   notice: (message: 'protected' | 'invalid' | 'clipboard' | '') => void;
 };
 
 const localListType = 'application/x-foloom-docx-list';
+const listTemplateType = 'application/x-foloom-docx-list-template';
 
 // Native selection and within-run text input remain browser-owned. Structural
 // edits cross formatting boundaries through the same revision-safe draft model.
@@ -164,6 +165,10 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
       if (token && callbacks.listClipboard?.paste(range, token, text)) { callbacks.notice(''); return; }
       const rich=keepFormatting && html ? parseClipboardHTML(html,root().ownerDocument) : undefined;
       if (rich) {
+        const template = parseListClipboardTemplate(event.clipboardData.getData(listTemplateType), text, rich);
+        if (template && callbacks.listClipboard?.pasteTemplate(range, token, template.template, template.paragraphs)) {
+          callbacks.notice(''); return;
+        }
         if (!callbacks.pasteRich(range,rich.paragraphs)) callbacks.notice('protected');
         else callbacks.notice(rich.stripped || token ? 'clipboard' : '');
         return;
@@ -184,8 +189,9 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
         event.clipboardData.setData('text/plain',text);
       } catch {callbacks.notice('clipboard');}
       try {
-        const token = callbacks.listClipboard?.copy(range, text);
-        if (token) event.clipboardData.setData(localListType, token);
+        const list = callbacks.listClipboard?.copy(range, text);
+        if (list) event.clipboardData.setData(localListType, list.token);
+        if (list?.template) event.clipboardData.setData(listTemplateType, JSON.stringify(list.template));
       } catch { /* Standard clipboard formats remain available. */ }
     },
     cut(event: ClipboardEvent) {

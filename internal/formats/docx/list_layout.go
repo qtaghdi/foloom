@@ -107,7 +107,9 @@ func omitUnsupportedListTabPreview(lists []ListInfo, settings *node) {
 	compat := settings.child("compat")
 	for _, name := range []string{"doNotUseIndentAsNumberingTabStop", "noTabHangInd"} {
 		if flag := compat.child(name); flag != nil && onOff(flag.attr("val"), true) {
-			for _, list := range lists {
+			for i := range lists {
+				list := &lists[i]
+				list.Template = nil
 				for i, level := range list.Levels {
 					if level.Layout != nil && level.Layout.Suffix == "tab" {
 						list.Levels[i].Layout = nil

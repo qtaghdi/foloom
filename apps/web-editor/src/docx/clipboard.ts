@@ -1,13 +1,31 @@
 import { utf8Length } from './validation';
-import type { InlineStyle } from './contracts';
+import { z } from 'zod';
+import { listTemplateSchema, type InlineStyle } from './contracts';
 import type { TextSelection } from './selection';
 export type ClipboardRun = { text: string; style?: InlineStyle };
 export type ClipboardParagraph = ClipboardRun[];
 export type PasteMode = 'text' | 'basic';
-export type LocalListClipboard = {
-  copy: (selection: TextSelection, text: string) => string | undefined;
+const listClipboardTemplateSchema = z.object({version:z.literal(1), list:listTemplateSchema,
+  levels:z.array(z.number().int().min(0).max(8)).min(1).max(100)}).strict()
+  .refine(data => data.levels[0] === 0 && data.levels.every((level,index) => index === 0 || level <= data.levels[index-1]! + 1));
+export type ListClipboardTemplate = z.infer<typeof listClipboardTemplateSchema>;
+export type ListClipboard = {
+  copy: (selection: TextSelection, text: string) => {token:string; template?:ListClipboardTemplate} | undefined;
   paste: (selection: TextSelection, token: string, text: string) => boolean;
+  pasteTemplate: (selection: TextSelection, token: string, template: ListClipboardTemplate, paragraphs:ClipboardParagraph[]) => boolean;
 };
+
+export function parseListClipboardTemplate(raw: string, text: string, rich: {paragraphs:ClipboardParagraph[]; text:string}) {
+  if (!raw || raw.length > 2048 || rich.text !== text.replace(/\r\n?/g,'\n')) return;
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { return; }
+  const parsed = listClipboardTemplateSchema.safeParse(value);
+  if (!parsed.success) return;
+  const paragraphs = rich.paragraphs.length === parsed.data.levels.length + 1 &&
+    rich.paragraphs.at(-1)!.every(run => run.text === '') ? rich.paragraphs.slice(0,-1) : rich.paragraphs;
+  if (paragraphs.length !== parsed.data.levels.length || paragraphs.some(p => !p.some(run=>run.text))) return;
+  return {template:parsed.data, paragraphs};
+}
 
 const blockTags = new Set(['P','DIV','LI','H1','H2','H3','H4','H5','H6','PRE','TD','TH']);
 const discarded = new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','LINK','META','BASE','SVG','MATH','VIDEO','AUDIO','CANVAS','NOSCRIPT']);

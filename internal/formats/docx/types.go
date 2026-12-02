@@ -110,8 +110,15 @@ type ParagraphLayout struct {
 }
 
 type ListInfo struct {
-	ID     int             `json:"id"`
-	Levels []ListLevelInfo `json:"levels"`
+	ID       int             `json:"id"`
+	Levels   []ListLevelInfo `json:"levels"`
+	Template *ListTemplate   `json:"template,omitempty"`
+}
+
+type ListTemplate struct {
+	Kind     string `json:"kind"`
+	Start    int    `json:"start"`
+	Compound bool   `json:"compound,omitempty"`
 }
 type ListLevelInfo struct {
 	Level   int              `json:"level"`
