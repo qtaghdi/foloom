@@ -114,8 +114,11 @@
 }
 .presentation-thumbnail-object { position: absolute; overflow: hidden; }
 .presentation-grouped-object { position: absolute; pointer-events: none; }
+.presentation-grouped-object[data-bounds-only="true"] { overflow: hidden; outline: 1px dashed #527163; outline-offset: -1px; }
+.presentation-grouped-object[data-bounds-only="true"] .presentation-object-label { display: block; }
 .presentation-grouped-visual { transform-origin: top left; }
 .presentation-object[data-preview] { background: none; outline-color: transparent; }
+.presentation-object[data-kind="group"] { outline-color: #527163; }
 .presentation-object[data-preview]:is(:hover, :focus-within, [data-focused="true"]) { outline-color: var(--color-teal-800); }
 .presentation-object[data-rotated="true"], .presentation-thumbnail-object[data-rotated="true"] { overflow: visible; }
 .presentation-object[data-rotated="true"] :is(.presentation-native-shape, .presentation-picture-frame) { pointer-events: none; }

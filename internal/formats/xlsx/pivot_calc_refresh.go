@@ -257,20 +257,21 @@ func (s *Session) calcPivotValueIndexes(sheet string, col, row int, spec *PivotS
 
 func (s *Session) calcPivotReportChanges(op Operation, layout calcReportLayout, cache calcCacheDefinition, oldValues []float64) (map[string]calcNumberChange, error) {
 	problem := fmt.Errorf("the imported pivot headers or report layout changed")
-	firstRow, selectedPage := 0, ""
+	firstRow := 0
+	var selectedPages map[string]bool
 	if op.Pivot.Filter != 0 {
 		var valid bool
-		selectedPage, valid = s.calcPivotPageSelection(op, layout, cache)
+		selectedPages, valid = s.calcPivotPageSelection(op, layout, cache)
 		if !valid {
 			return nil, problem
 		}
 		firstRow = 2
 	}
-	oldDraft, err := s.readPivotValues(op, oldValues, selectedPage)
+	oldDraft, err := s.readPivotValues(op, oldValues, selectedPages)
 	if err != nil {
 		return nil, err
 	}
-	newDraft, err := s.readPivotValues(op, nil, selectedPage)
+	newDraft, err := s.readPivotValues(op, nil, selectedPages)
 	if err != nil {
 		return nil, err
 	}
@@ -280,49 +281,58 @@ func (s *Session) calcPivotReportChanges(op Operation, layout calcReportLayout, 
 		}
 	}
 	_, reportRange, _ := strings.Cut(oldDraft.options.PivotTableRange, "!")
-	if reportRange != layout.Location.Ref || !calcAxesAgree(layout, cache, oldDraft.report[firstRow:], op.Pivot, selectedPage != "") {
+	if reportRange != layout.Location.Ref || !calcAxesAgree(layout, cache, oldDraft.report[firstRow:], op.Pivot, selectedPages != nil) {
 		return nil, problem
 	}
 	return s.calcReportChanges(op.Pivot.OutputSheet, layout, oldDraft, newDraft, firstRow)
 }
 
-func (s *Session) calcPivotPageSelection(op Operation, layout calcReportLayout, cache calcCacheDefinition) (string, bool) {
+func (s *Session) calcPivotPageSelection(op Operation, layout calcReportLayout, cache calcCacheDefinition) (map[string]bool, bool) {
 	pageField := op.Pivot.Filter - 1
 	items := cache.Fields[pageField].Shared.Items
 	members := layout.Fields[pageField].Items
 	if len(members) == len(items)+1 {
 		last := members[len(members)-1]
 		if last.Type != "default" || last.Index != nil || last.Hidden {
-			return "", false
+			return nil, false
 		}
 		members = members[:len(items)]
 	}
 	if len(items) != len(members) {
-		return "", false
+		return nil, false
 	}
 	seen := make(map[int]bool, len(items))
-	visible, selected := 0, ""
+	names := make(map[string]bool, len(items))
+	selected := make(map[string]bool, len(items))
 	for _, item := range members {
 		if item.Type != "" && item.Type != "data" || item.Index == nil || *item.Index < 0 || *item.Index >= len(items) || seen[*item.Index] ||
 			items[*item.Index].XMLName != (xml.Name{Space: spreadsheetNamespace, Local: "s"}) {
-			return "", false
+			return nil, false
 		}
 		seen[*item.Index] = true
+		name := items[*item.Index].Value
+		key := strings.ToUpper(name)
+		if name == "" || names[key] {
+			return nil, false
+		}
+		names[key] = true
 		if !item.Hidden {
-			visible++
-			selected = items[*item.Index].Value
+			selected[name] = true
 		}
 	}
 	raw := excelize.Options{RawCellValue: true}
 	title, titleErr := s.file.GetCellValue(op.Pivot.OutputSheet, "A1", raw)
 	selection, selectionErr := s.file.GetCellValue(op.Pivot.OutputSheet, "B1", raw)
 	if titleErr != nil || selectionErr != nil || title != cache.Fields[pageField].Name {
-		return "", false
+		return nil, false
 	}
-	if visible == len(members) && selection == "- all -" {
-		return "", true
+	if len(selected) == len(members) && selection == "- all -" {
+		return nil, true
 	}
-	return selected, visible == 1 && selected != "" && selected == selection
+	if len(selected) == 1 && selected[selection] {
+		return selected, true
+	}
+	return selected, len(selected) > 1 && len(selected) < len(members) && selection == "- multiple -"
 }
 
 func independentPivotWorksheets(parts map[string]*zip.File, source, output, outputPath string) error {

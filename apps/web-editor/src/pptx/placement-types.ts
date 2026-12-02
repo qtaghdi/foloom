@@ -40,8 +40,8 @@ const previewSchema = z.discriminatedUnion('kind', [
 ]);
 const groupScale = z.number().min(0.125).max(8);
 export const objectSchema = z.object({
-  id: z.number().int().positive(), name: z.string(), kind: z.enum(['shape', 'picture']), geometry: geometrySchema,
-  aspectLocked: z.boolean(), layer: z.number().int().nonnegative().optional(),
+  id: z.number().int().positive(), name: z.string(), kind: z.enum(['shape', 'picture', 'group']), geometry: geometrySchema,
+  aspectLocked: z.boolean(), moveOnly: z.boolean().optional(), groupId: z.number().int().positive().optional(), layer: z.number().int().nonnegative().optional(),
   groupScale: z.tuple([groupScale, groupScale]).optional(), authoring: authoringSchema.optional(), preview: previewSchema.optional(),
 });
 export type Geometry = z.infer<typeof geometrySchema>;

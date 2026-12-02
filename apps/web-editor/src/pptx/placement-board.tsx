@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import { locale, t } from '../i18n';
 import type { Geometry, SlideObject } from './placement-types';
 import { GroupedVisuals, placementStyle, PreviewVisual, type SlideSize } from './slide-preview';
@@ -58,7 +58,16 @@ export function PlacementBoard(props: {
   const [gesture, setGesture] = createSignal<Gesture>();
   const [preview, setPreview] = createSignal<Geometry>();
   const numberFormat = () => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 });
-  const canAdjust = (object: SlideObject, direction: Direction) => props.editable && !(direction === 'resize' && object.aspectLocked);
+  const sizeLocked = (object: SlideObject) => object.aspectLocked || object.moveOnly;
+  const canAdjust = (object: SlideObject, direction: Direction) => props.editable && !(direction === 'resize' && sizeLocked(object));
+  const bounds = (object: SlideObject) => gesture()?.object.id === object.id ? preview() ?? props.geometry(object) : props.geometry(object);
+  const groups = createMemo(() => new Map(props.objects.filter(object => object.kind === 'group').map(group => [group.id, group])));
+  const groupMemberBounds = (object: SlideObject) => {
+    const group = object.groupId === undefined ? undefined : groups().get(object.groupId);
+    if (!group) return object.geometry;
+    const current = bounds(group);
+    return { ...object.geometry, x: object.geometry.x + current.x - group.geometry.x, y: object.geometry.y + current.y - group.geometry.y };
+  };
 
   const start = (event: PointerEvent & { currentTarget: HTMLButtonElement }, object: SlideObject, direction: Direction) => {
     if (!event.isPrimary || event.button !== 0 || gesture() || !canAdjust(object, direction) || !canvas.clientWidth || !canvas.clientHeight) return;
@@ -119,19 +128,18 @@ export function PlacementBoard(props: {
       'max-width': `min(42rem, ${Math.max(8, 27 * props.size.widthEmu / props.size.heightEmu)}rem)`,
     }}>
       <For each={props.objects}>{object => {
-        const bounds = () => gesture()?.object.id === object.id ? preview() ?? props.geometry(object) : props.geometry(object);
         const label = () => props.label(object);
         const selected = () => props.selectedID === object.id;
         return <div class="presentation-object" data-kind={object.kind} data-focused={selected()}
-          data-preview={object.preview?.kind} data-rotated={Boolean(object.preview?.rotation)} style={{ ...placementStyle(bounds(), props.size), 'z-index': object.layer }}>
+          data-preview={object.kind === 'group' ? 'group' : object.preview?.kind} data-rotated={Boolean(object.preview?.rotation)} style={{ ...placementStyle(bounds(object), props.size), 'z-index': object.layer }}>
           <button type="button" class="editor-action presentation-object-move" disabled={!props.editable}
             aria-label={t('slidePlacementObject', { object: label() })} aria-pressed={selected()} title={label()}
             onClick={() => props.onSelect(object.id)}
             onPointerDown={event => start(event, object, 'move')} onPointerMove={move} onPointerUp={finish}
             onPointerCancel={clear} onLostPointerCapture={clear} onKeyDown={event => step(event, object, 'move')}>
-            <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label={label()}/>
+            <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label={object.kind === 'group' ? '' : label()}/>
           </button>
-          <Show when={selected() && !object.aspectLocked}>
+          <Show when={selected() && !sizeLocked(object)}>
             <button type="button" class="editor-action presentation-object-resize" disabled={!props.editable}
               aria-label={t('slidePlacementResize', { object: label() })} title={t('slidePlacementResize', { object: label() })}
               onPointerDown={event => start(event, object, 'resize')} onPointerMove={move} onPointerUp={finish}
@@ -139,7 +147,7 @@ export function PlacementBoard(props: {
           </Show>
         </div>;
       }}</For>
-      <GroupedVisuals objects={props.groupedObjects} size={props.size} text={props.text} picture={props.picture}/>
+      <GroupedVisuals objects={props.groupedObjects} geometry={groupMemberBounds} size={props.size} text={props.text} picture={props.picture}/>
     </div>
     <Show when={!props.objects.length}><p class="presentation-no-objects">{t('slideNoEditableObjects')}</p></Show>
     <p class="presentation-dimensions">{numberFormat().format(props.size.widthEmu / emuPerMM)} × {numberFormat().format(props.size.heightEmu / emuPerMM)} mm</p>

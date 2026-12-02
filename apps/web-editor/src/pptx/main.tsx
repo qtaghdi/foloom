@@ -5,7 +5,7 @@ import { downloadSavedDocument, startBrowserDownload } from '../transport/docume
 import { connectWorkspaceBridge, publishEditorState } from '../ui/workspace-bridge';
 import { OfficePrint } from '../ui/office-print';
 import { EditorHeader, buttonClass as button, primaryButtonClass as primary } from '../ui/editor-chrome';
-import { initializeI18n, source, t } from '../i18n';
+import { initializeI18n, locale, source, t } from '../i18n';
 import { AddSlideObject, EditSlideObject, type AuthoringAction } from './object-authoring';
 import { PlacementBoard, emuPerMM, maxCoordinate, minCoordinate } from './placement-board';
 import { SlidePreview } from './slide-preview';
@@ -57,6 +57,12 @@ type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
 type Edit = TextEdit | ObjectEdit | OrderEdit | NoteEdit;
 type HistoryDirection = 'undo' | 'redo';
 type Commit = { operations: (Edit | StructureEdit | AuthoringEdit)[] } | { direction: HistoryDirection };
+const groupText = {
+  'ko': { name: '그룹', hint: '그룹은 위치만 변경할 수 있습니다.' },
+  'en': { name: 'Group', hint: 'You can move this group as a whole.' },
+  'ja': { name: 'グループ', hint: 'このグループは全体の位置を変更できます。' },
+  'zh-CN': { name: '组合', hint: '可整体移动此组合。' },
+};
 const geometryFields = [
   { key: 'x', label: 'slideObjectX' },
   { key: 'y', label: 'slideObjectY' },
@@ -93,7 +99,7 @@ function PresentationEditor() {
   const dirty = () => Object.keys(draft()).length > 0;
   const state = () => ({ message: error() || message(), dirty: dirty(), busy: busy() });
   const publish = () => publishEditorState(state());
-  const objectLabel = (object: SlideObject) => object.name || `${object.kind === 'picture' ? '그림' : '도형'} ${object.id}`;
+  const objectLabel = (object: SlideObject) => object.name || `${object.kind === 'group' ? groupText[locale()].name : object.kind === 'picture' ? '그림' : '도형'} ${object.id}`;
   const slide = () => snapshot()?.slides.find(item => item.number === currentSlide());
   const [themeAccentKey, setThemeAccentKey] = createSignal('');
   const accentKey = (accent: Snapshot['themeAccents'][number]) => `${accent.theme}:${accent.slot}`;
@@ -197,6 +203,7 @@ function PresentationEditor() {
     const old = geometryValue(object);
     const value = Math.round(input.valueAsNumber * emuPerMM);
     const size = axis === 'cx' || axis === 'cy';
+    if (size && object.moveOnly) return;
     if (!Number.isFinite(value) || value < (size ? 1 : minCoordinate) || value > maxCoordinate) {
       if (!finish) return;
       input.value = String(old[axis] / emuPerMM);
@@ -587,14 +594,14 @@ function PresentationEditor() {
                       <For each={geometryFields}>{field => (
                         <label class="grid gap-1 text-sm text-slate-700">{t(field.label)} (mm)
                           <input type="number" step="any" class="min-w-0 rounded-md border border-slate-300 px-2 py-2 focus-visible:outline-2 focus-visible:outline-teal-700 disabled:bg-slate-100"
-                            disabled={object.aspectLocked && (field.key === 'cx' || field.key === 'cy')}
+                            disabled={(object.aspectLocked || object.moveOnly) && (field.key === 'cx' || field.key === 'cy')}
                             value={geometryValue(object)[field.key] / emuPerMM}
                             onInput={event => editGeometry(object, field.key, event.currentTarget, false)}
                             onChange={event => editGeometry(object, field.key, event.currentTarget, true)}/>
                         </label>
                       )}</For>
                     </div>
-                    <Show when={object.aspectLocked}><p class="mt-2 text-xs text-slate-600">{t('slideObjectAspectLocked')}</p></Show>
+                    <Show when={object.aspectLocked || object.moveOnly}><p class="mt-2 text-xs text-slate-600">{object.moveOnly ? groupText[locale()].hint : t('slideObjectAspectLocked')}</p></Show>
                     <EditSlideObject object={object} disabled={busy() || dirty() || deck().readOnly} onChange={authorObject}/>
                   </fieldset>
                 )}</For>

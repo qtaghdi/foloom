@@ -43,7 +43,7 @@ func importedPictureFrame(t target, data []byte, layout ParagraphLayout) *node {
 	}
 	frame := t.run.child("drawing").children[0]
 	if !sameDrawingName(frame, "anchor") || strings.TrimSpace(frame.text.String()) != "" ||
-		!plainImportedPictureFrame(frame) || !plainImportedPictureGraphic(frame) {
+		!plainImportedPictureFrame(frame) || !plainImportedPictureGraphic(frame, data) {
 		return nil
 	}
 	vertical, y := drawingAnchorOffsetNode(frame, data, "positionV", "paragraph", maxPictureVerticalOffset)
@@ -164,20 +164,16 @@ func emptyDrawingProperties(n *node, fields map[string]string) bool {
 	return n != nil && len(n.children) == 0 && strings.TrimSpace(n.text.String()) == "" && drawingFields(n, fields)
 }
 
-func plainImportedPictureGraphic(frame *node) bool {
+func plainImportedPictureGraphic(frame *node, source []byte) bool {
 	data := singlePayload(uniqueChildNS(frame, drawingNS, "graphic"))
 	if data == nil || data.name.Space != drawingNS || data.name.Local != "graphicData" || attribute(data, "", "uri") != pictureNS {
 		return false
 	}
 	picture := singlePayload(data)
-	if picture == nil || picture.name.Space != pictureNS || picture.name.Local != "pic" {
+	if picture == nil || picture.name.Space != pictureNS || picture.name.Local != "pic" || uniqueChildNS(picture, pictureNS, "blipFill") == nil {
 		return false
 	}
-	fill := uniqueChildNS(picture, pictureNS, "blipFill")
-	blip := uniqueChildNS(fill, drawingNS, "blip")
-	stretch := singlePayload(uniqueChildNS(fill, drawingNS, "stretch"))
-	if blip == nil || len(blip.children) != 0 || len(fill.children) != 2 ||
-		stretch == nil || stretch.name.Space != drawingNS || stretch.name.Local != "fillRect" || !emptyDrawingProperties(stretch, nil) {
+	if crop, _, _ := supportedPictureCrop(frame, source); crop == nil {
 		return false
 	}
 	shape := uniqueChildNS(picture, pictureNS, "spPr")
@@ -186,11 +182,6 @@ func plainImportedPictureGraphic(frame *node) bool {
 	if transform == nil || !onlyNamespaceAttributes(transform) || len(transform.children) != 2 ||
 		attribute(geometry, "", "prst") != "rect" || !adjustmentListEmpty(singlePayload(geometry)) {
 		return false
-	}
-	if len(shape.children) != 2 {
-		if len(shape.children) != 3 || !emptyDrawingProperties(uniqueChildNS(shape, drawingNS, "noFill"), nil) {
-			return false
-		}
 	}
 	extent := uniqueChildNS(frame, drawingWordNS, "extent")
 	offset := uniqueChildNS(transform, drawingNS, "off")

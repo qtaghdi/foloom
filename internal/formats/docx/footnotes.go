@@ -267,7 +267,7 @@ func (p *documentPackage) projectNotes(kind string, body *node, blocks []Block, 
 	}
 	var labels map[string]string
 	if numberable && !notes.has(kind+"Reference") {
-		labels = continuousNoteLabels(kind, body, settings, normalByID)
+		labels = sectionNoteLabels(kind, body, settings, normalByID)
 	}
 	var incoming map[int64]int
 	var bookmarks []endnoteBookmarkSpan

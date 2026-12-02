@@ -1217,11 +1217,13 @@ Writer가 다시 저장한 단일 열 본문의 전용 사각 감싸기 그림�
 반대편 텍스트 감싸기를 사용합니다. 기존 anchor에서 가로 정렬과 텍스트가 흐르는
 쪽만 함께 바꿉니다. HTTP·MCP는 `update_image`의 `set_placement`에
 `square_left` 또는 `square_right`를 보냅니다. 해당 그림은 `importedAnchor`와
-`squareWrap`으로 표시됩니다. 인라인 전환은 `restoreInline` 조건을 따릅니다.
-다른 감싸기로 바꾸거나 거리를 직접 지정하는 동작은 보호됩니다. 페이지 기준
+`squareWrap`으로 표시됩니다. 지원하는 사각형 자르기도 미리보기에 적용하며
+좌우 배치를 바꾸거나 인라인으로 전환해도 원래 자르기와 그림 데이터를 유지합니다.
+인라인 전환은 `restoreInline` 조건을 따릅니다. 다른 감싸기로 바꾸거나 거리를 직접 지정하는 동작은 보호됩니다. 페이지 기준
 위치, 양쪽·윤곽 감싸기, 여러 단·구역 및 회전이나 효과가 있는 그림도 보호됩니다.
 
-[Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)를 사용합니다.
+[Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)와
+[DrawingML 자르기 영역](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.sourcerectangle)을 사용합니다.
 
 번호 캡션이 있는 지원 인라인 그림은 `그림 번호 상호 참조 삽입`에서 선택할 수
 있습니다. 편집 가능한 본문 문단의 끝에 번호를 표시하는 Word REF 필드를
@@ -1483,11 +1485,14 @@ HTTP·MCP는 필드 run ID에 `reference: { action: "refresh_date_field" }`를
 
 편집 가능한 본문 문단에서 `각주 삽입`을 선택하면 문단 끝에 각주를 연결합니다.
 HTTP·MCP는 문단 ID에 `reference: { action: "insert_footnote", text }`를
-적용합니다. 브라우저에는 참조 옆에 각주 내용을 표시합니다. 본문이 한 구역이고
-참조가 일반 자동 번호를 사용하면 각주와 미주의 연속 번호를 각각 미리 봅니다.
-십진수와 대·소문자 로마 숫자의 문서 기본값과 구역별 재정의, 시작값 및 본문 참조 순서를 사용합니다. 문서를
-편집하거나 다시 열면 새 순서에 맞춰 번호가 갱신됩니다. 사용자 지정 표식, 공유 참조,
-쪽별 다시 시작과 복합 구역은 노트 내용만 표시합니다. 쪽 아래 실제 배치는 Word가 처리합니다.
+적용합니다. 브라우저에는 참조 옆에 각주 내용을 표시합니다. 일반 본문 참조의
+자동 번호는 각주와 미주를 따로 계산합니다. 문서 기본값과 구역별 재정의에 따라
+십진수와 대·소문자 로마 숫자를 이어가거나 구역마다 시작값으로 다시 시작합니다.
+구역 나눔이 있는 문단의 참조는 그 문단이 끝내는 구역에 속합니다. 문서를 편집하거나
+다시 열면 본문 참조 순서에 맞춰 번호가 갱신됩니다. 사용자 지정 표식, 공유 참조,
+쪽별 다시 시작과 구조가 모호한 구역은 노트 내용만 표시합니다. 쪽 아래 실제 배치는
+외부 문서 편집기가 처리합니다.
+[Word의 각주·미주 번호 재시작 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.restartnumbervalues)을 따릅니다.
 [Word의 미주 기본 숫자 형식](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/a910e9f7-f95f-49ad-ad23-68ea9a7922cd)을 따릅니다.
 [Word 각주 참조 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.footnotereferencemark)을 사용합니다.
 

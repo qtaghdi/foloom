@@ -29,7 +29,7 @@ func TestNestedGroupPreviewProjectsOnlySupportedMembers(t *testing.T) {
 			if err != nil || len(editable) != 0 {
 				t.Fatalf("group acquired writable geometry: %+v, %v", editable, err)
 			}
-			objects, err := scanGroupedPreviews(data, runs)
+			objects, _, err := scanGroupedPreviews(data, runs)
 			if err != nil || len(objects) != check.want {
 				t.Fatalf("unexpected visuals: %+v, %v", objects, err)
 			}

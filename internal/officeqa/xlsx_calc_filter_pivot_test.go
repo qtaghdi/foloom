@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/xml"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,7 +28,7 @@ func TestCalcRefreshesExistingPageFieldPivots(t *testing.T) {
 		{"first", 10, "East", "Active", "A", 3, nil, "Q", "North", 3},
 		{"second", 12, "West", "Active", "B", 5, nil, "R", "South", 22},
 		{"third", 21, "West", "Paused", "Z", 2},
-		{"fourth", 4, "North", "Paused", "B", 3},
+		{"fourth", 4, "North", "Archived", "B", 3},
 		{"fifth", 13, "East", "Paused", "A", 9},
 		nil,
 		{"Memo", "Amount", "Region", "Dept", "Team", "SKU"},
@@ -59,6 +60,9 @@ func TestCalcRefreshesExistingPageFieldPivots(t *testing.T) {
 	native := resaveWithLibreOffice(t, executable, fixture, filter)
 	t.Run("selected page", func(t *testing.T) {
 		verifyCalcSelectedPagePivot(t, executable, native, filter)
+	})
+	t.Run("selected pages", func(t *testing.T) {
+		verifyCalcMultiplePagesPivot(t, executable, native, filter)
 	})
 	book = openWorkbook(t, native)
 	checkCell(t, book, "Summary", "E8", "60")
@@ -128,9 +132,8 @@ func TestCalcRefreshesExistingPageFieldPivots(t *testing.T) {
 	checkCell(t, checked, "Counts", "B1", "- all -")
 }
 
-func verifyCalcSelectedPagePivot(t *testing.T, executable, native, filter string) {
+func summaryFixturePivotDefinition(t *testing.T, parts map[string][]byte) string {
 	t.Helper()
-	parts := xlsxZIPParts(t, documentBytes(t, native))
 	// Calc assigns part numbers independently of worksheet order. Summary
 	// was created first under this report name and Counts is FoloomPivot_2.
 	definition := ""
@@ -154,6 +157,13 @@ func verifyCalcSelectedPagePivot(t *testing.T, executable, native, filter string
 	if definition == "" {
 		t.Fatal("missing Summary pivot definition")
 	}
+	return definition
+}
+
+func verifyCalcSelectedPagePivot(t *testing.T, executable, native, filter string) {
+	t.Helper()
+	parts := xlsxZIPParts(t, documentBytes(t, native))
+	definition := summaryFixturePivotDefinition(t, parts)
 	all := []byte(`<pageField fld="3" hier="-1"/>`)
 	if bytes.Count(parts[definition], all) != 1 {
 		t.Fatal("expected the single page field")
@@ -192,5 +202,112 @@ func verifyCalcSelectedPagePivot(t *testing.T, executable, native, filter string
 	reopened := openWorkbook(t, resaveWithLibreOffice(t, executable, selected, filter))
 	checkCell(t, reopened, "Summary", "B1", "Active")
 	checkCell(t, reopened, "Summary", "D7", "26.5")
+	checkCell(t, reopened, "Independent", "D5", "25")
+}
+
+func verifyCalcMultiplePagesPivot(t *testing.T, executable, native, filter string) {
+	t.Helper()
+	parts := xlsxZIPParts(t, documentBytes(t, native))
+	definition := summaryFixturePivotDefinition(t, parts)
+	archived := -1
+	for part, data := range parts {
+		if !strings.Contains(part, "/pivotCacheDefinition") || !bytes.Contains(data, []byte(`ref="B2:G7"`)) {
+			continue
+		}
+		var cache struct {
+			Fields []struct {
+				Name   string `xml:"name,attr"`
+				Labels []struct {
+					Value string `xml:"v,attr"`
+				} `xml:"sharedItems>s"`
+			} `xml:"cacheFields>cacheField"`
+		}
+		if err := xml.Unmarshal(data, &cache); err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range cache.Fields {
+			if field.Name != "Dept" {
+				continue
+			}
+			for index, label := range field.Labels {
+				if label.Value == "Archived" {
+					archived = index
+				}
+			}
+		}
+	}
+	if archived < 0 {
+		t.Fatal("missing the Archived fixture cache member")
+	}
+	page := regexp.MustCompile(`<pivotField\b[^>]*axis="axisPage"[^>]*>.*?</pivotField>`)
+	field := page.Find(parts[definition])
+	member := []byte(`<item x="` + strconv.Itoa(archived) + `"/>`)
+	if bytes.Count(field, member) != 1 {
+		t.Fatal("expected one visible Archived fixture member")
+	}
+	// Select Active and Paused. Calc saves the set as hidden flags and updates
+	// the displayed caption and axis ranges itself when reading the seed.
+	update := bytes.Replace(field, []byte("<pivotField "), []byte(`<pivotField multipleItemSelectionAllowed="1" `), 1)
+	update = bytes.Replace(update, member, []byte(`<item h="1" x="`+strconv.Itoa(archived)+`"/>`), 1)
+	parts[definition] = bytes.Replace(parts[definition], field, update, 1)
+	seed := filepath.Join(t.TempDir(), "Two selected pages.xlsx")
+	writeXLSXZIPParts(t, seed, parts)
+	selected := resaveWithLibreOffice(t, executable, seed, filter)
+	book := openWorkbook(t, selected)
+	checkCell(t, book, "Summary", "B1", "- multiple -")
+	checkCell(t, book, "Summary", "D8", "56")
+	checkCell(t, book, "Summary", "E8", "")
+	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Summary"}
+	save := func(sheet, cell string, value any) {
+		t.Helper()
+		applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: sheet, Cell: cell, Value: value})
+	}
+	for _, invalid := range []struct{ sheet, cell, value string }{
+		{"Summary", "B1", "- all -"}, {"Sheet1", "E6", "Active"},
+	} {
+		save(invalid.sheet, invalid.cell, invalid.value)
+		before, revision := documentBytes(t, selected), book.Snapshot().Revision
+		if _, err := book.Apply(revision, "office-qa", []xlsx.Operation{refresh}); err == nil ||
+			book.Snapshot().Revision != revision || !bytes.Equal(before, documentBytes(t, selected)) {
+			t.Fatal("changed page membership or caption must retain the original file and revision")
+		}
+		if _, err := book.RestoreHistory(revision, "office-qa", "undo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, edit := range []struct {
+		cell, total string
+		value       float64
+		included    bool
+	}{{"C3", "60.5", 14.5, true}, {"C5", "62.5", 23, true}, {"C6", "62.5", 9, false}} {
+		save("Sheet1", edit.cell, edit.value)
+		before, revision := documentBytes(t, selected), book.Snapshot().Revision
+		applyWorkbook(t, book, refresh)
+		after := documentBytes(t, selected)
+		oldParts, newParts := xlsxZIPParts(t, before), xlsxZIPParts(t, after)
+		if len(oldParts) != len(newParts) {
+			t.Fatal("refresh changed the package inventory")
+		}
+		for part, data := range oldParts {
+			cache := strings.Contains(part, "/pivotCacheDefinition") && bytes.Contains(data, []byte(`ref="B2:G7"`))
+			report := part == "xl/worksheets/sheet2.xml" && edit.included
+			if bytes.Equal(data, newParts[part]) == (cache || report) {
+				t.Fatalf("unexpected part change for %s: %s", edit.cell, part)
+			}
+		}
+		checkCell(t, book, "Summary", "B1", "- multiple -")
+		checkCell(t, book, "Summary", "D8", edit.total)
+		if _, err := book.RestoreHistory(revision+1, "office-qa", "undo"); err != nil || !bytes.Equal(before, documentBytes(t, selected)) {
+			t.Fatalf("could not restore the exact file before refresh: %v", err)
+		}
+		if _, err := book.RestoreHistory(revision+2, "office-qa", "redo"); err != nil || !bytes.Equal(after, documentBytes(t, selected)) {
+			t.Fatalf("could not restore the exact file after refresh: %v", err)
+		}
+	}
+	reopened := openWorkbook(t, resaveWithLibreOffice(t, executable, selected, filter))
+	checkCell(t, reopened, "Summary", "B1", "- multiple -")
+	checkCell(t, reopened, "Summary", "D8", "62.5")
+	checkCell(t, reopened, "Summary", "E8", "")
+	checkCell(t, reopened, "Counts", "D7", "1")
 	checkCell(t, reopened, "Independent", "D5", "25")
 }
