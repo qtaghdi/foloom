@@ -94,6 +94,120 @@ func TestStyleDefinitionsRejectCyclesUnknownAndWrongKindAtomically(t *testing.T)
 	}
 }
 func newString(s string) *string { return &s }
+
+func TestFollowingStyleDefinitionPersistsRestoresAndPreservesUnchangedParts(t *testing.T) {
+	ctx := context.Background()
+	_, path := createTest(t)
+	styles := []byte(`<w:styles xmlns:w="` + wordNS + `" xmlns:x="urn:keep">
+<w:style w:type="paragraph" w:styleId="Heading"><w:name w:val="Heading"/><x:next x:val="opaque"/><w:uiPriority w:val="7"/><w:rPr><w:lang w:val="en-GB" w:eastAsia="ko-KR"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Original"><w:name w:val="Original"/></w:style>
+<w:style w:type="paragraph" w:styleId="Protected"><w:name w:val="Protected"/><w:next w:val="Original" x:metadata="opaque"/></w:style>
+<w:style w:type="character" w:styleId="Accent"><w:name w:val="Accent"/></w:style>
+</w:styles>`)
+	rels := []byte(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`)
+	rewritePackage(t, path, func(_ string, b []byte) []byte { return b }, map[string][]byte{"word/styles.xml": styles, "word/_rels/document.xml.rels": rels})
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := mustSnapshot(t, s)
+	protected := func(v Snapshot) bool {
+		for _, style := range v.Styles {
+			if style.ID == "Protected" {
+				return style.NextStyleProtected && style.Editable
+			}
+		}
+		return false
+	}
+	if !protected(base) {
+		t.Fatal("protected next link was not identified")
+	}
+	originalPackage, originalBytes := s.pkg, fileBytes(t, path)
+	apply := func(v Snapshot, defs ...StyleDefinition) (Snapshot, error) {
+		ops := make([]Operation, len(defs))
+		for i := range defs {
+			ops[i] = Operation{Type: "define_style", StyleDefinition: &defs[i]}
+		}
+		return s.Apply(ctx, ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: ops}, "human")
+	}
+	for _, def := range []StyleDefinition{
+		{ID: "Heading", Kind: "paragraph", NextStyleID: newString("Missing")},
+		{ID: "Heading", Kind: "paragraph", NextStyleID: newString("Accent")},
+		{ID: "Accent", Kind: "character", NextStyleID: newString("")},
+		{ID: "Protected", Kind: "paragraph", NextStyleID: newString("")},
+	} {
+		if _, err := apply(base, StyleDefinition{ID: "Original", Kind: "paragraph", Name: "Should not save"}, def); err == nil {
+			t.Fatalf("invalid next-style batch accepted: %+v", def)
+		}
+		if !bytes.Equal(originalBytes, fileBytes(t, path)) || mustSnapshot(t, s).Revision != base.Revision {
+			t.Fatal("invalid next-style batch changed the file or revision")
+		}
+	}
+
+	changed, err := apply(base,
+		StyleDefinition{ID: "Heading", Kind: "paragraph", NextStyleID: newString("Body")},
+		StyleDefinition{ID: "Body", Kind: "paragraph", Name: "Body", NextStyleID: newString("Heading")},
+		StyleDefinition{ID: "Original", Kind: "paragraph", NextStyleID: newString("Original")},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, part := range originalPackage.parts {
+		if part.header.Name != "word/styles.xml" && !bytes.Equal(part.data, s.pkg.parts[i].data) {
+			t.Fatal("unrelated part changed", part.header.Name)
+		}
+	}
+	for _, keep := range []string{`<x:next x:val="opaque"/>`, `<w:uiPriority w:val="7"/>`, `<w:lang w:val="en-GB" w:eastAsia="ko-KR"/>`, `<w:next w:val="Original" x:metadata="opaque"/>`} {
+		if !bytes.Contains(s.pkg.styleData(), []byte(keep)) {
+			t.Fatal("original style metadata lost", keep)
+		}
+	}
+	if _, err := apply(base, StyleDefinition{ID: "Heading", Kind: "paragraph", NextStyleID: newString("")}); err == nil {
+		t.Fatal("stale style change accepted")
+	}
+	for _, style := range changed.Styles {
+		if style.ID == "Original" && (style.NextStyleID != "Original" || style.Following != nil) {
+			t.Fatal("self link was not retained", style)
+		}
+	}
+	resaved, err := apply(changed, StyleDefinition{ID: "Heading", Kind: "paragraph", Name: "새 제목"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookup := func(v Snapshot) StyleInfo {
+		for _, style := range v.Styles {
+			if style.ID == "Heading" {
+				return style
+			}
+		}
+		t.Fatal("heading style missing")
+		return StyleInfo{}
+	}
+	heading := lookup(mustSnapshot(t, reopened))
+	if heading.NextStyleID != "Body" || heading.Following == nil || heading.Following.ID != "Body" || heading.Name != "새 제목" {
+		t.Fatal("omitted link or resolved next style did not survive reopen", heading)
+	}
+	cleared, err := apply(resaved, StyleDefinition{ID: "Heading", Kind: "paragraph", NextStyleID: newString("")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if heading := lookup(cleared); heading.NextStyleID != "" || heading.Following != nil {
+		t.Fatal("explicit link survived removal", heading)
+	}
+	historyRestore(t, s, "undo")
+	if heading := lookup(mustSnapshot(t, s)); heading.NextStyleID != "Body" {
+		t.Fatal("undo did not restore the saved link", heading)
+	}
+	historyRestore(t, s, "redo")
+	if heading := lookup(mustSnapshot(t, s)); heading.NextStyleID != "" {
+		t.Fatal("redo did not remove the saved link", heading)
+	}
+}
+
 func TestStyleDefinitionsPreserveAliasedPartAndOpaqueMetadata(t *testing.T) {
 	_, path := createTest(t)
 	styles := []byte(`<q:styles xmlns:q="` + wordNS + `"><q:style q:type="paragraph" q:styleId="Body" q:customStyle="1"><q:name q:val="Old"/><q:uiPriority q:val="7"/><q:rPr><q:lang q:val="ko-KR"/></q:rPr></q:style></q:styles>`)

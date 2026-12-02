@@ -73,6 +73,64 @@ func TestSlideStructureAppendAndDeletePreserveOtherParts(t *testing.T) {
 	}
 }
 
+func nativeCustomShowFixture(t *testing.T) ([]byte, string) {
+	t.Helper()
+	source := bytes.Clone(starter)
+	for range 2 {
+		var err error
+		source, err = slideStructureCandidate(source, SlideStructureEdit{Append: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const show = `<p:custShowLst>
+		<p:custShow name="Day &amp; night" id="13"><p:sldLst><p:sld r:id="rId3"/></p:sldLst></p:custShow>
+		<p:custShow name="Repeat" id="14"><p:sldLst><p:sld xmlns:x="` + officeRelNS + `" x:id="rId3"/><p:sld r:id="rId3"/></p:sldLst></p:custShow>
+	</p:custShowLst>`
+	source = editStructureFixture(t, source, "ppt/presentation.xml", func(content string) string {
+		return strings.Replace(content, "</p:presentation>", show+"</p:presentation>", 1)
+	})
+	source = editStructureFixture(t, source, "ppt/presProps.xml", func(content string) string {
+		return strings.Replace(content, "</p:showPr>", `<p:custShow id="13"/></p:showPr>`, 1)
+	})
+	return source, show
+}
+
+func TestSlideStructurePreservesCustomShowMembership(t *testing.T) {
+	source, show := nativeCustomShowFixture(t)
+	if candidate, err := slideStructureCandidate(source, SlideStructureEdit{Delete: 1}); err == nil || !strings.Contains(err.Error(), "사용자 지정 쇼") || candidate != nil {
+		t.Fatalf("deleting the referenced slide must fail: %v", err)
+	}
+	added, err := slideStructureCandidate(source, SlideStructureEdit{Append: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := slideStructureCandidate(added, SlideStructureEdit{Delete: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := openSlideStructure(result)
+	if err != nil || len(updated.slides) != 3 || !bytes.Contains(updated.presentation, []byte(show)) {
+		t.Fatalf("custom show changed: %#v %v", updated, err)
+	}
+}
+
+func TestSlideStructureRejectsAnUnreferencedDeletionThatShiftsANamedShow(t *testing.T) {
+	source, _ := nativeCustomShowFixture(t)
+	source = editStructureFixture(t, source, "ppt/presentation.xml", func(content string) string {
+		return strings.ReplaceAll(strings.ReplaceAll(content, `<p:sld r:id="rId3"/>`, `<p:sld r:id="rIdFoloomSlide2"/>`), `x:id="rId3"`, `x:id="rIdFoloomSlide2"`)
+	})
+	source = editStructureFixture(t, source, "ppt/_rels/presentation.xml.rels", func(content string) string {
+		return strings.Replace(content, `Target="/ppt/slides/slide2.xml"`, `Target="slides/slide2.xml"`, 1)
+	})
+	if _, err := slideStructureCandidate(source, SlideStructureEdit{Append: true}); err != nil {
+		t.Fatalf("appending should retain the indexed position: %v", err)
+	}
+	if candidate, err := slideStructureCandidate(source, SlideStructureEdit{Delete: 1}); err == nil || !strings.Contains(err.Error(), "사용자 지정 쇼") || candidate != nil {
+		t.Fatalf("deletion must preserve custom show positions: %v", err)
+	}
+}
+
 func TestSlideStructureRejectsMissingUnsupportedOrReferencedSlides(t *testing.T) {
 	appended, err := slideStructureCandidate(starter, SlideStructureEdit{Append: true})
 	if err != nil {

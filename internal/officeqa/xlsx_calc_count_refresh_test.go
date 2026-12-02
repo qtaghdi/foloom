@@ -38,7 +38,7 @@ func TestCalcRefreshesFixedTextCountInPlace(t *testing.T) {
 		}
 	}
 	denied(xlsx.Operation{Type: "configure_pivot", Sheet: "Count", Pivot: &xlsx.PivotSpec{Rows: 2, Columns: 1, Values: 3, Aggregate: "count"}})
-	applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C3", Value: "unused new ticket"})
+	applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C3", Value: "new\nline"})
 	denied(refresh)
 	applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C3", Value: "hold"})
 
@@ -161,7 +161,7 @@ func TestCalcRefreshesFixedNumericCountInPlace(t *testing.T) {
 		}
 	}
 	checkCell(t, book, "Count", "D6", "3")
-	for _, unsupported := range []any{"4.75", false} {
+	for _, unsupported := range []any{"new\nline", false} {
 		set("C3", unsupported)
 		before, revision := documentBytes(t, native), book.Snapshot().Revision
 		if _, err := book.Apply(revision, "office-qa", []xlsx.Operation{refresh}); err == nil ||
@@ -198,6 +198,86 @@ func TestCalcRefreshesFixedNumericCountInPlace(t *testing.T) {
 	checkCell(t, reopened, "Count", "B5", "1")
 	checkCell(t, reopened, "Count", "D6", "4")
 	checkCell(t, reopened, "Other", "D5", "39")
+
+	// A text value with the spelling of a new number must extend only the
+	// string family of the mixed dictionary and retain numeric bounds.
+	set("C3", "4.75")
+	before = archive()
+	applyWorkbook(t, book, refresh)
+	after = archive()
+	checkCountCacheSlot(t, after, 1, "s", "4.75")
+	for name, data := range before {
+		if strings.HasPrefix(name, "xl/pivotCache/pivotCacheDefinition") && bytes.Contains(data, []byte(`ref="A1:C7"`)) {
+			want := bytes.Replace(data, []byte(`minValue="0" maxValue="3.5" count="4"><n v="0"/><n v="3.5"/><s v="0"/><m/>`),
+				[]byte(`minValue="0" maxValue="3.5" count="5"><n v="0"/><n v="3.5"/><s v="0"/><m/><s v="4.75"/>`), 1)
+			if bytes.Equal(data, want) || !bytes.Equal(after[name], want) {
+				t.Fatal("text append changed the numeric bounds of the mixed cache")
+			}
+		}
+	}
+}
+
+func TestCalcAppendsNewFixedCountText(t *testing.T) {
+	executable, native := calcFixedCountFixture(t, [][]any{
+		{"Team", "Region", "Ticket", nil, "Group", "Market", "Units"},
+		{"A", "East", "open", nil, "A", "East", 12},
+		{"A", "West", nil, nil, "B", "West", 27},
+		{"B", "East", "hold"},
+		{"B", "West", "open"},
+		{"C", "East", nil},
+		{"C", "West", nil},
+	})
+	book := openWorkbook(t, native)
+	checkCell(t, book, "Count", "D6", "3")
+	const ticket = `티켓 <신규> & "검토"`
+	for _, cell := range []string{"C3", "C6"} {
+		applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: cell, Value: ticket})
+	}
+	prior, revision := documentBytes(t, native), book.Snapshot().Revision
+	before := xlsxZIPParts(t, prior)
+	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Count"}
+	applyWorkbook(t, book, refresh)
+	after := xlsxZIPParts(t, documentBytes(t, native))
+	if len(before) != len(after) {
+		t.Fatal("native Count changed package inventory")
+	}
+	var cacheName string
+	for name, data := range before {
+		if strings.HasPrefix(name, "xl/pivotCache/pivotCacheDefinition") && bytes.Contains(data, []byte(`ref="A1:C7"`)) {
+			cacheName = name
+			break
+		}
+	}
+	if cacheName == "" {
+		t.Fatal("missing imported Count cache")
+	}
+	records := strings.Replace(cacheName, "Definition", "Records", 1)
+	for name, data := range before {
+		wantChange := name == cacheName || name == records || name == "xl/worksheets/sheet2.xml"
+		if bytes.Equal(data, after[name]) == wantChange {
+			t.Fatalf("unexpected package change for %s (expected change %t)", name, wantChange)
+		}
+	}
+	want := bytes.Replace(before[cacheName], []byte(` containsBlank="1" count="3"><s v="hold"/><s v="open"/><m/></sharedItems>`),
+		[]byte(` containsBlank="1" count="4"><s v="hold"/><s v="open"/><m/><s v="티켓 &lt;신규&gt; &amp; &#34;검토&#34;"/></sharedItems>`), 1)
+	if bytes.Equal(want, before[cacheName]) || !bytes.Equal(want, after[cacheName]) {
+		t.Fatal("text cache growth did not preserve the existing entries and escape the single new entry")
+	}
+	checkCountCacheSlot(t, after, 0, "s", "open")
+	checkCountCacheSlot(t, after, 1, "s", ticket)
+	checkCountCacheSlot(t, after, 4, "s", ticket)
+	checkCell(t, book, "Count", "D6", "5")
+	checkCell(t, book, "Other", "D5", "39")
+	if _, err := book.RestoreHistory(revision+1, "office-qa", "undo"); err != nil || !bytes.Equal(prior, documentBytes(t, native)) {
+		t.Fatalf("exact imported text Count growth undo failed: %v", err)
+	}
+	applyWorkbook(t, book, refresh)
+	calcResave := resaveWithLibreOffice(t, executable, native, "xlsx:Calc MS Excel 2007 XML")
+	reopened := openWorkbook(t, calcResave)
+	checkCell(t, reopened, "Count", "D6", "5")
+	checkCell(t, reopened, "Other", "D5", "39")
+	checkCell(t, reopened, "Sheet1", "C3", ticket)
+	checkCountCacheSlot(t, xlsxZIPParts(t, documentBytes(t, calcResave)), 1, "s", ticket)
 }
 
 func TestCalcAppendsNewFixedCountNumbers(t *testing.T) {
@@ -339,7 +419,7 @@ func checkCountCacheSlot(t *testing.T, parts map[string][]byte, row int, kind, v
 		}
 		return
 	}
-	t.Fatal("numeric Count cache not found")
+	t.Fatal("imported Count cache not found")
 }
 
 func verifyCountRecordAliasRefusal(t *testing.T, content []byte) {

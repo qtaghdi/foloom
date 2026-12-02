@@ -33,11 +33,11 @@ func slideOrderPatch(data []byte, order []int) (string, []textRun, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	spans, restricted, err := slideListSpans(content)
+	list, err := readSlideList(content)
 	if err != nil {
 		return "", nil, err
 	}
-	if len(order) == 0 || len(order) != len(spans) {
+	if len(order) == 0 || len(order) != len(list.spans) {
 		return "", nil, fmt.Errorf("현재 슬라이드 번호를 모두 한 번씩 지정하세요")
 	}
 	seen := make([]bool, len(order))
@@ -50,7 +50,7 @@ func slideOrderPatch(data []byte, order []int) (string, []textRun, error) {
 		if slide == position+1 {
 			continue
 		}
-		source, target := spans[slide-1], spans[position]
+		source, target := list.spans[slide-1], list.spans[position]
 		target.text = string(content[source.start:source.end])
 		target.raw = true
 		edits = append(edits, target)
@@ -58,30 +58,51 @@ func slideOrderPatch(data []byte, order []int) (string, []textRun, error) {
 	if len(edits) == 0 {
 		return main, nil, nil
 	}
-	if restricted {
-		return "", nil, fmt.Errorf("구역이나 사용자 지정 슬라이드 쇼가 있는 PPTX에서는 순서를 바꿀 수 없습니다")
+	if list.hasSections {
+		return "", nil, fmt.Errorf("구역이 있는 PPTX에서는 순서를 바꿀 수 없습니다")
 	}
-	rangedShow, err := presentationShowHasRange(parts, main)
+	relations, err := readRelationships(parts[partRelationshipsName(main)])
+	if err != nil {
+		return "", nil, err
+	}
+	rangedShow, err := presentationShowHasRange(parts, main, relations, list.showIDs)
 	if err != nil {
 		return "", nil, err
 	}
 	if rangedShow {
 		return "", nil, fmt.Errorf("재생 범위가 지정된 PPTX에서는 순서를 바꿀 수 없습니다")
 	}
+	if len(list.showSlides) != 0 {
+		reordered := make([]structureIdentity, len(order))
+		for position, slide := range order {
+			reordered[position] = list.identities[slide-1]
+		}
+		if err := checkCustomShowPositions(list.showSlides, relations, reordered); err != nil {
+			return "", nil, err
+		}
+	}
 	return main, edits, nil
 }
 
-// Record complete, sibling slide ID elements. Their byte ranges can move without
-// reserializing slide IDs, namespace declarations, extensions or surrounding XML.
-func slideListSpans(data []byte) ([]textRun, bool, error) {
+type presentationSlideList struct {
+	spans       []textRun
+	identities  []structureIdentity
+	hasSections bool
+	showIDs     map[uint64]bool
+	showSlides  map[string]bool
+}
+
+// Record complete sibling slide ID elements so their byte ranges can move
+// without reserializing IDs, namespace declarations, or extensions.
+func readSlideList(data []byte) (presentationSlideList, error) {
 	presentation := xml.Name{Space: presentationNS, Local: "presentation"}
 	list := xml.Name{Space: presentationNS, Local: "sldIdLst"}
 	slideID := xml.Name{Space: presentationNS, Local: "sldId"}
 	customShows := xml.Name{Space: presentationNS, Local: "custShowLst"}
 	decoder := xml.NewDecoder(bytes.NewReader(data))
-	var spans []textRun
+	var result presentationSlideList
 	var depth int
-	var rootSeen, listSeen, inList, restricted bool
+	var rootSeen, listSeen, inList, hasCustomShows bool
 	identifiers := make(map[uint64]bool)
 	relationships := make(map[string]bool)
 	for {
@@ -91,38 +112,45 @@ func slideListSpans(data []byte) ([]textRun, bool, error) {
 			break
 		}
 		if err != nil {
-			return nil, false, err
+			return presentationSlideList{}, err
 		}
 		switch item := token.(type) {
 		case xml.StartElement:
 			depth++
 			if depth > 128 {
-				return nil, false, fmt.Errorf("PPTX 프레젠테이션 구조가 너무 깊습니다")
+				return presentationSlideList{}, fmt.Errorf("PPTX 프레젠테이션 구조가 너무 깊습니다")
 			}
 			if depth == 1 {
 				if rootSeen || item.Name != presentation {
-					return nil, false, fmt.Errorf("잘못된 PPTX 프레젠테이션 XML입니다")
+					return presentationSlideList{}, fmt.Errorf("잘못된 PPTX 프레젠테이션 XML입니다")
 				}
 				rootSeen = true
 			}
-			restricted = restricted || item.Name == customShows || item.Name.Local == "sectionLst"
+			result.hasSections = result.hasSections || item.Name.Local == "sectionLst"
+			if item.Name == customShows {
+				if depth != 2 || hasCustomShows {
+					return presentationSlideList{}, fmt.Errorf("PPTX 사용자 지정 쇼 목록을 확인할 수 없습니다")
+				}
+				hasCustomShows = true
+			}
 			if depth == 2 && item.Name == list {
 				if listSeen {
-					return nil, false, fmt.Errorf("PPTX에 슬라이드 목록이 여러 개 있습니다")
+					return presentationSlideList{}, fmt.Errorf("PPTX에 슬라이드 목록이 여러 개 있습니다")
 				}
 				listSeen, inList = true, true
 			}
 			if depth == 3 && inList {
 				id, relation, ok := slideIdentifiers(item)
 				if item.Name != slideID || !ok || identifiers[id] || relationships[relation] {
-					return nil, false, fmt.Errorf("PPTX 슬라이드 ID 또는 관계 ID를 확인할 수 없습니다")
+					return presentationSlideList{}, fmt.Errorf("PPTX 슬라이드 ID 또는 관계 ID를 확인할 수 없습니다")
 				}
 				identifiers[id], relationships[relation] = true, true
-				spans = append(spans, textRun{start: start})
+				result.identities = append(result.identities, structureIdentity{ID: id, Relation: relation})
+				result.spans = append(result.spans, textRun{start: start})
 			}
 		case xml.EndElement:
 			if inList && depth == 3 {
-				spans[len(spans)-1].end = int(decoder.InputOffset())
+				result.spans[len(result.spans)-1].end = int(decoder.InputOffset())
 			}
 			if inList && depth == 2 {
 				inList = false
@@ -130,11 +158,18 @@ func slideListSpans(data []byte) ([]textRun, bool, error) {
 			depth--
 		case xml.CharData:
 			if inList && depth == 2 && len(bytes.TrimSpace(item)) != 0 {
-				return nil, false, fmt.Errorf("PPTX 슬라이드 목록에 지원하지 않는 내용이 있습니다")
+				return presentationSlideList{}, fmt.Errorf("PPTX 슬라이드 목록에 지원하지 않는 내용이 있습니다")
 			}
 		}
 	}
-	return spans, restricted, nil
+	if hasCustomShows {
+		showIDs, references, err := customSlideShows(data, relationships)
+		if err != nil {
+			return presentationSlideList{}, err
+		}
+		result.showIDs, result.showSlides = showIDs, references
+	}
+	return result, nil
 }
 
 func slideIdentifiers(item xml.StartElement) (uint64, string, bool) {
@@ -158,12 +193,8 @@ func slideIdentifiers(item xml.StartElement) (uint64, string, bool) {
 	return id, relation, err == nil && id >= 256 && id <= math.MaxInt32 && relation != ""
 }
 
-func presentationShowHasRange(parts map[string]*zip.File, main string) (bool, error) {
+func presentationShowHasRange(parts map[string]*zip.File, main string, rels []relationship, showIDs map[uint64]bool) (bool, error) {
 	base := path.Dir(main)
-	rels, err := readRelationships(parts[path.Join(base, "_rels", path.Base(main)+".rels")])
-	if err != nil {
-		return false, err
-	}
 	var propertyName string
 	for _, rel := range rels {
 		if rel.Type != officeRelNS+"/presProps" {
@@ -172,10 +203,11 @@ func presentationShowHasRange(parts map[string]*zip.File, main string) (bool, er
 		if propertyName != "" {
 			return false, fmt.Errorf("PPTX 프레젠테이션 속성 구성을 확인할 수 없습니다")
 		}
-		propertyName, err = relationshipTarget(base, rel)
+		target, err := relationshipTarget(base, rel)
 		if err != nil {
 			return false, err
 		}
+		propertyName = target
 	}
 	if propertyName == "" {
 		return false, nil
@@ -188,15 +220,24 @@ func presentationShowHasRange(parts map[string]*zip.File, main string) (bool, er
 		XMLName xml.Name `xml:"http://schemas.openxmlformats.org/presentationml/2006/main presentationPr"`
 		Shows   []struct {
 			Range  *struct{} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldRg"`
-			Custom *struct{} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main custShow"`
+			All    *struct{} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldAll"`
+			Custom []struct {
+				Attributes []xml.Attr `xml:",any,attr"`
+			} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main custShow"`
 		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main showPr"`
 	}
 	if err := xml.Unmarshal(content, &props); err != nil {
 		return false, err
 	}
 	for _, show := range props.Shows {
-		if show.Range != nil || show.Custom != nil {
+		if show.Range != nil {
 			return true, nil
+		}
+		if len(show.Custom) != 0 {
+			id, ok := customShowID(show.Custom[0].Attributes)
+			if !ok || !showIDs[id] || len(show.Custom) != 1 || show.All != nil {
+				return false, fmt.Errorf("PPTX에서 선택된 사용자 지정 쇼를 확인할 수 없습니다")
+			}
 		}
 	}
 	return false, nil

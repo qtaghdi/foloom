@@ -8,15 +8,34 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 var calcCountSharedItems = regexp.MustCompile(`^(?:<n v="[^"]+"/>|<s v="[^"]+"/>|<m/>)+$`)
 var calcCountSharedHeader = regexp.MustCompile(`^<sharedItems(?: [A-Za-z]+="[^"]*")+>$`)
+var calcCountStringEscape = regexp.MustCompile(`_[xX][0-9a-fA-F]{4}_`)
+
+func (item calcCountItem) canAppend() bool {
+	switch item.kind {
+	case "n":
+		return true
+	case "s":
+		// An OOXML-style escape or control character can be interpreted as
+		// a different member when the workbook is opened by another editor.
+		return utf8.ValidString(item.text) && !calcCountStringEscape.MatchString(item.text) &&
+			strings.IndexFunc(item.text, func(r rune) bool {
+				return unicode.IsControl(r) || r == '\uFFFE' || r == '\uFFFF'
+			}) < 0
+	default:
+		return false
+	}
+}
 
 // Only the value field can grow. Keeping every old entry at its original
 // index preserves the cached identity of unaffected records.
-func patchCalcCountDictionary(data []byte, original []calcCountItem, added []float64) ([]byte, error) {
-	problem := fmt.Errorf("the imported Count numeric dictionary cannot be extended in place")
+func patchCalcCountDictionary(data []byte, original, added []calcCountItem) ([]byte, error) {
+	problem := fmt.Errorf("the imported Count dictionary cannot be extended in place")
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	field := 0
 	for {
@@ -51,8 +70,16 @@ func patchCalcCountDictionary(data []byte, original []calcCountItem, added []flo
 			return nil, problem
 		}
 		var newItems strings.Builder
-		for _, number := range added {
-			newItems.WriteString(`<n v="` + strconv.FormatFloat(number, 'g', -1, 64) + `"/>`)
+		for _, item := range added {
+			if item.kind == "n" {
+				newItems.WriteString(`<n v="` + strconv.FormatFloat(item.number, 'g', -1, 64) + `"/>`)
+				continue
+			}
+			newItems.WriteString(`<s v="`)
+			if err := xml.EscapeText(&newItems, []byte(item.text)); err != nil {
+				return nil, problem
+			}
+			newItems.WriteString(`"/>`)
 		}
 		return applyCalcSplices(data, []calcXMLSplice{
 			{start, headEnd, head}, {bodyEnd, bodyEnd, newItems.String()},
@@ -60,14 +87,17 @@ func patchCalcCountDictionary(data []byte, original []calcCountItem, added []flo
 	}
 }
 
-func calcCountDictionaryHeader(header string, attributes []xml.Attr, original []calcCountItem, added []float64) (string, bool) {
+func calcCountDictionaryHeader(header string, attributes []xml.Attr, original, added []calcCountItem) (string, bool) {
 	originalCount := strconv.Itoa(len(original))
-	expected := map[string]string{"containsNumber": "1", "count": originalCount}
+	expected := map[string]string{"count": originalCount}
 	minimum, maximum, allIntegers := math.Inf(1), math.Inf(-1), true
 	hasText, hasBlank := false, false
 	for _, item := range original {
 		switch item.kind {
 		case "s":
+			if !item.canAppend() {
+				return "", false
+			}
 			hasText = true
 		case "m":
 			hasBlank = true
@@ -76,22 +106,23 @@ func calcCountDictionaryHeader(header string, attributes []xml.Attr, original []
 			allIntegers = allIntegers && math.Trunc(item.number) == item.number
 		}
 	}
-	if math.IsInf(minimum, 1) {
-		return "", false
-	}
+	hasNumbers := !math.IsInf(minimum, 1)
 	if hasBlank {
 		expected["containsBlank"] = "1"
 	}
-	if hasText {
-		expected["containsMixedTypes"] = "1"
-	} else {
-		expected["containsString"] = "0"
-		if !hasBlank {
-			expected["containsSemiMixedTypes"] = "0"
+	if hasNumbers {
+		expected["containsNumber"] = "1"
+		if hasText {
+			expected["containsMixedTypes"] = "1"
+		} else {
+			expected["containsString"] = "0"
+			if !hasBlank {
+				expected["containsSemiMixedTypes"] = "0"
+			}
 		}
-	}
-	if allIntegers {
-		expected["containsInteger"] = "1"
+		if allIntegers {
+			expected["containsInteger"] = "1"
+		}
 	}
 	attrs := make(map[string]string, len(attributes))
 	for _, attr := range attributes {
@@ -101,19 +132,22 @@ func calcCountDictionaryHeader(header string, attributes []xml.Attr, original []
 		}
 		attrs[name] = attr.Value
 	}
-	if !allIntegers && attrs["containsInteger"] == "0" {
+	if hasNumbers && !allIntegers && attrs["containsInteger"] == "0" {
 		expected["containsInteger"] = "0"
 	}
-	for _, bound := range []struct {
+	bounds := []struct {
 		name  string
 		value float64
-	}{{"minValue", minimum}, {"maxValue", maximum}} {
-		raw := attrs[bound.name]
-		parsed, err := strconv.ParseFloat(raw, 64)
-		if err != nil || parsed != bound.value {
-			return "", false
+	}{{"minValue", minimum}, {"maxValue", maximum}}
+	if hasNumbers {
+		for _, bound := range bounds {
+			raw := attrs[bound.name]
+			parsed, err := strconv.ParseFloat(raw, 64)
+			if err != nil || parsed != bound.value {
+				return "", false
+			}
+			expected[bound.name] = raw
 		}
-		expected[bound.name] = raw
 	}
 	if len(attrs) != len(expected) {
 		return "", false
@@ -124,8 +158,15 @@ func calcCountDictionaryHeader(header string, attributes []xml.Attr, original []
 		}
 	}
 	result := strings.Replace(header, ` count="`+originalCount+`"`, ` count="`+strconv.Itoa(len(original)+len(added))+`"`, 1)
+	if !hasNumbers {
+		return result, true
+	}
 	newMin, newMax := minimum, maximum
-	for _, number := range added {
+	for _, item := range added {
+		if item.kind != "n" {
+			continue
+		}
+		number := item.number
 		newMin, newMax = min(newMin, number), max(newMax, number)
 		if allIntegers && math.Trunc(number) != number {
 			result = strings.Replace(result, ` containsInteger="1"`, "", 1)

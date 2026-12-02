@@ -111,8 +111,8 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 	items := cache.Fields[2].Shared.Items
 	dictionary := make(map[calcCountItem]int, len(items))
 	typedItems := make([]calcCountItem, 0, len(items))
-	hasNumericItems := false
-	problem := fmt.Errorf("the imported Count refresh requires existing text or blank items and supported numeric items")
+	families := make(map[string]bool, 3)
+	problem := fmt.Errorf("the imported Count refresh requires supported text, numeric, or blank items")
 	for index, item := range items {
 		key, valid := parseCalcCountItem(item.XMLName.Local, item.Value)
 		if item.XMLName.Space != spreadsheetNamespace || !valid {
@@ -123,12 +123,12 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 		}
 		dictionary[key] = index
 		typedItems = append(typedItems, key)
-		hasNumericItems = hasNumericItems || key.kind == "n"
+		families[key.kind] = true
 	}
 	col, row, _, _, _ := parseRange(op.Range)
 	oldValues := make([]float64, len(oldIndexes))
 	newIndexes := make([]int, len(oldIndexes))
-	var added []float64
+	var added []calcCountItem
 	for i, previous := range oldIndexes {
 		if items[previous].XMLName.Local != "m" {
 			oldValues[i] = 1
@@ -142,13 +142,13 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 			return nil, problem
 		}
 		if !found {
-			if key.kind != "n" || !hasNumericItems || len(dictionary) >= 500 ||
+			if !families[key.kind] || !key.canAppend() || len(dictionary) >= 500 ||
 				layout.Fields[2].Axis != "" || len(layout.Fields[2].Items) != 0 {
 				return nil, problem
 			}
 			next = len(dictionary)
 			dictionary[key] = next
-			added = append(added, key.number)
+			added = append(added, key)
 		}
 		newIndexes[i] = next
 	}
