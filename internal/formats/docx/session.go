@@ -208,7 +208,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	projectDisplayMathMoves(blocks, targetsByID, settings, settingsErr)
 	for _, kind := range []string{"footnote", "endnote"} {
 		if root.has(kind + "Reference") {
-			s.pkg.projectNotes(kind, root.child("body"), blocks, targetsByID, settings, settingsErr == nil && len(targets) == 1)
+			s.pkg.projectNotes(kind, root.child("body"), blocks, targetsByID, settings, settingsErr == nil)
 		}
 	}
 	gutterSide := ""

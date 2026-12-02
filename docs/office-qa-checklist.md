@@ -53,6 +53,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 구역 쪽 번호 | 명시적 나눔의 숫자·로마 숫자·알파벳 미리보기, 구역 시작값 변경과 연결된 홀짝 바닥글, Writer가 저장한 같은 폭의 두 단과 읽기 전용 쪽 번호 필드, 복합 경계에서 숫자를 추정하지 않는 동작, 재열기·실행 취소 및 Writer PDF 비교 | [DOCX 편집](docx-editing.md#구역별-쪽-번호) |
 | DOCX 기존 단의 용지 폭과 여백 | Writer가 저장한 3단 문서에서 용지 폭 또는 한쪽 여백만 변경해도 기존 간격과 각 단의 최소 폭을 계산합니다. 좁은 폭의 저장은 원본과 리비전을 유지하며, 가능한 폭은 기존 단·간격과 본문을 보존합니다. Chrome 두 화면, MCP, Writer 재저장을 비교합니다. | [DOCX 편집](docx-editing.md#구역-설정-계약) |
 | DOCX 단 사이 구분선 | Writer에서 작성한 같은 폭의 단에서 Chrome의 원본 표시·키보드 토글·저장·재열기, MCP의 오래된 요청 거절과 실행 취소, Writer PDF와 재저장 뒤 구분선 및 단 수·간격을 확인합니다. | [DOCX 편집](docx-editing.md#구역-설정-계약) |
+| DOCX 각주·미주 번호 | 여러 본문 구역에서 연속 번호와 구역별 재시작, 구역 나눔 문단의 참조 위치, Chrome·MCP 재열기와 각주 part 보존, Writer 재저장·PDF의 번호 차이 | [DOCX 품질 검증](docx-quality.md#writer의-여러-구역에서-각주와-미주-번호) |
 | DOCX 날짜 필드 | 세 가지 숫자 형식, UTC 날짜 갱신, 지원하지 않는 코드의 저장 거절, Writer 재저장 뒤 필드와 표시 비교, 지원 복합 필드의 명령·서식 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX Writer의 부동 그림 | Writer에서 재저장한 위아래 감싸기 그림의 가로·세로 위치 변경, 감싸기·그림 파일·관계 유지, Chrome 재열기·실행 취소, MCP 범위 밖 요청 거절, Writer PDF에서 그림과 뒤 문단의 좌표 비교 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 가져온 부동 그림의 인라인 전환 | Writer 위아래·사각 감싸기 그림의 Chrome·MCP 저장, 재열기·실행 취소, 보호된 참조 범위 거절, 원본 그림·크기와 번호 캡션 보존, Writer PDF와 재저장 | [DOCX 품질 검증](docx-quality.md#writer-부동-그림의-인라인-전환) |

@@ -128,6 +128,17 @@ Writer 26.8.3.1 저장본에서 고정 폭 셀의 막대 차트를 Chrome과 MCP
 차트는 같은 셀에 남았고 격자·drawing ID·계열 값과 새 제목이 유지됐습니다.
 [표 셀 차트 보존 검사](../internal/formats/docx/chart_cell_test.go)
 
+### Writer의 여러 구역에서 각주와 미주 번호
+
+Writer 26.8.3.1이 다시 저장한 두 구역의 연속 로마 숫자에서 Chrome
+1440px·390px, MCP와 Writer PDF가 `iv, v, vi, vii`로 일치했습니다.
+구역별 재시작을 지정한 합성 각주·미주는 Chrome과 MCP에서 `iv, v, iv, v`를
+표시했습니다. Writer는 각주 재시작 속성을 저장하지만 PDF에서 번호를 이어 갔고,
+미주의 재시작 속성은 다시 저장할 때 제거했습니다. 두 결과는 별도로 기록합니다.
+MCP에서 한 각주의 내용을 수정했을 때 `word/footnotes.xml`만 변경됐고, 오래된
+리비전 거절과 실행 취소는 각각 확정본과 원본 바이트를 유지했습니다.
+[구역 번호 회귀 검사](../internal/formats/docx/note_numbering_test.go)
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,
