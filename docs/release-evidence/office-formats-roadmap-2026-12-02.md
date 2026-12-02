@@ -179,6 +179,14 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 본문 구조 이력의 선택 #83 #85](https://github.com/qtaghdi/foloom/issues/85) | Chrome 1440px·390px에서 혼합 서식 본문 문단을 나눈 뒤 저장 이력을 오갈 때 역방향 선택을 유지했습니다. Backspace 병합의 실행 취소·다시 실행 뒤 동일한 내용의 두 한글 run 중 둘째 run에 커서가 남았고 그 자리에서 이어 썼습니다. 네 파일을 Writer에서 재저장하고 Foloom에서 다시 열어 서식을 비교했습니다. 실행 취소는 원본 바이트를 복구했습니다. |
 | [XLSX 가로 드롭다운 #361](https://github.com/qtaghdi/foloom/issues/361) | Chrome 1160px·390px에서 같은 시트의 한 행과 다른 시트의 이름이 가리키는 한 행을 사용했습니다. 메뉴는 왼쪽에서 오른쪽으로 옵션을 표시했고, 쉼표가 든 값과 별도로 수정한 가로 원본의 새 값을 선택·저장했습니다. Calc 저장으로 만든 입력과 MCP, 범위·이름 보존 및 원자적인 거절 경로를 비교했습니다. |
 
+## Word 격자, Writer 목록과 SmartArt 크기
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX Word의 기본 문서 격자 #90](https://github.com/qtaghdi/foloom/issues/90) | Word 문서의 유형 생략 격자, 명시적 기본 격자, 격자 없음이 Writer PDF에서 같은 본문 위치와 쪽 순서를 가졌습니다. Chrome 1440px·390px에서도 지원 연속 구역을 한 쪽에 표시했고, 실제 줄 격자는 보수적인 표시를 유지했습니다. 경계 저장은 원래 격자 XML을 유지했고 실행 취소는 원본 바이트를 복구했습니다. |
+| [DOCX Writer 재저장 목록 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer가 저장한 여러 run의 그림 목록을 Chrome 1200px·390px 및 MCP에서 갱신하고 재열었습니다. Writer에서 나눈 SEQ를 읽어 본문·셀의 제목과 1·2의 순서를 재구성했습니다. Writer PDF에 갱신한 제목이 나타났고 표 목록도 MCP에서 재갱신했습니다. 잠금 및 서로 다른 서식의 캐시는 보호하고 실행 취소로 원본을 복구했습니다. |
+| [DOCX 인라인 SmartArt 비율 유지 크기 #97 #299](https://github.com/qtaghdi/foloom/issues/97) | Word 원본과 Writer 재저장본에서 Chrome 1440px·390px 및 MCP로 너비를 432pt에서 324pt로 조절했습니다. Writer PDF에서 모양과 글자·여백이 함께 줄고 8단계 내용과 화살표가 유지됐습니다. 원래 관계와 모델 ID를 보존하고 바이트 단위 실행 취소를 확인했습니다. Mac Word에서도 최종 파일을 네이티브 인라인 Basic Process로 열고 8단계 문구를 확인했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
