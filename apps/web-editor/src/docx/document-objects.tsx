@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
+import { t } from '../i18n';
 import { scopedDocumentURL } from '../transport/document-scope';
 import type { ShapeOperation, MathOperation, MathMatrix, Paragraph, Run, Snapshot } from './contracts';
 import { utf8Length } from './validation';
@@ -47,6 +48,9 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
       </span>
     }</Show>
     <Show when={props.object.text}>{text=><span classList={{'font-serif':props.object.kind==='math','block whitespace-pre-wrap':['toc','figure_list','table_list'].includes(props.object.kind)}}>{text()}</span>}</Show>
+    <Show when={props.object.chartValueReadOnlyReason === 'internalSeriesReferences'}>
+      <span class="block text-xs text-slate-600">{t('docxInternalChartSeriesReadOnly')}</span>
+    </Show>
     <Show when={props.object.embedded}>{embedded=>
       <span class="block min-w-0" data-docx-embedded>
         <Show when={embedded().raster}>

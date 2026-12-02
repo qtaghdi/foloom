@@ -1504,8 +1504,12 @@ run ID와 `chartValue: { series, point, expectedValue, value }`를 보냅니다.
 
 LibreOfficeDev 26.8 alpha Writer로 Chrome 저장본을 다시 저장했을 때 두 계열의
 캐시와 내장 XLSX 값, 관계가 유지됐습니다. Writer는 A1 참조식을 `categories`,
-`0`, `1` 같은 내부 참조로 바꾸었습니다. 차트 편집에는 내부 계열 참조로 원본 셀을 확인할 수 없다는 읽기 전용 안내를
-표시합니다. 차트와 포함 파일은 원본 구조로 유지됩니다.
+`0`, `1` 같은 내부 참조로 바꾸었습니다. 본문의 차트와 차트 편집 도구에
+내부 계열 참조로 원본 셀을 확인할 수 없다는 읽기 전용 안내가 표시됩니다.
+제목이 없거나 공유된 로컬 차트에서도 지원 캐시의 수치를 확인할 수 있습니다.
+HTTP·MCP의 `chartCachedSeries`는 표시용 수치를 반환합니다.
+계열 번호만 남은 참조에서는 셀 위치를 알 수 없으므로 값 편집이 거부됩니다.
+[#381](https://github.com/qtaghdi/foloom/issues/381)
 
 
 삽입의 `도형`에서 `인라인 사각형 삽입`을 누르고 저장하면 선택한 본문 문단의
@@ -1605,10 +1609,6 @@ HTTP·MCP에서는 `update_math`와
 위치는 1부터 셉니다. `values`에는 삽입할 셀 또는 삭제할 셀의 현재 값을 순서대로
 보냅니다. 대상 이외의 원본 셀 XML은 유지합니다.
 
-Writer가 셀 주소를 내부 계열 번호로 바꿔 저장한 차트는 저장된 계열 값만
-읽기 전용으로 보여 줍니다. 해당 값은 차트 캐시에 남은 표시값이며 내장 통합
-문서의 셀 주소를 나타내지 않습니다. 같은 값을 찾는 방법으로 연결을 추정하지
-않고 원본 통합 문서와 모든 계열을 유지합니다. [#381](https://github.com/qtaghdi/foloom/issues/381)
 [Word OMML 행렬](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.math.matrix)을 사용합니다.
 
 합성 문서에서 Chrome으로 2×2 행렬과 분자가 제곱근인 분수를 만들고, 행렬에
