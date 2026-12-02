@@ -51,7 +51,7 @@ type calcReportLayout struct {
 	DataFields []struct {
 		Name       string `xml:"name,attr"`
 		Index      int    `xml:"fld,attr"`
-		Sum        string `xml:"subtotal,attr"`
+		Aggregate  string `xml:"subtotal,attr"`
 		ShowDataAs string `xml:"showDataAs,attr"`
 	} `xml:"dataFields>dataField"`
 }
@@ -99,7 +99,7 @@ var calcPivotLayoutXML = map[string]string{
 
 var calcPivotCacheXML = map[string]string{
 	"": "pivotCacheDefinition", "pivotCacheDefinition": "cacheSource cacheFields", "cacheSource": "worksheetSource",
-	"cacheFields": "cacheField", "cacheField": "sharedItems", "sharedItems": "n s",
+	"cacheFields": "cacheField", "cacheField": "sharedItems", "sharedItems": "n s m",
 }
 
 var calcPivotRecordsXML = map[string]string{
@@ -107,9 +107,9 @@ var calcPivotRecordsXML = map[string]string{
 }
 
 // The imported path handles only the unfiltered, three-field Calc layout. The
-// existing report definition, axis item maps, records, and styles stay in place.
+// existing report definition, axis item maps, and styles stay in place.
 func (s *Session) refreshCalcPivotValues(content []byte, output string, existing ownedPivot) ([]byte, error) {
-	problem := fmt.Errorf("the imported pivot is outside the supported fixed-range numeric refresh layout")
+	problem := fmt.Errorf("the imported pivot is outside the supported fixed-range refresh layout")
 	if s.hasFormulas || !calcKnownTree(existing.table, calcPivotLayoutXML) || !calcKnownTree(existing.cache, calcPivotCacheXML) {
 		return nil, problem
 	}
@@ -119,7 +119,7 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 		layout.Tag != "" || layout.Location.FirstRow != 2 || layout.Location.FirstCol != 1 || layout.Location.FirstLabel != 1 ||
 		layout.RowTotals != nil && !*layout.RowTotals || layout.ColTotals != nil && !*layout.ColTotals ||
 		len(layout.Rows) != 1 || layout.Rows[0].Index != 0 || len(layout.Cols) != 1 || layout.Cols[0].Index != 1 ||
-		len(layout.DataFields) != 1 || layout.DataFields[0].Index != 2 || layout.DataFields[0].Sum != "sum" ||
+		len(layout.DataFields) != 1 || layout.DataFields[0].Index != 2 || (layout.DataFields[0].Aggregate != "sum" && layout.DataFields[0].Aggregate != "count") ||
 		layout.DataFields[0].ShowDataAs != "" && layout.DataFields[0].ShowDataAs != "normal" || len(layout.Fields) != 3 ||
 		layout.Fields[0].Axis != "axisRow" || layout.Fields[1].Axis != "axisCol" || !layout.Fields[2].Data ||
 		layout.Fields[0].Subtotal != "0" || layout.Fields[1].Subtotal != "0" ||
@@ -127,7 +127,7 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 		return nil, problem
 	}
 	op := Operation{Type: "create_pivot", Sheet: cache.Source.Sheet.Sheet, Range: cache.Source.Sheet.Range,
-		Pivot: &PivotSpec{OutputSheet: output, Rows: 1, Columns: 2, Values: 3, Aggregate: "sum"}}
+		Pivot: &PivotSpec{OutputSheet: output, Rows: 1, Columns: 2, Values: 3, Aggregate: layout.DataFields[0].Aggregate}}
 	if !s.hasSheet(op.Sheet) || s.validatePivot(op) != nil {
 		return nil, problem
 	}
@@ -157,6 +157,16 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 	if !calcKnownTree(recordsData, calcPivotRecordsXML) || xml.Unmarshal(recordsData, &records) != nil || records.Count != cache.Count || len(records.Rows) != cache.Count {
 		return nil, problem
 	}
+	indexes, err := s.calcPivotValueIndexes(op.Sheet, col, row, records, cache)
+	if err != nil {
+		return nil, err
+	}
+	if op.Pivot.Aggregate == "count" {
+		if err := checkCountRecordsOwner(parts, existing.cachePath, cache.RecordsID, recordsPath); err != nil {
+			return nil, err
+		}
+		return s.refreshCalcPivotCount(content, existing, op, layout, cache, recordsPath, recordsData, indexes)
+	}
 	values := make([]float64, len(cache.Fields[2].Shared.Items))
 	for i, item := range cache.Fields[2].Shared.Items {
 		value, err := strconv.ParseFloat(item.Value, 64)
@@ -167,33 +177,16 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 	}
 	replacements := make(map[int]float64, len(values))
 	oldValues := make([]float64, cache.Count)
-	for i, record := range records.Rows {
-		if len(record.Items) != 3 {
+	for i, index := range indexes {
+		address, _ := excelize.CoordinatesToCellName(col+2, row+i+1)
+		value, err := s.pivotSavedNumber(op.Sheet, address)
+		if err != nil {
+			return nil, err
+		}
+		if prior, found := replacements[index]; found && prior != value {
 			return nil, problem
 		}
-		for j, item := range record.Items {
-			if item.XMLName != (xml.Name{Space: spreadsheetNamespace, Local: "x"}) || item.Index == nil || *item.Index < 0 || *item.Index >= len(cache.Fields[j].Shared.Items) {
-				return nil, problem
-			}
-			index := *item.Index
-			address, _ := excelize.CoordinatesToCellName(col+j, row+i+1)
-			if j < 2 {
-				cached := cache.Fields[j].Shared.Items[index]
-				value, err := s.file.GetCellValue(op.Sheet, address, excelize.Options{RawCellValue: true})
-				if cached.XMLName != (xml.Name{Space: spreadsheetNamespace, Local: "s"}) || err != nil || value != cached.Value {
-					return nil, problem
-				}
-				continue
-			}
-			value, err := s.pivotSavedNumber(op.Sheet, address)
-			if err != nil {
-				return nil, err
-			}
-			if prior, found := replacements[index]; found && prior != value {
-				return nil, problem
-			}
-			replacements[index], oldValues[i] = value, values[index]
-		}
+		replacements[index], oldValues[i] = value, values[index]
 	}
 	unique := make(map[float64]bool, len(values))
 	newValues := make([]float64, len(values))
@@ -205,6 +198,54 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 		unique[value] = true
 		newValues[i] = value
 	}
+	changes, err := s.calcPivotReportChanges(op, layout, cache, oldValues)
+	if err != nil {
+		return nil, err
+	}
+	if slices.Equal(values, newValues) {
+		return content, nil
+	}
+	newSheet, err := patchCalcReportNumbers(existing.sheet, changes)
+	if err != nil {
+		return nil, err
+	}
+	newCache, err := patchCalcSharedNumbers(existing.cache, values, newValues)
+	if err != nil {
+		return nil, err
+	}
+	return replaceZIPParts(content, map[string][]byte{existing.sheetPath: newSheet, existing.cachePath: newCache})
+}
+
+func (s *Session) calcPivotValueIndexes(sheet string, col, row int, records calcCacheRecords, cache calcCacheDefinition) ([]int, error) {
+	problem := fmt.Errorf("the imported pivot cache indexes or source labels are different")
+	indexes := make([]int, len(records.Rows))
+	for i, record := range records.Rows {
+		if len(record.Items) != 3 {
+			return nil, problem
+		}
+		for j, item := range record.Items {
+			if item.XMLName != (xml.Name{Space: spreadsheetNamespace, Local: "x"}) || item.Index == nil ||
+				*item.Index < 0 || *item.Index >= len(cache.Fields[j].Shared.Items) {
+				return nil, problem
+			}
+			index := *item.Index
+			if j == 2 {
+				indexes[i] = index
+				continue
+			}
+			address, _ := excelize.CoordinatesToCellName(col+j, row+i+1)
+			cached := cache.Fields[j].Shared.Items[index]
+			value, err := s.file.GetCellValue(sheet, address, excelize.Options{RawCellValue: true})
+			if cached.XMLName != (xml.Name{Space: spreadsheetNamespace, Local: "s"}) || err != nil || value != cached.Value {
+				return nil, problem
+			}
+		}
+	}
+	return indexes, nil
+}
+
+func (s *Session) calcPivotReportChanges(op Operation, layout calcReportLayout, cache calcCacheDefinition, oldValues []float64) (map[string]calcNumberChange, error) {
+	problem := fmt.Errorf("the imported pivot headers or report layout changed")
 	oldDraft, err := s.readPivotValues(op, oldValues)
 	if err != nil {
 		return nil, err
@@ -222,22 +263,7 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 	if reportRange != layout.Location.Ref || !calcAxesAgree(layout, cache, oldDraft) {
 		return nil, problem
 	}
-	changes, err := s.calcReportChanges(output, layout, oldDraft, newDraft)
-	if err != nil {
-		return nil, err
-	}
-	if slices.Equal(values, newValues) {
-		return content, nil
-	}
-	newSheet, err := patchCalcReportNumbers(existing.sheet, changes)
-	if err != nil {
-		return nil, err
-	}
-	newCache, err := patchCalcSharedNumbers(existing.cache, values, newValues)
-	if err != nil {
-		return nil, err
-	}
-	return replaceZIPParts(content, map[string][]byte{existing.sheetPath: newSheet, existing.cachePath: newCache})
+	return s.calcReportChanges(op.Pivot.OutputSheet, layout, oldDraft, newDraft)
 }
 
 func independentPivotWorksheets(parts map[string]*zip.File, source, output, outputPath string) error {
@@ -384,7 +410,7 @@ func calcAxesAgree(layout calcReportLayout, cache calcCacheDefinition, draft piv
 	return true
 }
 
-type calcNumberChange struct{ old, updated float64 }
+type calcNumberChange struct{ old, updated *float64 }
 
 func (s *Session) calcReportChanges(sheet string, layout calcReportLayout, oldDraft, newDraft pivotDraft) (map[string]calcNumberChange, error) {
 	changes := map[string]calcNumberChange{}
@@ -397,7 +423,11 @@ func (s *Session) calcReportChanges(sheet string, layout calcReportLayout, oldDr
 			case string:
 				target := value
 				if i == 0 && j == 0 {
-					target = "Sum - " + oldDraft.headers[2]
+					caption := "Sum"
+					if layout.DataFields[0].Aggregate == "count" {
+						caption = "Count"
+					}
+					target = caption + " - " + oldDraft.headers[2]
 					if layout.DataFields[0].Name != target {
 						return nil, problem
 					}
@@ -409,19 +439,28 @@ func (s *Session) calcReportChanges(sheet string, layout calcReportLayout, oldDr
 				if err != nil || got != target {
 					return nil, problem
 				}
-			case nil:
-				got, err := s.file.GetCellValue(sheet, address, raw)
-				if err != nil || got != "" {
+			case nil, float64:
+				var oldNumber, newNumber *float64
+				if expected, ok := value.(float64); ok {
+					got, err := s.pivotSavedNumber(sheet, address)
+					if err != nil || got != expected {
+						return nil, problem
+					}
+					oldNumber = &expected
+				} else {
+					got, err := s.file.GetCellValue(sheet, address, raw)
+					if err != nil || got != "" {
+						return nil, problem
+					}
+				}
+				next := newDraft.report[i][j]
+				if number, ok := next.(float64); ok {
+					newNumber = &number
+				} else if next != nil {
 					return nil, problem
 				}
-			case float64:
-				got, err := s.pivotSavedNumber(sheet, address)
-				next, ok := newDraft.report[i][j].(float64)
-				if err != nil || got != value || !ok {
-					return nil, problem
-				}
-				if got != next {
-					changes[address] = calcNumberChange{got, next}
+				if value != next {
+					changes[address] = calcNumberChange{oldNumber, newNumber}
 				}
 			}
 		}
@@ -479,11 +518,11 @@ func patchCalcReportNumbers(data []byte, changes map[string]calcNumberChange) ([
 			change, ok := changes[address]
 			if ok && calcReportCellPath(stack, true) {
 				value, err := strconv.ParseFloat(string(node), 64)
-				if seen[address] || err != nil || value != change.old {
+				if seen[address] || err != nil || change.old == nil || change.updated == nil || value != *change.old {
 					return nil, fmt.Errorf("ambiguous imported numeric report cell %s", address)
 				}
 				seen[address] = true
-				splices = append(splices, calcXMLSplice{start, int(decoder.InputOffset()), strconv.FormatFloat(change.updated, 'g', -1, 64)})
+				splices = append(splices, calcXMLSplice{start, int(decoder.InputOffset()), strconv.FormatFloat(*change.updated, 'g', -1, 64)})
 			}
 		}
 	}

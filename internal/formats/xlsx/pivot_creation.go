@@ -142,6 +142,9 @@ func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, e
 		switch {
 		case cached != nil:
 			number = cached[n-1]
+			if spec.Aggregate == "count" && number == 0 {
+				continue
+			}
 		case spec.Aggregate == "count":
 			present, err := s.pivotSavedNonempty(op.Sheet, address)
 			if err != nil {
