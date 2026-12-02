@@ -171,6 +171,8 @@ type target struct {
 	splitNoteParagraph      bool
 	splitSectionParagraph   bool
 	splitLayoutParagraph    bool
+	leadingSplitPageBreak   bool
+	inheritedSplitPageBreak bool
 	picturePlacement        string
 	tableCaptionInsertable  bool
 	refreshableBookmarkRef  bool
@@ -298,6 +300,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			applyParagraph(chain[i].child("pPr"))
 			styleRun(&baseRun, chain[i].child("rPr"))
 		}
+		inheritedPageBreakBefore := out.PageBreakBefore
 		applyParagraph(props)
 		if listID >= 0 {
 			out.List = &ParagraphList{ID: listID}
@@ -607,12 +610,16 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		out.AlignmentRevision = paragraphAlignmentRevisionPreview(p, root.source, reviewable)
 		out.AlignmentTrackable = reviewable && out.StructureEditable && plainParagraphAlignment(props)
+		var layoutSplitRun *node
 		if out.AlignmentRevision != nil && out.AlignmentRevision.Editable {
 			targets[out.ID] = target{node: props.child("pPrChange"), paragraph: p, kind: "tracked_alignment"}
 		} else if out.StructureEditable {
 			targets[out.ID] = target{node: p, paragraph: p, text: textContent(p), kind: "replace_paragraphs", alignmentTrackable: out.AlignmentTrackable}
 		} else if allowed && p.parent == body && (out.PageBreakBefore || props.child("pageBreakBefore") != nil) {
 			targets[out.ID] = target{node: p, paragraph: p, text: textContent(p), kind: "update_boundary"}
+			if out.PageBreakBefore && !out.PageBreakAfter && !out.ColumnBreakAfter && out.List == nil {
+				layoutSplitRun = layoutStartingSplitRun(p, root.source)
+			}
 		} else if allowed && p.parent == body && props.child("sectPr") != nil {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_section_boundary"}
 			if splitRun := sectionEndingSplitRun(p, root.source); splitRun != nil {
@@ -626,13 +633,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 		} else if allowed && p.parent == body && (out.PageBreakAfter || out.ColumnBreakAfter) {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_trailing_boundary"}
-			if splitRun := layoutEndingSplitRun(p, trailingBreak, root.source); splitRun != nil && out.List == nil {
-				for index := range out.Runs {
-					run := &out.Runs[index]
-					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
-						run.SplitLayoutParagraph, t.splitLayoutParagraph = true, true
-						targets[run.ID] = t
-					}
+			if out.List == nil {
+				layoutSplitRun = layoutEndingSplitRun(p, trailingBreak, root.source)
+			}
+		}
+		if layoutSplitRun != nil {
+			for index := range out.Runs {
+				run := &out.Runs[index]
+				if t := targets[run.ID]; t.run == layoutSplitRun && t.kind == "replace_run_text" {
+					run.SplitLayoutParagraph, t.splitLayoutParagraph = true, true
+					t.leadingSplitPageBreak, t.inheritedSplitPageBreak = out.PageBreakBefore, inheritedPageBreakBefore
+					targets[run.ID] = t
 				}
 			}
 		}

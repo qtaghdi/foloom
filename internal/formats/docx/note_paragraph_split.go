@@ -38,10 +38,14 @@ func splitNoteParagraph(data []byte, t target, op Operation, ids paragraphIDs) (
 	if !t.splitNoteParagraph {
 		return replacement{}, fmt.Errorf("protected DOCX note paragraph")
 	}
-	return splitParagraphText(data, t, op, ids, nil)
+	return splitParagraphText(data, t, op, ids, paragraphSplitProperties{})
 }
 
-func splitParagraphText(data []byte, t target, op Operation, ids paragraphIDs, firstProps []byte) (replacement, error) {
+type paragraphSplitProperties struct {
+	left, right []byte
+}
+
+func splitParagraphText(data []byte, t target, op Operation, ids paragraphIDs, properties paragraphSplitProperties) (replacement, error) {
 	if !validText(op.Text) || op.ExpectedText != t.text ||
 		op.Text == "" || op.Text == t.text || !strings.HasPrefix(t.text, op.Text) {
 		return replacement{}, fmt.Errorf("DOCX paragraph requires a split within the original text")
@@ -62,7 +66,7 @@ func splitParagraphText(data []byte, t target, op Operation, ids paragraphIDs, f
 	p := t.paragraph
 	open, close := newParagraphOpening(p, data, id)
 	var result strings.Builder
-	if firstProps == nil {
+	if properties.left == nil {
 		result.Write(data[p.start:left.start])
 	} else {
 		after := p.inner
@@ -70,14 +74,21 @@ func splitParagraphText(data []byte, t target, op Operation, ids paragraphIDs, f
 			after = props.end
 		}
 		result.Write(data[p.start:p.inner])
-		result.Write(firstProps)
+		result.Write(properties.left)
 		result.Write(data[after:left.start])
 	}
 	result.Write(left.data)
 	result.Write(data[left.end:t.run.end])
 	result.Write(data[p.endStart:p.end])
 	result.WriteString(open)
-	result.Write(data[p.inner:right.start])
+	if properties.right == nil {
+		result.Write(data[p.inner:right.start])
+	} else {
+		props := p.child("pPr")
+		result.Write(data[p.inner:props.start])
+		result.Write(properties.right)
+		result.Write(data[props.end:right.start])
+	}
 	result.Write(right.data)
 	// The original markers and their whitespace occur only in the new paragraph.
 	result.Write(data[right.end:p.endStart])
