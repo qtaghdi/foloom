@@ -84,6 +84,15 @@ export function DocumentComments(props:{
                   applyReview({type:'track_run_bold',targetId:run.id,expectedText:run.text,bold:!run.bold})}>
                   {run.bold?'굵게 해제 기록':'굵게 적용 기록'}
                 </button>
+                <For each={[
+                  ['italic','기울임'], ['underline','밑줄'], ['strike','취소선'],
+                ] as const}>{([property,label]) => (
+                  <button type="button" class={quietButtonClass} disabled={disabled()} onClick={() =>
+                    applyReview({type:'track_run_format',targetId:run.id,expectedText:run.text,
+                      trackedRunFormat:{[property]:!run[property]}})}>
+                    {label}{run[property]?' 해제 기록':' 적용 기록'}
+                  </button>
+                )}</For>
               </Show>
             </form>
           }</Show>

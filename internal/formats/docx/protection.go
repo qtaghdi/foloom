@@ -64,7 +64,7 @@ func (mode Protection) allows(operation string) bool {
 		}
 	case ProtectionTrackedChanges:
 		switch operation {
-		case "track_run_text", "track_run_bold", "track_paragraph_alignment", "track_paragraph_break", "track_paragraph_merge":
+		case "track_run_text", "track_run_bold", "track_run_format", "track_paragraph_alignment", "track_paragraph_break", "track_paragraph_merge":
 			return true
 		}
 	}

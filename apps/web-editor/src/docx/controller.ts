@@ -17,7 +17,7 @@ import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, t
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
 const commentOperations = new Set(['add_comment', 'reply_comment', 'resolve_comment', 'reopen_comment']);
-const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
+const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_run_format', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
 
 type StandaloneOperation = RepeatSectionInsertOperation | RepeatSectionOperation| EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|CompoundListRestartOperation|DefaultTabStopOperation;
 type DraftCheckpoint = { lists:Array<[string,ListDefinition]>; standalone?:StandaloneOperation; image?:ImageOperation; boundary?: BoundaryOperation; headerParity?: boolean; sections:Array<[string,SectionFormat]>; styles: Array<[string,StyleDefinition]>; structure: string; drafts: Array<[string, TextOperation]>; selection?: TextSelection };

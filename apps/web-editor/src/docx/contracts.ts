@@ -202,6 +202,7 @@ export type ParagraphMoveOperation = {type:'move_bookmark_up';targetId:string} |
 export type RevisionReviewOperation = {type:'accept_revision';targetId:string}|{type:'reject_revision';targetId:string};
 export type TrackTextOperation = {type:'track_run_text';targetId:string;expectedText:string;text:string} |
   {type:'track_run_bold';targetId:string;expectedText:string;bold:boolean} |
+  {type:'track_run_format';targetId:string;expectedText:string;trackedRunFormat:Partial<Record<'italic'|'underline'|'strike',boolean>>} |
   {type:'track_paragraph_break';targetId:string;expectedText:string;text:string} |
   {type:'track_paragraph_merge';targetId:string} |
   {type:'track_paragraph_alignment';targetId:string;alignment:z.infer<typeof paragraphAlignmentSchema>};

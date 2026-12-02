@@ -1409,6 +1409,10 @@ Word 확장 메타데이터에 고유하게 연결된 최상위 주석에서는 
 `굵게 해제 기록`을 선택할 수 있습니다. 저장하면 기존 서식이 Word rPrChange에
 기록됩니다. 다른 변경과 넓은 선택 영역은 별도 작업으로 처리합니다. HTTP·MCP는
 `track_run_bold`에 run ID, 현재 `expectedText`, 불리언 `bold`를 보냅니다.
+같은 방법으로 기울임, 밑줄, 취소선의 적용과 해제를 기록합니다. HTTP·MCP의
+`track_run_format`에는 현재 run ID, `expectedText`와
+`trackedRunFormat: { italic, underline, strike }` 중 하나 이상의 불리언을
+보냅니다. 선택한 속성의 직접 서식과 원래 속성을 하나의 변경에 저장합니다.
 
 검토의 `추적할 문단 정렬`에서 일반 본문 문단을 시작, 가운데, 끝, 양쪽 정렬로
 바꿉니다. `문단 정렬 변경 기록`을 저장하면 작성자·시각과 이전 직접 정렬이

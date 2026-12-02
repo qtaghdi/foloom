@@ -378,6 +378,9 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.TrackedRunFormat != nil && op.Type != "track_run_format" {
+			return nil, fmt.Errorf("unexpected DOCX tracked format field")
+		}
 		if op.RepeatInsert != nil && op.Type != "insert_repeat_section" {
 			return nil, fmt.Errorf("unexpected DOCX repeating section input")
 		}
@@ -769,7 +772,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, edit)
 			continue
 		}
-		if op.Type == "track_run_text" || op.Type == "track_run_bold" || op.Type == "track_paragraph_alignment" || op.Type == "track_paragraph_break" || op.Type == "track_paragraph_merge" {
+		if op.Type == "track_run_text" || op.Type == "track_run_bold" || op.Type == "track_run_format" || op.Type == "track_paragraph_alignment" || op.Type == "track_paragraph_break" || op.Type == "track_paragraph_merge" {
 			if op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || referenceCount >= 32 {
@@ -801,8 +804,8 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 				}
 			case "track_paragraph_alignment":
 				edit, err = trackedParagraphAlignment(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
-			case "track_run_bold":
-				edit, err = trackedBoldEdit(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
+			case "track_run_bold", "track_run_format":
+				edit, err = trackedRunFormatEdit(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
 			default:
 				edit, err = trackedTextEdit(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
 			}

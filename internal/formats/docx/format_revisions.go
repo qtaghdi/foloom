@@ -91,15 +91,28 @@ func formatRevisionPreview(change *node, text string, editable bool) *ObjectInfo
 	return &ObjectInfo{Kind: "tracked_format", Text: reviewText(text, 1024), Author: reviewText(change.attr("author"), 160), Date: date, Editable: editable}
 }
 
-func trackedBoldEdit(data []byte, t target, op Operation, author, date string, used map[int64]bool, nextID *int64) (replacement, error) {
-	if !t.boldTrackable || t.kind != "replace_run_text" || t.text != op.ExpectedText || op.Bold == nil || op.Text != "" {
-		return replacement{}, fmt.Errorf("invalid or stale DOCX tracked bold formatting")
+func trackedRunFormatEdit(data []byte, t target, op Operation, author, date string, used map[int64]bool, nextID *int64) (replacement, error) {
+	if !t.boldTrackable || t.kind != "replace_run_text" || t.text != op.ExpectedText || op.Text != "" {
+		return replacement{}, fmt.Errorf("invalid or stale DOCX tracked run formatting")
+	}
+	var style InlineStyle
+	if op.Type == "track_run_bold" {
+		if op.Bold == nil {
+			return replacement{}, fmt.Errorf("missing DOCX tracked bold value")
+		}
+		style.Bold = op.Bold
+	} else {
+		format := op.TrackedRunFormat
+		if format == nil || (format.Italic == nil && format.Underline == nil && format.Strike == nil) {
+			return replacement{}, fmt.Errorf("DOCX tracked run formatting requires at least one supported toggle")
+		}
+		style.Italic, style.Underline, style.Strike = format.Italic, format.Underline, format.Strike
 	}
 	props := t.run.child("rPr")
 	if props != nil && !safeRunRevisionProperties(props, nil) {
 		return replacement{}, fmt.Errorf("protected DOCX run properties")
 	}
-	current, err := inlineProperties(props, data, &InlineStyle{Bold: op.Bold}, nil)
+	current, err := inlineProperties(props, data, &style, nil)
 	if err != nil {
 		return replacement{}, err
 	}
