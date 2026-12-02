@@ -295,7 +295,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	if validationChange {
-		workingBytes, err = replaceValidationRule(previous, operations[0])
+		workingBytes, err = s.replaceValidationRule(previous, operations[0])
 		if err != nil {
 			return Snapshot{}, err
 		}

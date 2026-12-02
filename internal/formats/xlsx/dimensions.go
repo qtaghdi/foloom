@@ -9,6 +9,7 @@ import (
 
 func inspectSheetDimensions(file *excelize.File) (map[string]SheetDimensions, error) {
 	result := make(map[string]SheetDimensions)
+	names := namedValidationSources(file)
 	for _, sheet := range file.GetSheetList() {
 		dimensions := SheetDimensions{Name: sheet}
 		rows, err := file.Rows(sheet)
@@ -51,9 +52,35 @@ func inspectSheetDimensions(file *excelize.File) (map[string]SheetDimensions, er
 		for _, merge := range merges {
 			growDimensionsFromRange(&dimensions, merge[0])
 		}
+		if len(names) != 0 {
+			growDimensionsFromNamedValidation(file, &dimensions, names)
+		}
 		result[sheet] = dimensions
 	}
 	return result, nil
+}
+
+// An imported list may cover an empty input area outside the stored cells.
+func growDimensionsFromNamedValidation(file *excelize.File, dimensions *SheetDimensions, names map[string]namedValidationSource) {
+	rules, err := file.GetDataValidations(dimensions.Name)
+	if err != nil {
+		return
+	}
+	for _, item := range rules {
+		rule := parseSupportedValidation(item.Type, item.Operator, item.Formula1, item.Formula2, item.AllowBlank)
+		if rule == nil || rule.SourceName == "" {
+			continue
+		}
+		if _, found := names[strings.ToLower(rule.SourceName)]; !found {
+			continue
+		}
+		for _, ref := range strings.Fields(item.Sqref) {
+			rect, err := validationRef(ref)
+			if err == nil && (rect.c2-rect.c1+1)*(rect.r2-rect.r1+1) <= maxRangeCells {
+				growDimensionsFromRange(dimensions, canonicalValidationRef(rect))
+			}
+		}
+	}
 }
 
 func growDimensionsFromRange(dimensions *SheetDimensions, ref string) {

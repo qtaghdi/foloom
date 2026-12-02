@@ -55,8 +55,10 @@ export class WorkbookController {
   private snapshot: WorkbookSnapshot | undefined;
   private readonly loadedRanges = new Map<string, LoadedRectangle[]>();
   private readonly pendingRangeLoads = new Set<string>();
+  private readonly namedValidationTargets = new Map<string, Set<string>>();
   private viewportTimer: number | undefined;
   private pendingViewport: ViewportChange | undefined;
+  private latestViewport: ViewportChange | undefined;
 
   constructor(
     private readonly client: WorkbookClient,
@@ -104,7 +106,7 @@ export class WorkbookController {
       this.engine.onViewportChange((viewport) => this.queueViewportLoad(viewport));
       this.engine.onHistoryAction((direction) => this.queueHistoryAction(direction));
       for (const range of ranges) {
-        this.recordLoadedRange(range.sheet, range.ref);
+        this.recordLoadedRange(range);
       }
       this.subscribeToWorkbook(snapshot);
     } catch (error) {
@@ -328,7 +330,8 @@ export class WorkbookController {
           : undefined;
         if (!changes || !this.engine?.applyHistoryCells?.(changes)) {
           this.loadedRanges.clear();
-          for (const range of ranges) this.recordLoadedRange(range.sheet, range.ref);
+          this.namedValidationTargets.clear();
+          for (const range of ranges) this.recordLoadedRange(range);
           this.engine?.replaceWorkbook(snapshot, ranges, objects);
         }
         this.subscribeToWorkbook(snapshot);
@@ -362,7 +365,7 @@ export class WorkbookController {
     const operation: WorkbookOperation = edit.formula
       ? { type: 'set_formula', sheet: edit.sheet, cell: edit.cell, formula: edit.formula }
       : { type: 'set_cell', sheet: edit.sheet, cell: edit.cell, value: edit.value };
-    this.queueOperation(operation);
+    this.queueOperation(operation, [], edit.validationChoice === true);
   }
 
   private queueRangeEdit(edit: RangeEdit): void {
@@ -374,7 +377,7 @@ export class WorkbookController {
     });
   }
 
-  private queueOperation(operation: WorkbookOperation, additional: WorkbookOperation[] = []): void {
+  private queueOperation(operation: WorkbookOperation, additional: WorkbookOperation[] = [], validationChoice = false): void {
     if (isWorksheetOperation(operation)) {
       this.queueWorksheetChange(operation);
       return;
@@ -388,13 +391,18 @@ export class WorkbookController {
     const sheetTarget = 'cell' in operation || 'range' in operation ? { sheet: operation.sheet, range: target } : undefined;
     this.saveQueue = this.saveQueue.then(async () => {
       if (this.recoveryRequired || this.disposed) { this.pendingWrites--; return; }
+      if (validationChoice) this.view.clearError();
       this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'pending', title: operation.type === 'set_format' ? '선택 범위 서식 변경' : '문서 변경', location });
       this.view.showRevision(`Saving ${operation.sheet}!${target}…`, this.revision, 'pending');
+      const revision = this.revision;
       try {
-        const response = await this.client.applyOperations(this.revision, [operation, ...additional]);
+        const response = await this.client.applyOperations(revision, [operation, ...additional]);
         if (this.recoveryRequired || this.disposed) return;
         this.revision = response.workbook.revision;
         this.snapshot = response.workbook;
+        for (const changed of [operation, ...additional]) {
+          this.invalidateNamedValidationTargets(changed.sheet);
+        }
         this.setHistoryState(response.workbook.canUndo, response.workbook.canRedo);
         if (operation.type === 'insert_rows' || operation.type === 'delete_rows' || operation.type === 'insert_columns' || operation.type === 'delete_columns') {
           this.loadedRanges.delete(operation.sheet);
@@ -402,6 +410,12 @@ export class WorkbookController {
         this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'committed', title: operation.type === 'set_format' ? '선택 범위 서식 저장' : '문서 변경 저장', location, sheetTarget, revision: this.revision });
         this.view.showRevision('Saved', this.revision, 'success');
       } catch (error) {
+        if (validationChoice && sheetTarget && error instanceof WorkbookRequestError && error.status === 400 &&
+          await this.reconcileValidationChoice(sheetTarget, revision)) {
+          this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'failed', title: '목록 값 저장 거절', location });
+          this.view.showError(error, this.revision);
+          return;
+        }
         this.requireRecovery(error);
       } finally {
         this.pendingWrites--;
@@ -409,6 +423,21 @@ export class WorkbookController {
       }
     });
     this.saveQueue = this.saveQueue.catch(() => undefined);
+  }
+
+  private async reconcileValidationChoice(target: { sheet: string; range: string }, revision: number): Promise<boolean> {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.pendingWrites !== 1 || this.disposed || this.recoveryRequired) return false;
+    try {
+      const stored = await this.client.readRange(target.sheet, target.range);
+      const confirmed = await this.client.getWorkbook();
+      if (this.disposed || this.recoveryRequired || this.pendingWrites !== 1 || this.revision !== revision ||
+        confirmed.id !== snapshot.id || confirmed.revision !== revision) return false;
+      this.engine?.applyRange(stored);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private queueWorksheetChange(operation: WorksheetOperation): void {
@@ -467,7 +496,8 @@ export class WorkbookController {
     this.revision = snapshot.revision;
     this.snapshot = snapshot;
     this.loadedRanges.clear();
-    for (const range of ranges) this.recordLoadedRange(range.sheet, range.ref);
+    this.namedValidationTargets.clear();
+    for (const range of ranges) this.recordLoadedRange(range);
     this.engine?.replaceWorkbook(snapshot, ranges, objects);
     if (selectedSheet) this.engine?.locateRange?.({ sheet: selectedSheet, range: 'A1', state: 'selecting' });
     this.subscribeToWorkbook(confirmed);
@@ -475,6 +505,7 @@ export class WorkbookController {
   }
 
   private queueViewportLoad(viewport: ViewportChange): void {
+    this.latestViewport = viewport;
     this.pendingViewport = viewport;
     window.clearTimeout(this.viewportTimer);
     this.viewportTimer = window.setTimeout(() => {
@@ -507,7 +538,7 @@ export class WorkbookController {
       const range = await this.client.readRange(viewport.sheet, ref);
       if (this.recoveryRequired || this.disposed || this.exclusiveWritePending || this.snapshot?.revision !== snapshot.revision) return;
       this.engine?.applyRange(range);
-      this.recordLoadedRange(viewport.sheet, range.ref);
+      this.recordLoadedRange(range);
       this.view.showRevision(`Loaded ${viewport.sheet}!${ref}`, this.revision);
     } catch (error) {
       if (!this.recoveryRequired) this.view.showError(error, this.revision);
@@ -516,11 +547,25 @@ export class WorkbookController {
     }
   }
 
-  private recordLoadedRange(sheet: string, ref: string): void {
-    const rectangle = rectangleFromA1(ref);
-    const ranges = this.loadedRanges.get(sheet) ?? [];
-    ranges.push(rectangle);
-    this.loadedRanges.set(sheet, ranges);
+  private recordLoadedRange(range: WorkbookRange): void {
+    const rectangles = this.loadedRanges.get(range.sheet) ?? [];
+    rectangles.push(rectangleFromA1(range.ref));
+    this.loadedRanges.set(range.sheet, rectangles);
+    for (const validation of range.validations ?? []) {
+      const source = validation.namedList?.sheet;
+      if (!source) continue;
+      const targets = this.namedValidationTargets.get(source) ?? new Set<string>();
+      targets.add(range.sheet);
+      this.namedValidationTargets.set(source, targets);
+    }
+  }
+
+  private invalidateNamedValidationTargets(source: string): void {
+    const targets = this.namedValidationTargets.get(source);
+    if (!targets) return;
+    for (const target of targets) this.loadedRanges.delete(target);
+    const visible = this.latestViewport;
+    if (visible && targets.has(visible.sheet)) this.queueViewportLoad(visible);
   }
 
   private isRangeLoaded(sheet: string, target: LoadedRectangle): boolean {
@@ -574,6 +619,7 @@ export class WorkbookController {
         this.setHistoryState(event.canUndo, event.canRedo);
       }
       this.engine?.applyRemoteEvent(event);
+      if ('sheet' in event) this.invalidateNamedValidationTargets(event.sheet);
       this.view.showRevision('Remote change saved', this.revision, 'success');
       return;
     }
@@ -594,6 +640,7 @@ export class WorkbookController {
       this.setHistoryState(event.canUndo, event.canRedo);
     }
     this.engine?.applyRemoteEvent(event);
+    if (commitsWorkbook && 'sheet' in event) this.invalidateNamedValidationTargets(event.sheet);
     this.view.showAIPresence(event, this.revision);
   }
 

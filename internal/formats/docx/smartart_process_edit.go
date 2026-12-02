@@ -188,7 +188,7 @@ func (p *basicProcess) appendStep(data *processPatch, text string) ([]string, er
 		diagramNS, baseLink, p.doc, item, count, parent, sibling)
 	for i, edge := range edges {
 		fmt.Fprintf(&added, `<fpc:cxn xmlns:fpc="%s" modelId="%s" type="%s" srcId="%s" destId="%s" srcOrd="%d" destOrd="0" presId="%s"/>`,
-			diagramNS, ids[7+i], edge.kind, edge.source, edge.destination, edge.position, smartArtProcessLayout)
+			diagramNS, ids[7+i], edge.kind, edge.source, edge.destination, edge.position, p.layoutID)
 	}
 	data.replace(p.connections.endStart, p.connections.endStart, added.String())
 	return []string{arrow, display}, nil
@@ -252,6 +252,9 @@ func (p *basicProcess) resizeDrawing(count, shapeCount int, newIDs []string, lab
 			patch.attrs(part.offset, map[string]string{"x": strconv.Itoa(part.x)})
 			patch.attrs(part.extent, map[string]string{"cx": strconv.Itoa(part.width)})
 		}
+		if p.layoutID == foloomProcessLayout {
+			p.resizeAuthoredCacheFont(patch, shape, reflow.transform(shape.geometry, slotDelta).width)
+		}
 	}
 	for i, shape := range p.shapes {
 		if i < shapeCount {
@@ -279,4 +282,19 @@ func (p *basicProcess) resizeDrawing(count, shapeCount int, newIDs []string, lab
 		draw.replace(p.group.endStart, p.group.endStart, appended.String())
 	}
 	return draw.bytes(0, len(raw))
+}
+
+func (p *basicProcess) resizeAuthoredCacheFont(patch *processPatch, shape processShape, width int) {
+	para := childNS(childNS(shape.shape, smartArtDrawingNS, "txBody"), drawingNS, "p")
+	fonts := []*node{childNS(childNS(para, drawingNS, "r"), drawingNS, "rPr"), childNS(para, drawingNS, "endParaRPr")}
+	previous, next := strconv.Itoa(processAuthorFont(shape.geometry.width)), strconv.Itoa(processAuthorFont(width))
+	if previous == next {
+		return
+	}
+	for _, font := range fonts {
+		fill := childNS(childNS(font, drawingNS, "solidFill"), drawingNS, "srgbClr")
+		if attribute(font, "", "sz") == previous && attribute(fill, "", "val") == processLabelColor {
+			patch.attrs(font, map[string]string{"sz": next})
+		}
+	}
 }

@@ -94,7 +94,7 @@ func TestValidationRulePreservesExtendedAndUnsupportedRules(t *testing.T) {
 	source := []byte(`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/><conditionalFormatting sqref="C2"><cfRule type="cellIs" priority="1"/></conditionalFormatting><dataValidations count="1"><dataValidation type="custom" sqref="B2"><formula1>A1&gt;0</formula1></dataValidation></dataValidations><hyperlinks/></worksheet>`)
 	rule := ValidationRule{Type: "list", Options: []string{"A"}}
 	operation := Operation{Type: "set_data_validation", Range: "A1", Validation: &rule}
-	edited, err := patchValidationWorksheet(source, operation)
+	edited, err := patchValidationWorksheet(source, operation, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,12 +103,12 @@ func TestValidationRulePreservesExtendedAndUnsupportedRules(t *testing.T) {
 		t.Fatalf("unrelated rule changed: %s", edited)
 	}
 	operation.Range = "B2"
-	if _, err := patchValidationWorksheet(edited, operation); !errors.Is(err, ErrDataValidation) {
+	if _, err := patchValidationWorksheet(edited, operation, nil); !errors.Is(err, ErrDataValidation) {
 		t.Fatalf("custom rule mutation accepted: %v", err)
 	}
 	extended := bytes.Replace(source, []byte("</worksheet>"), []byte(`<extLst><x:dataValidations xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"/></extLst></worksheet>`), 1)
 	operation.Range = "A1"
-	if _, err := patchValidationWorksheet(extended, operation); !errors.Is(err, ErrDataValidation) {
+	if _, err := patchValidationWorksheet(extended, operation, nil); !errors.Is(err, ErrDataValidation) {
 		t.Fatalf("extended rule mutation accepted: %v", err)
 	}
 }

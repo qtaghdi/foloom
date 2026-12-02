@@ -11,7 +11,7 @@ export function DocumentBodyParagraphMoveToolbar(props:{
     <div class="flex flex-wrap gap-2 pb-2">
       <button type="button" class={buttonClass} disabled={!props.canMove(-1)} onClick={()=>props.onMove(-1)}>문단 위로</button>
       <button type="button" class={buttonClass} disabled={!props.canMove(1)} onClick={()=>props.onMove(1)}>문단 아래로</button>
-      <p class="basis-full text-slate-600">옮길 일반 본문 문단 안에 커서 또는 선택을 놓으세요.</p>
+      <p class="basis-full text-slate-600">옮길 본문 문단을 선택하세요. 같은 목록에서는 같은 수준의 항목과 그 하위 항목을 함께 옮깁니다.</p>
     </div>
   </details>;
 }

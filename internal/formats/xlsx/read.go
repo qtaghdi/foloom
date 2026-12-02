@@ -90,10 +90,11 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 		date1904 = *properties.Date1904
 	}
 	result := make([]DataValidation, 0)
+	var names map[string]namedValidationSource
 	for _, item := range items {
 		for _, ref := range strings.Fields(item.Sqref) {
 			if rangeIntersects(ref, c1, r1, c2, r2) {
-				result = append(result, DataValidation{
+				view := DataValidation{
 					Range: ref, Type: item.Type, Operator: item.Operator,
 					Formula1: item.Formula1, Formula2: item.Formula2,
 					AllowBlank: item.AllowBlank, ShowDropDown: item.ShowDropDown,
@@ -101,7 +102,22 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 					ErrorTitle: optionalString(item.ErrorTitle), ShowInputMessage: item.ShowInputMessage,
 					Prompt: optionalString(item.Prompt), PromptTitle: optionalString(item.PromptTitle),
 					Date1904: date1904,
-				})
+				}
+				parsed := parseSupportedValidation(item.Type, item.Operator, item.Formula1, item.Formula2, item.AllowBlank)
+				if parsed != nil && parsed.SourceName != "" {
+					if names == nil {
+						names = namedValidationSources(s.file)
+					}
+					named, known := names[strings.ToLower(parsed.SourceName)]
+					target, targetErr := validationRef(ref)
+					if known && targetErr == nil && (named.source.sheet != sheet || !target.intersects(named.source.rect)) {
+						options, optionsErr := s.readRuleSource(named.source.sheet, named.source.rect, nil)
+						if optionsErr == nil {
+							view.NamedList = &NamedValidationList{named.name, named.source.sheet, named.source.ref, options}
+						}
+					}
+				}
+				result = append(result, view)
 			}
 		}
 	}

@@ -126,13 +126,19 @@ export class DocumentController {
   }
 
   canMoveBodyParagraph(direction: -1 | 1, selection: TextSelection): boolean {
-    return !this.snapshot?.protection && !this.blocked && !this.composing && !this.boundaryDraft && !this.imageDraft && !this.standaloneDraft &&
+    return !this.snapshot?.protection && !this.blocked && !this.busy && !this.loading && !this.disposed && !this.composing && !this.boundaryDraft && !this.imageDraft && !this.standaloneDraft &&
       Boolean(this.structureDraft?.canMoveBodyParagraph(direction, selection));
   }
   moveBodyParagraph(direction: -1 | 1, selection: TextSelection): boolean {
-    if (!this.canMoveBodyParagraph(direction, selection)) return false;
-    const { runId, offset } = selection.focus;
-    return this.changeStructure(direction === -1 ? 'moveUp' : 'moveDown', runId, offset, offset, undefined, selection);
+    if (!this.canMoveBodyParagraph(direction, selection) || !this.structureDraft) return false;
+    const before = this.checkpoint(selection);
+    const focus = this.structureDraft.moveBodyParagraph(direction, selection);
+    if (!focus) return false;
+    this.remember(before);
+    this.view.render(this.preview(), focus);
+    this.view.status('미저장 변경', 'pending');
+    this.updateSave();
+    return true;
   }
   changeStructure(action: StructureAction, runId: string, start: number, end: number, insertion?: string, selection?: TextSelection): boolean {
     if (this.snapshot?.protection || this.busy || this.loading || this.disposed || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;

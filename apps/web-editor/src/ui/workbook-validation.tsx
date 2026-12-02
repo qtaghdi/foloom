@@ -4,6 +4,8 @@ import { buttonClass, quietButtonClass } from './editor-chrome';
 import { t } from '../i18n';
 import { canonicalRuleRange, ruleField as field, ruleOperators as operators, ruleProblem } from './workbook-rule-fields';
 
+const listSourceRange = /^=?\$?[A-Z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?$/i;
+
 export interface ValidationActions {
   target(): { sheets: string[]; sheet: string; range: string };
   read(sheet: string, range: string): Promise<DataValidation[]>;
@@ -73,7 +75,11 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
       setType('list');
       setUseRange(false);
       setOptions(rule.formula1.slice(1, -1).split(',').join('\n'));
-    } else if (rule.type === 'list' && rule.formula1 && /^=?\$[A-Z]{1,3}\$[1-9][0-9]*(?::\$[A-Z]{1,3}\$[1-9][0-9]*)?$/i.test(rule.formula1)) {
+    } else if (rule.type === 'list' && rule.namedList) {
+      setType('list');
+      setUseRange(true);
+      setSourceRange(rule.namedList.name);
+    } else if (rule.type === 'list' && rule.formula1 && listSourceRange.test(rule.formula1)) {
       setType('list');
       setUseRange(true);
       setSourceRange(rule.formula1.replace(/^=/, ''));
@@ -103,8 +109,10 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
     let validation: ValidationRule;
     if (type() === 'list') {
       if (useRange()) {
-        if (!sourceRange().trim()) throw new Error(t('workbookRuleSourceMissing'));
-        validation = { type: 'list', sourceRange: sourceRange().trim(), allowBlank: allowBlank() };
+        const reference = sourceRange().trim().replace(/^=/, '');
+        if (!reference) throw new Error(t('workbookRuleSourceMissing'));
+        const source = listSourceRange.test(reference) ? { sourceRange: reference } : { sourceName: reference };
+        validation = { type: 'list', ...source, allowBlank: allowBlank() };
       } else {
         const values = options().split('\n').map(value => value.trim()).filter(Boolean);
         if (!values.length) throw new Error(t('workbookRuleOptionsMissing'));

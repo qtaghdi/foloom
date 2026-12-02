@@ -146,7 +146,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	numbering := s.pkg.projectNumbering(blocks)
 	projectCompoundRestarts(root.child("body"), blocks, targetsByID, numbering, s.pkg.styles)
 	bookmarks := s.pkg.projectReferences(root, blocks, targetsByID, numbering)
-	warnings := []string{"본문과 단순 표의 지원 텍스트와 일반 문단 구조를 편집합니다. 구역·명시적 페이지 경계·참조는 구조 편집을 보호합니다. 용지, 일부 스타일, 머리글·바닥글과 단순 위아래 그림 배치를 미리 봅니다. 자동 페이지 매김은 지원 범위에서 제외되며 복잡한 떠 있는 그림과 필드의 원본 OOXML은 보존합니다.", "Microsoft Word의 native 열기와 시각 호환성은 아직 검증하지 않았습니다. 복사본으로 작업하세요."}
+	warnings := []string{"본문과 단순 표의 지원 텍스트와 일반 문단 구조를 편집합니다. 구역·명시적 페이지 경계·참조는 구조 편집을 보호합니다. 용지, 일부 스타일, 머리글·바닥글과 단순 위아래 그림 배치를 미리 봅니다. 자동 페이지 매김은 지원 범위에서 제외되며 복잡한 떠 있는 그림과 필드의 원본 OOXML은 보존합니다.", "Microsoft Word에서의 재편집과 재저장 호환성은 문서 구조에 따라 달라집니다."}
 	if len(s.pkg.styles.byID) > 500 {
 		warnings = append(warnings, "스타일 목록은 최대 500개입니다. 나머지 원본 정의는 보존하며 이 UI 목록에서는 생략합니다.")
 	}
@@ -170,13 +170,15 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	s.pkg.projectBoundControlEdits(blocks, targetsByID)
 	mode := modernControlMode(settings, settingsErr)
-	if mode != "15" {
-		for _, block := range blocks {
-			if block.Paragraph != nil {
-				block.Paragraph.RepeatInsertable = false
-				if mode != "14" {
-					block.Paragraph.CheckboxInsertable = false
-				}
+	for _, block := range blocks {
+		if block.Paragraph == nil {
+			continue
+		}
+		block.Paragraph.SmartArtInsertable = mode == "15" && s.pkg.protection == "" && targetsByID[block.Paragraph.ID].bodyControlInsertable
+		if mode != "15" {
+			block.Paragraph.RepeatInsertable = false
+			if mode != "14" {
+				block.Paragraph.CheckboxInsertable = false
 			}
 		}
 	}
@@ -569,6 +571,27 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		}
 		if op.ChartWidthEMU != nil && op.Type != "resize_chart" {
 			return nil, fmt.Errorf("unexpected DOCX chart width")
+		}
+		if op.SmartArtInsert != nil && op.Type != "insert_smartart" {
+			return nil, fmt.Errorf("unexpected DOCX SmartArt insertion fields")
+		}
+		if op.Type == "insert_smartart" {
+			dedicated := Operation{Type: op.Type, TargetID: op.TargetID, SmartArtInsert: op.SmartArtInsert}
+			t := targets[op.TargetID]
+			if op.SmartArtInsert == nil || !reflect.DeepEqual(op, dedicated) || t.kind != "replace_paragraphs" ||
+				!t.bodyControlInsertable || s.pkg.protection != "" {
+				return nil, fmt.Errorf("DOCX Basic Process requires labels and an editable body paragraph")
+			}
+			id, err := nextDrawingID()
+			if err != nil {
+				return nil, err
+			}
+			edit, err := s.pkg.insertSmartArt(t.paragraph, op.SmartArtInsert.Labels, id, parts)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+			continue
 		}
 		if op.SmartArtStructure != nil && op.Type != "update_smartart_structure" {
 			return nil, fmt.Errorf("unexpected DOCX Basic Process structure")

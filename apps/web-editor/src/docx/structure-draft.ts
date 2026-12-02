@@ -7,7 +7,7 @@ import { validateRunText } from './validation';
 
 type DraftRun = Run & { sourceId: string; style?: InlineStyle };
 type DraftParagraph = Omit<Paragraph, 'runs'> & { sourceId: string; format?: ParagraphFormat; runs: DraftRun[] };
-type Group = { body: boolean; originals: Paragraph[]; current: DraftParagraph[]; changed: boolean };
+type Group = { body: boolean; originals: Paragraph[]; current: DraftParagraph[]; changed: boolean; next?: Paragraph };
 
 // Local identities survive splits and moves until commit. Source identities are
 // revision-scoped formatting references and are never submitted as new OOXML IDs.
@@ -20,8 +20,12 @@ export class StructureDraft {
     const collect = (paragraphs: Paragraph[], body = false) => {
       let group: Group | undefined;
       for (const paragraph of paragraphs) {
-        if (!paragraph.structureEditable) { group = undefined; continue; }
-        if (!group || group.originals.length >= 500) { group = { body, originals: [], current: [], changed: false }; this.groups.push(group); }
+        if (group && (!paragraph.structureEditable || group.originals.length >= 500)) {
+          group.next = paragraph;
+          group = undefined;
+        }
+        if (!paragraph.structureEditable) continue;
+        if (!group) { group = { body, originals: [], current: [], changed: false }; this.groups.push(group); }
         group.originals.push(paragraph);
         group.current.push({ ...paragraph, sourceId: paragraph.id, runs: paragraph.runs.map(run => ({ ...run, sourceId: run.id })) });
         this.paragraphGroup.set(paragraph.id, group);
@@ -70,15 +74,65 @@ export class StructureDraft {
     return this.groups.some(group => group.changed && group.originals.some(p => p.runs.some(r => r.id === runId)));
   }
   canMoveBodyParagraph(direction: -1 | 1, selection: TextSelection): boolean {
-    const found = this.find(selection.focus.runId);
-    if (!found?.group.body || !found.paragraph.runs.some(run => run.id === selection.anchor.runId)) return false;
-    const current = found.paragraph;
-    const neighbor = found.group.current[found.p + direction];
-    return Boolean(neighbor && current.sectionId === neighbor.sectionId &&
-      !current.list && !neighbor.list && !current.pageBreakBefore && !current.pageBreakAfter &&
-      !neighbor.pageBreakBefore && !neighbor.pageBreakAfter);
+    return Boolean(this.bodyParagraphMove(direction, selection));
+  }
+  private bodyParagraphMove(direction: -1 | 1, selection: TextSelection) {
+    const anchor = this.find(selection.anchor.runId), focus = this.find(selection.focus.runId);
+    if (!anchor?.group.body || focus?.group !== anchor.group ||
+      !isTextBoundary(anchor.run.text, selection.anchor.offset) || !isTextBoundary(focus.run.text, selection.focus.offset)) return;
+
+    const { group } = anchor;
+    const [first, last, endOffset] = anchor.p <= focus.p
+      ? [anchor, focus, selection.focus.offset] : [focus, anchor, selection.anchor.offset];
+    const start = first.p;
+    let end = last.p - Number(first.p !== last.p && last.r === 0 && endOffset === 0);
+    const list = first.paragraph.list;
+    const inList = Boolean(list?.id || list?.key);
+    const level = (p: Paragraph) => p.list?.level ?? 0;
+    const firstLevel = level(first.paragraph);
+    const sameList = (p: Paragraph) => inList
+      ? p.list?.id === list?.id && p.list?.key === list?.key : !p.list?.id && !p.list?.key;
+    const compatible = (p: DraftParagraph | undefined): p is DraftParagraph => Boolean(p &&
+      p.sectionId === first.paragraph.sectionId && !p.pageBreakBefore && !p.pageBreakAfter && !p.columnBreakAfter && sameList(p));
+    const isChild = (p?: Paragraph) => p && p.sectionId === first.paragraph.sectionId && inList && sameList(p) && level(p) > firstLevel;
+    const descendants = (index: number, step: -1 | 1) => {
+      while (inList && index >= 0 && index < group.current.length) {
+        const p = group.current[index];
+        if (!compatible(p) || level(p) <= firstLevel) break;
+        index += step;
+      }
+      return index;
+    };
+    for (const p of group.current.slice(start, end + 1)) {
+      if (!compatible(p) || level(p) < firstLevel) return;
+    }
+    // Children stay attached to the selected list items and to the sibling
+    // they pass. A nested item cannot move above its own parent.
+    end = descendants(end + 1, 1) - 1;
+    if (isChild(group.current[end + 1] ?? group.next)) return;
+    const sibling = direction === -1 ? descendants(start - 1, -1) : end + 1;
+    const neighbor = group.current[sibling];
+    if (!compatible(neighbor) || level(neighbor) !== firstLevel) return;
+    const neighborEnd = direction === -1 ? start - 1 : descendants(sibling + 1, 1) - 1;
+    if (direction === 1 && isChild(group.current[neighborEnd + 1] ?? group.next)) return;
+    return { group, start, end, sibling, neighborEnd };
+  }
+  moveBodyParagraph(direction: -1 | 1, selection: TextSelection): DraftFocus | undefined {
+    const move = this.bodyParagraphMove(direction, selection);
+    if (!move || this.groups.some(g => g.current.some(p => p.runs.some(r => validateRunText(r.text))))) return;
+    const { group, start, end, sibling, neighborEnd } = move;
+    const selected = group.current.slice(start, end + 1);
+    const neighbor = group.current.slice(sibling, neighborEnd + 1);
+    const reordered = direction === -1 ? [...selected, ...neighbor] : [...neighbor, ...selected];
+    group.current.splice(Math.min(start, sibling), reordered.length, ...reordered);
+    group.changed = true;
+    const { runId, offset } = selection.focus;
+    return { runId, start: offset, end: offset, selection };
   }
   change(action: StructureAction, runId: string, start: number, end: number, insertion?: string): DraftFocus | undefined {
+    if (action === 'moveUp' || action === 'moveDown') {
+      return this.moveBodyParagraph(action === 'moveUp' ? -1 : 1, { anchor: { runId, offset: start }, focus: { runId, offset: end } });
+    }
     const found = this.find(runId);
     if (!found || this.groups.some(g => g.current.some(p => p.runs.some(r => validateRunText(r.text))))) return;
     const { group, p, r, paragraph, run } = found;
@@ -95,7 +149,7 @@ export class StructureDraft {
       last.runs[0]!.text += run.text.slice(end);
       last.runs.push(...paragraph.runs.slice(r + 1));
       group.current.splice(p, 1, left, ...next);
-    } else if (action === 'mergeBackward' || action === 'mergeForward') {
+    } else {
       if (start !== end) return;
       const backward = action === 'mergeBackward';
       if (backward ? r !== 0 || start !== 0 || p === 0 : r !== paragraph.runs.length - 1 || start !== run.text.length || p === group.current.length - 1) return;
@@ -104,11 +158,6 @@ export class StructureDraft {
       const boundary = first.runs.at(-1)!;
       focus = { runId: boundary.id, start: boundary.text.length, end: boundary.text.length };
       group.current.splice(backward ? p - 1 : p, 2, { ...first, runs: [...first.runs, ...second.runs] });
-    } else {
-      const next = p + (action === 'moveUp' ? -1 : 1);
-      if (next < 0 || next >= group.current.length) return;
-      [group.current[p], group.current[next]] = [group.current[next]!, group.current[p]!];
-      focus = { runId, start, end };
     }
     group.changed = true;
     return focus;

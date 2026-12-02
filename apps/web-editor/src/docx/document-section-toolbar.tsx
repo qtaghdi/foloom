@@ -1,4 +1,5 @@
-import { For,Show,createEffect,createMemo,createSignal } from 'solid-js';
+import { For,Index,Show,createEffect,createSignal } from 'solid-js';
+import { createSectionSelection } from './section-selection';
 import { maxHeaderFooterDistance,maxSectionGutter,type SectionFormat,type SectionInfo } from './contracts';
 import { buttonClass } from '../ui/editor-chrome';
 import { defaultHeaderFooterDistance,previewSection,validateSection } from './sections';
@@ -8,9 +9,9 @@ type NumberFormat=keyof typeof numberFormats;
 function knownNumberFormat(format:string|undefined):format is NumberFormat {
  return !!format&&Object.hasOwn(numberFormats,format);
 }
-export function DocumentSectionToolbar(props:{sections:SectionInfo[];disabled:boolean;onApply:(id:string,format:SectionFormat)=>boolean}) {
- const [id,setId]=createSignal(''),[values,setValues]=createSignal<SectionFormat>({}),[error,setError]=createSignal('');
- const selected=createMemo(()=>props.sections.find(section=>section.id===id())??props.sections[0]);
+export function DocumentSectionToolbar(props:{documentId?:string;sections:SectionInfo[];disabled:boolean;onApply:(id:string,format:SectionFormat)=>boolean}) {
+ const [values,setValues]=createSignal<SectionFormat>({}),[error,setError]=createSignal('');
+ const {selected,selectedIndex,select}=createSectionSelection(()=>props.sections,()=>props.documentId);
  createEffect(()=>{
   const section=selected();
   if(!section)return;
@@ -70,7 +71,7 @@ export function DocumentSectionToolbar(props:{sections:SectionInfo[];disabled:bo
  return <details class="min-w-0 shrink-0 border-b border-slate-200 bg-stone-50 px-3 text-xs sm:px-6">
   <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">구역·용지 설정</summary>
   <div role="group" aria-label="구역 용지 설정" class="flex max-h-[35dvh] min-w-0 flex-wrap items-center gap-2 overflow-y-auto overscroll-contain pb-2">
-   <select aria-label="편집할 구역" class="editor-select min-h-11 max-w-full" value={selected()?.id??''} onChange={e=>setId(e.currentTarget.value)}><For each={props.sections}>{(section,index)=><option value={section.id}>구역 {index()+1}{section.editable?'':' (보호됨)'}</option>}</For></select>
+   <select aria-label="편집할 구역" class="editor-select min-h-11 max-w-full" value={String(selectedIndex())} onChange={e=>select(e.currentTarget.value)}><Index each={props.sections}>{(section,index)=><option value={index}>구역 {index+1}{section().editable?'':' (보호됨)'}</option>}</Index></select>
    <select aria-label="용지 크기" class="editor-select min-h-11" disabled={disabled()} value="custom" onChange={e=>{const [width,height]=e.currentTarget.value==='letter'?[12240,15840]:[11906,16838];update({width:values().orientation==='landscape'?height:width,height:values().orientation==='landscape'?width:height});}}><option value="custom" disabled>사용자 지정 크기</option><option value="a4">A4</option><option value="letter">Letter</option></select>
    <select aria-label="용지 방향" class="editor-select min-h-11" disabled={disabled()} value={values().orientation} onChange={e=>{const orientation=e.currentTarget.value as 'portrait'|'landscape',width=values().width!,height=values().height!;update({orientation,width:orientation==='landscape'?Math.max(width,height):Math.min(width,height),height:orientation==='landscape'?Math.min(width,height):Math.max(width,height)});}}><option value="portrait">세로 용지</option><option value="landscape">가로 용지</option></select>
    {field('width','용지 폭')}{field('height','용지 높이')}{field('top','위 여백')}{field('right','오른쪽 여백')}{field('bottom','아래 여백')}{field('left','왼쪽 여백')}{field('headerDistance','위쪽 모서리에서 머리글까지')}{field('footerDistance','아래쪽 모서리에서 바닥글까지')}
