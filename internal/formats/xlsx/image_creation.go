@@ -12,10 +12,7 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-const (
-	maxInsertedImageBytes = 512 << 10
-	xlsxMainNS            = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-)
+const maxInsertedImageBytes = 512 << 10
 
 func decodePictureForInsert(encoded string) ([]byte, string, image.Config, error) {
 	if len(encoded) == 0 || len(encoded) > base64.StdEncoding.EncodedLen(maxInsertedImageBytes) || strings.ContainsAny(encoded, "\r\n") {
@@ -136,13 +133,13 @@ func insertDrawingInWorksheet(source []byte, id string) ([]byte, error) {
 		switch element := token.(type) {
 		case xml.StartElement:
 			depth++
-			if depth == 1 && element.Name != (xml.Name{Space: xlsxMainNS, Local: "worksheet"}) {
+			if depth == 1 && element.Name != (xml.Name{Space: spreadsheetNamespace, Local: "worksheet"}) {
 				return nil, fmt.Errorf("unsupported worksheet root")
 			}
 			if depth != 2 {
 				continue
 			}
-			if element.Name.Space != xlsxMainNS || element.Name.Local == "drawing" {
+			if element.Name.Space != spreadsheetNamespace || element.Name.Local == "drawing" {
 				return nil, fmt.Errorf("picture insertion is unavailable on a sheet with an existing drawing or extension")
 			}
 			switch element.Name.Local {
@@ -161,7 +158,7 @@ func insertDrawingInWorksheet(source []byte, id string) ([]byte, error) {
 				if after == 0 || after >= insert {
 					return nil, fmt.Errorf("worksheet has no supported insertion position")
 				}
-				item := fmt.Appendf(nil, `<drawing xmlns="%s" xmlns:r="%s" r:id="%s"/>`, xlsxMainNS, officeRelNS, id)
+				item := fmt.Appendf(nil, `<drawing xmlns="%s" xmlns:r="%s" r:id="%s"/>`, spreadsheetNamespace, officeRelNS, id)
 				return replaceValidationBytes(source, insert, insert, item), nil
 			}
 			depth--
