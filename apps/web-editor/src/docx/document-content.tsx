@@ -8,7 +8,7 @@ import type { PasteMode, ClipboardParagraph } from './clipboard';
 import { continuousInput } from './continuous-input';
 import type { TextSelection } from './selection';
 import { validateRunText } from './validation';
-import type { ActivityEntry } from '../ui/activity';
+import type { VisibleDocumentChange } from './paragraphs';
 import { printPaperFor } from './print-layout';
 import { ObjectPreview } from './document-objects';
 import { scopedDocumentURL } from '../transport/document-scope';
@@ -45,7 +45,7 @@ export function layoutPreviewPages(pages:PageGroup[], sections:SectionInfo[]|und
   return previewPageLayout(pages.map(page=>page.sectionId===undefined?undefined:byId.get(page.sectionId)),evenAndOddHeaders);
 }
 
-export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, ActivityEntry>; selected?: ActivityEntry; onChangeSelect: (entry: ActivityEntry) => void; onFocusRun: (run: Run) => void }) {
+export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
   let editor!: HTMLDivElement;
   const inputLocked = () => props.saving || Boolean(props.readOnly);
   const [notice, setNotice] = createSignal('');
@@ -145,13 +145,13 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     </div>
     <Show when={p.columnBreakAfter}><span contentEditable={false} data-docx-print-hide data-docx-column-break
       class="my-1 block select-none border-t border-dashed border-slate-300 pt-1 text-xs text-slate-600">단 나눔</span></Show>
-    <Show when={props.changes.get(key)}>{(entry) => <button contentEditable={false} type="button" class="editor-action change-marker" aria-label={t('viewAI', { location: localizeMessage(entry().location ?? '') })} aria-expanded={props.selected?.documentChange?.key === key}
+    <Show when={props.changes.get(key)}>{(entry) => <button contentEditable={false} type="button" class="editor-action change-marker" aria-label={t('viewAI', { location: localizeMessage(entry().location ?? '') })} aria-expanded={props.selected?.key === key}
       onClick={() => props.onChangeSelect(entry())}>AI</button>}</Show>
-    <Show when={props.selected?.documentChange?.key === key ? props.selected : undefined}>{(entry) =>
+    <Show when={props.selected?.key === key ? props.selected : undefined}>{(entry) =>
       <div contentEditable={false} data-docx-print-hide class="mt-3 space-y-2 rounded-md border border-teal-200 bg-teal-50 p-3 text-sm leading-6 text-stone-800" role="region" aria-label={t('aiChangesBeforeAndAfter')}>
         <p class="font-semibold text-teal-900">{t('aiRevision', { revision: entry().revision! })}</p>
-        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('before')}</span><del>{entry().documentChange?.before || t('emptyText')}</del></p>
-        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('after')}</span>{entry().documentChange?.after || t('emptyText')}</p>
+        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('before')}</span><del>{entry().before || t('emptyText')}</del></p>
+        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('after')}</span>{entry().after || t('emptyText')}</p>
       </div>}
     </Show>
   </section>;

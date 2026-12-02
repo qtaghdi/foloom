@@ -51,20 +51,65 @@ function restoreAcrossTextRuns(source: Paragraph, target: Paragraph, point: Text
   return null;
 }
 
-export function compareParagraphs(previous: Snapshot, next: Snapshot, textOnly = false) {
+function paragraphText(paragraph: Paragraph): string {
+  return paragraph.runs.map(run => run.text).join('');
+}
+
+// Text used to confirm a later location stays in the document preview only.
+const maximumRelocatableText = 8192;
+const excerpt = (value: string) => value.length > 280 ? value.slice(0, 280) + '…' : value;
+
+export type ParagraphChange = {
+  key: string;
+  label: string;
+  anchor?: string;
+  before: string;
+  after: string;
+  resultText?: string;
+};
+
+export type DocumentChangePreview = ParagraphChange & { session: string; revision: number };
+export type VisibleDocumentChange = Pick<ParagraphChange, 'key' | 'before' | 'after'> & { id: string; location: string; revision: number };
+
+export function indexParagraphs(snapshot: Snapshot | undefined) {
+  type Entry = ReturnType<typeof paragraphs>[number];
+  const byKey = new Map<string, Entry>();
+  const byAnchor = new Map<string, Entry | undefined>();
+  for (const entry of snapshot ? paragraphs(snapshot) : []) {
+    byKey.set(entry.key, entry);
+    const anchor = entry.paragraph.anchor;
+    if (anchor) byAnchor.set(anchor, byAnchor.has(anchor) ? undefined : entry);
+  }
+  return { byKey, byAnchor };
+}
+
+export function resolveParagraphChange(snapshot: Snapshot, preview: DocumentChangePreview,
+  index = indexParagraphs(snapshot)): { key: string; label: string } | undefined {
+  if (preview.session !== snapshot.id || preview.revision > snapshot.revision) return;
+  if (preview.revision === snapshot.revision) {
+    const entry = index.byKey.get(preview.key);
+    if (entry && entry.paragraph.anchor === preview.anchor) return entry;
+    return;
+  }
+  if (!preview.anchor || preview.resultText === undefined) return;
+  const entry = index.byAnchor.get(preview.anchor);
+  if (entry && paragraphText(entry.paragraph) === preview.resultText) return entry;
+}
+
+export function compareParagraphs(previous: Snapshot, next: Snapshot, textOnly = false): ParagraphChange[] {
   if (previous.id !== next.id || next.revision !== previous.revision + 1) return [];
   const before = paragraphs(previous), after = paragraphs(next);
-  const beforeByAnchor = new Map(before.flatMap(entry => entry.paragraph.anchor ? [[entry.paragraph.anchor,entry] as const]:[]));
+  const beforeByAnchor = new Map(before.flatMap(entry => entry.paragraph.anchor ? [[entry.paragraph.anchor, entry] as const] : []));
   const sameTopology = textOnly && before.length === after.length &&
-    before.every((entry,index)=>entry.key===after[index]!.key);
-  const preview = (value:string) => value.length>280 ? `${value.slice(0,280)}…`:value;
-  return after.flatMap((entry,index)=>{
-    const anchor=entry.paragraph.anchor;
-    const old=anchor ? beforeByAnchor.get(anchor) : sameTopology ? before[index] : undefined;
-    if(!old)return [];
-    const oldText=old.paragraph.runs.map(run=>run.text).join('');
-    const newText=entry.paragraph.runs.map(run=>run.text).join('');
-    if(oldText===newText)return [];
-    return [{key:entry.key,anchor,label:entry.label,before:preview(oldText),after:preview(newText)}];
+    before.every((entry, index) => entry.key === after[index]!.key);
+  return after.flatMap((entry, index) => {
+    const anchor = entry.paragraph.anchor;
+    const old = anchor ? beforeByAnchor.get(anchor) : sameTopology ? before[index] : undefined;
+    if (!old) return [];
+    const oldText = paragraphText(old.paragraph);
+    const newText = paragraphText(entry.paragraph);
+    if (oldText === newText) return [];
+    return [{ key: entry.key, anchor, label: entry.label, before: excerpt(oldText), after: excerpt(newText),
+      resultText: anchor && newText.length <= maximumRelocatableText ? newText : undefined }];
   });
 }

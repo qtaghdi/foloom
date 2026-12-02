@@ -37,7 +37,7 @@ import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
 import { DocumentRepeatToolbar } from './document-repeat-toolbar';
 import { DocumentSmartArtToolbar } from './document-smartart-toolbar';
-import { paragraphs, restoreAnchoredPoint } from './paragraphs';
+import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, type VisibleDocumentChange } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
 
@@ -54,7 +54,7 @@ export function DocumentApp() {
   ] as const;
   const [showTools, setShowTools] = createSignal(false);
   const [toolGroup,setToolGroup] = createSignal<(typeof toolGroups)[number]['id']>();
-  const { state, view, activity } = createDocumentView();
+  const { state, view, activity, paragraphPreviews } = createDocumentView();
   const protection = () => state().snapshot?.protection;
   const protectionMessages = {
     readOnly: 'docxProtectionReadOnly',
@@ -84,34 +84,32 @@ export function DocumentApp() {
     };
   };
   const [structuralDraft, setStructuralDraft] = createSignal(false);
-  const [selectedChange, setSelectedChange] = createSignal<ActivityEntry>();
-  const anchors=createMemo(()=>{
-    const snapshot=state().snapshot;
-    return new Map(snapshot?paragraphs(snapshot).flatMap(entry=>entry.paragraph.anchor?[[entry.paragraph.anchor,entry.key] as const]:[]):[]);
-  });
-  const resolvedEntry=(entry:ActivityEntry|undefined):ActivityEntry|undefined=>{
-    const change=entry?.documentChange,snapshot=state().snapshot;
-    if(structuralDraft()||!entry||!change||!snapshot||change.session!==snapshot.id)return;
-    const key=change.anchor?anchors().get(change.anchor):entry.revision===snapshot.revision?change.key:undefined;
-    return key===undefined?undefined:{...entry,documentChange:{...change,key}};
+  const [selectedChange, setSelectedChange] = createSignal<string>();
+  const currentParagraphs = createMemo(() => indexParagraphs(state().snapshot));
+  const resolveChange = (id: string | undefined): VisibleDocumentChange | undefined => {
+    const snapshot = state().snapshot;
+    if (!id || !snapshot || structuralDraft()) return;
+    const preview = paragraphPreviews().get(id);
+    if (!preview) return;
+    const target = resolveParagraphChange(snapshot, preview, currentParagraphs());
+    if (target) return { id, key: target.key, location: target.label, revision: preview.revision, before: preview.before, after: preview.after };
   };
-  const canLocate=(entry:ActivityEntry)=>Boolean(resolvedEntry(entry));
-  const changes=createMemo(()=>{
-    const latest=new Map<string,ActivityEntry>();
-    for(const entry of activity.entries()){
-      const resolved=resolvedEntry(entry),key=resolved?.documentChange?.key;
-      if(resolved&&key!==undefined&&!latest.has(key))latest.set(key,resolved);
+  const canLocate = (entry: ActivityEntry) => Boolean(resolveChange(entry.id));
+  const changes = createMemo(() => {
+    const latest = new Map<string, VisibleDocumentChange>();
+    for (const entry of activity.entries()) {
+      const resolved = resolveChange(entry.id);
+      if (resolved && !latest.has(resolved.key)) latest.set(resolved.key, resolved);
     }
     return latest;
   });
-  const locate=(entry:ActivityEntry)=>{
-    const resolved=resolvedEntry(entry);
-    if(!resolved)return;
-    if(window.matchMedia('(max-width: 640px)').matches)activity.toggle();
-    setSelectedChange(entry);
-    queueMicrotask(()=>{
-      const current=resolvedEntry(entry);
-      if(current)document.getElementById(`docx-paragraph-${current.documentChange!.key}`)?.focus();
+  const locate = (entry: ActivityEntry) => {
+    if (!resolveChange(entry.id)) return;
+    if (window.matchMedia('(max-width: 640px)').matches) activity.toggle();
+    setSelectedChange(entry.id);
+    queueMicrotask(() => {
+      const current = resolveChange(entry.id);
+      if (current) document.getElementById(`docx-paragraph-${current.key}`)?.focus();
     });
   };
   const paragraphSplitPending = () => { state().snapshot; draftVersion(); return controller.pendingParagraphSplit(); };
@@ -557,7 +555,7 @@ export function DocumentApp() {
       <div class="docx-preview mx-auto" style={paperStyle()}>
       <article id="document-content" aria-label={t('docxBodyAndTableEditor')} aria-busy={!state().snapshot} class="space-y-5 text-[11pt] leading-[1.35] text-stone-900" tabindex={-1}>
         <Show when={state().snapshot}>{(snapshot) => <DocumentContent pages={pages()} layout={pageLayout()} onHistory={restoreHistory} pasteMode={pasteMode()} onPasteRich={(selection, paragraphs) => { const changed=controller.pasteRich(selection,paragraphs);if(changed)setDraftVersion(v=>v+1);return changed; }} richSelection={selection=>controller.richSelection(selection)} snapshot={snapshot()} readOnly={Boolean(protection())} saving={state().saving||paragraphSplitPending()} changes={changes()}
-          selected={resolvedEntry(selectedChange())}
+          selected={resolveChange(selectedChange())}
           onListLevel={(selection,delta)=>{const changed=controller.changeListLevel(selection,delta);if(changed)setDraftVersion(v=>v+1);return changed;}}
           onRange={(selection, text, inline) => { const changed = controller.replaceSelection(selection, text, inline); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onDelete={(selection, direction, word) => { const changed = controller.deleteSelection(selection, direction, word); if (changed) setDraftVersion(v => v + 1); return changed; }}
@@ -568,7 +566,7 @@ export function DocumentApp() {
             return staged;
           }}
           onStructure={(action, id, start, end, insertion) => { const changed = controller.changeStructure(action, id, start, end, insertion); if (changed) setDraftVersion(v => v + 1); return changed; }}
-          onFocusRun={setFocusedRun} onChangeSelect={(entry) => setSelectedChange(selectedChange()?.id === entry.id ? undefined : entry)} onEdit={(operation, selection) => { controller.edit(operation, selection); setDraftVersion((version) => version + 1); }}/>}</Show>
+          onFocusRun={setFocusedRun} onChangeSelect={(entry) => setSelectedChange(selectedChange() === entry.id ? undefined : entry.id)} onEdit={(operation, selection) => { controller.edit(operation, selection); setDraftVersion((version) => version + 1); }}/>}</Show>
       </article>
       <details class="mt-2 rounded-md px-2 py-2 text-xs leading-6 text-stone-600">
         <summary class="editor-action min-h-11 w-fit rounded px-1 py-2 font-medium">{t('editingSupportAndPreservation')}</summary>
