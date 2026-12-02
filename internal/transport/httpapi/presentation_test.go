@@ -134,6 +134,22 @@ func TestPresentationWorkspaceAndMCP(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 
+	authoring.BaseRevision = authored.Revision
+	authoring.Operations[0].Authoring = &pptx.SlideObjectEdit{Add: &pptx.ObjectAddition{Kind: "picture",
+		Base64:   "iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAIAAADmAupWAAAAS0lEQVR4nO3PAQkAIBDAQGsY2g5GNYawP1iA3drnjmp9PwAGBgYGBgYeE3A94HrA9YDrAdcDrgdcD7gecD3gesD1gOsB1wOuB1zvAbpZ6+Lh26exAAAAAElFTkSuQmCC",
+		Geometry: pptx.Geometry{X: 360000, Y: 360000, CX: 1800000, CY: 900000}}}
+	if result := call("apply_pptx_operations", authoring); result.IsError {
+		t.Fatalf("MCP picture authoring: %+v", result)
+	}
+	w = request("GET", "/api/pptx"+scoped, "", nil, true)
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &authored) != nil || authored.Revision != 9 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	last := authored.Slides[0].Objects[len(authored.Slides[0].Objects)-1]
+	if last.Kind != "picture" || !last.AspectLocked || last.Authoring == nil || !last.Authoring.Delete {
+		t.Fatalf("expected native picture: %+v", last)
+	}
+
 	w = request("DELETE", "/api/documents/"+opened.ID, "", nil, true)
 	if w.Code != http.StatusNoContent {
 		t.Fatal(w.Code, w.Body.String())

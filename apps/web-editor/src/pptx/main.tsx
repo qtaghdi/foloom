@@ -312,7 +312,7 @@ function PresentationEditor() {
                 </Show>
               </div>
               <Show when={!deck().readOnly && deck().slideSize}>{size =>
-                <AddSlideObject disabled={busy() || dirty()} geometry={defaultObjectPosition(size())} onChange={authorObject}/>
+                <AddSlideObject disabled={busy() || dirty()} geometry={defaultObjectPosition(size())} identity={`${deck().revision}:${currentSlide()}`} onChange={authorObject}/>
               }</Show>
               <Show when={deck().slideSize} fallback={<p class="presentation-no-size">{t('slideLayoutUnavailable')}</p>}>{size =>
                 <Show when={slide()} keyed>{visible =>

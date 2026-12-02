@@ -4,7 +4,7 @@ const geometrySchema = z.object({ x: z.number().int(), y: z.number().int(), cx: 
 const textStyleSchema = z.object({ size: z.number().int().min(6).max(72), bold: z.boolean(), italic: z.boolean() });
 export type TextStyle = z.infer<typeof textStyleSchema>;
 const authoringSchema = z.object({
-  kind: z.enum(['textBox', 'rectangle', 'ellipse']),
+  kind: z.enum(['textBox', 'rectangle', 'ellipse', 'picture']),
   delete: z.boolean(),
   forward: z.boolean(),
   back: z.boolean(),

@@ -11,17 +11,18 @@ import (
 )
 
 type SlideObjectEdit struct {
-	Add    *ObjectAddition  `json:"add,omitempty" jsonschema:"Insert a native text box, rectangle, or ellipse"`
+	Add    *ObjectAddition  `json:"add,omitempty" jsonschema:"Insert a native text box, rectangle, ellipse, or embedded PNG/JPEG picture"`
 	Delete uint32           `json:"delete,omitempty" jsonschema:"ID of a supported object to remove"`
 	Format *ObjectTextEdit  `json:"format,omitempty" jsonschema:"Object ID and direct text formatting"`
 	Move   *ObjectOrderEdit `json:"move,omitempty" jsonschema:"Move a supported object one step forward or backward in the drawing order"`
 }
 
 type ObjectAddition struct {
-	Kind     string     `json:"kind" jsonschema:"textBox, rectangle, or ellipse"`
+	Kind     string     `json:"kind" jsonschema:"textBox, rectangle, ellipse, or picture"`
 	Name     string     `json:"name,omitempty" jsonschema:"Optional descriptive name"`
 	Text     string     `json:"text,omitempty" jsonschema:"One paragraph of plain text"`
 	Geometry Geometry   `json:"geometry" jsonschema:"Object position and size in EMU"`
+	Base64   string     `json:"base64,omitempty" jsonschema:"Picture only. PNG or JPEG bytes in base64 without a data URI prefix, up to 512 KiB decoded"`
 	Style    *TextStyle `json:"style,omitempty" jsonschema:"Optional direct text formatting"`
 }
 
@@ -50,6 +51,8 @@ type ObjectAuthoring struct {
 }
 
 type canvasMember struct {
+	picture    bool
+	embedID    string
 	span       textRun
 	style      textRun
 	styleValue *TextStyle
@@ -120,7 +123,8 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 				case element.Name == (xml.Name{Space: presentationNS, Local: "extLst"}):
 					tail = start
 				case element.Name.Space == presentationNS && slices.Contains(shapeMemberNames, element.Name.Local):
-					current = &canvasMember{span: textRun{start: start}, blocked: element.Name.Local != "sp"}
+					current = &canvasMember{span: textRun{start: start}, picture: element.Name.Local == "pic",
+						blocked: element.Name.Local != "sp" && element.Name.Local != "pic"}
 				case element.Name != (xml.Name{Space: presentationNS, Local: "nvGrpSpPr"}) &&
 					element.Name != (xml.Name{Space: presentationNS, Local: "grpSpPr"}):
 					// Retain the position of alternate or extension content.
@@ -131,9 +135,23 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 				continue
 			}
 			switch {
-			case samePath(stack[4:], presentationNS, "nvSpPr", presentationNS, "cNvPr"):
+			case samePath(stack[4:], presentationNS, "nvSpPr", presentationNS, "cNvPr"),
+				samePath(stack[4:], presentationNS, "nvPicPr", presentationNS, "cNvPr"):
 				current.id = objectID(element)
-				current.blocked = current.blocked || len(element.Attr) != 2
+				for _, attribute := range element.Attr {
+					if attribute.Name.Space != "" || !slices.Contains([]string{"id", "name", "descr", "title"}, attribute.Name.Local) {
+						current.blocked = true
+					}
+				}
+			case samePath(stack[4:], presentationNS, "blipFill", drawingNS, "blip"):
+				for _, attribute := range element.Attr {
+					if attribute.Name == (xml.Name{Space: officeRelNS, Local: "embed"}) {
+						current.embedID = attribute.Value
+					}
+					if attribute.Name == (xml.Name{Space: officeRelNS, Local: "link"}) {
+						current.blocked = true
+					}
+				}
 			case samePath(stack[4:], presentationNS, "nvSpPr", presentationNS, "cNvSpPr"):
 				current.textBox = activeLock(element, "txBox")
 			case samePath(stack[4:], presentationNS, "spPr", drawingNS, "prstGeom"):
@@ -150,7 +168,7 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 			default:
 				// An unknown descendant may carry references or media. Permit only
 				// explicitly understood shape children for structural edits.
-				if !primitiveChild(stack[4:]) {
+				if !primitiveChild(stack[4:]) && !(current.picture && pictureChild(stack[4:])) {
 					current.extensions = true
 				}
 			}
@@ -258,7 +276,16 @@ func readDirectStyle(element xml.StartElement) *TextStyle {
 }
 
 func (member canvasMember) kind() string {
-	if member.blocked || member.extensions || member.paragraphs != 1 || member.runs != 1 {
+	if member.blocked || member.extensions {
+		return ""
+	}
+	if member.picture {
+		if member.embedID != "" && member.preset == "rect" {
+			return "picture"
+		}
+		return ""
+	}
+	if member.paragraphs != 1 || member.runs != 1 {
 		return ""
 	}
 	switch {
@@ -319,7 +346,7 @@ func objectAdditionXML(id uint32, addition ObjectAddition) (string, error) {
 	if addition.Style != nil {
 		style = *addition.Style
 	}
-	if id == 0 || !validGeometry(addition.Geometry) || !validText(addition.Text) || !validText(addition.Name) ||
+	if id == 0 || addition.Base64 != "" || !validGeometry(addition.Geometry) || !validText(addition.Text) || !validText(addition.Name) ||
 		len(addition.Name) > 512 || !validateTextStyle(style) {
 		return "", fmt.Errorf("개체 이름, 위치, 크기 또는 글자 서식을 확인하세요")
 	}
@@ -373,6 +400,9 @@ func slideAuthoringCandidate(data []byte, slide slidePart, edit SlideObjectEdit)
 	}
 	var patches []textRun
 	if edit.Add != nil {
+		if edit.Add.Kind == "picture" {
+			return addEmbeddedPicture(archive, slide.name, body, tree, *edit.Add)
+		}
 		markup, err := objectAdditionXML(tree.next, *edit.Add)
 		if err != nil {
 			return nil, err
@@ -386,6 +416,12 @@ func slideAuthoringCandidate(data []byte, slide slidePart, edit SlideObjectEdit)
 	}
 	if len(patches) == 0 {
 		return nil, nil
+	}
+	if edit.Delete != 0 {
+		index := slices.IndexFunc(tree.members, func(member canvasMember) bool { return member.id == edit.Delete })
+		if index >= 0 && tree.members[index].picture {
+			return deleteEmbeddedPicture(archive, slide.name, body, tree.members[index])
+		}
 	}
 	return rewrite(data, map[string][]textRun{slide.name: patches})
 }
