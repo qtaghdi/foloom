@@ -169,7 +169,7 @@ func (s *Session) snapshot() Snapshot {
 				objects[j].Authoring = &clone
 			}
 		}
-		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects}
+		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects, Background: slide.background}
 		if len(slide.notes.runs) > 0 {
 			notes := &SpeakerNotes{Runs: make([]string, len(slide.notes.runs)), Editable: slide.notes.editable && !s.signed}
 			for j, run := range slide.notes.runs {

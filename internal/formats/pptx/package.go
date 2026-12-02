@@ -21,10 +21,11 @@ const (
 )
 
 type Slide struct {
-	Number  int           `json:"number"`
-	Runs    []string      `json:"runs"`
-	Objects []Object      `json:"objects"`
-	Notes   *SpeakerNotes `json:"notes,omitempty"`
+	Number     int           `json:"number"`
+	Runs       []string      `json:"runs"`
+	Objects    []Object      `json:"objects"`
+	Notes      *SpeakerNotes `json:"notes,omitempty"`
+	Background string        `json:"background,omitempty"`
 }
 type textRun struct {
 	start, end int
@@ -32,10 +33,11 @@ type textRun struct {
 	raw        bool
 }
 type slidePart struct {
-	name    string
-	runs    []textRun
-	objects []objectPart
-	notes   notesPart
+	name       string
+	runs       []textRun
+	objects    []objectPart
+	notes      notesPart
+	background string
 }
 
 type packageMetadata struct {
@@ -121,7 +123,7 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		if count > 12000 {
 			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
 		}
-		slides = append(slides, slidePart{name: name, runs: runs, objects: objects})
+		slides = append(slides, slidePart{name: name, runs: runs, objects: objects, background: directSlideBackground(data)})
 	}
 	attachSpeakerNotes(parts, slides)
 	return reader, slides, packageMetadata{signed: signed, size: size, layouts: loadRegisteredLayouts(parts, main)}, nil

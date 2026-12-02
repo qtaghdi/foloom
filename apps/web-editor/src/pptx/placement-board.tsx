@@ -44,6 +44,7 @@ export function PlacementBoard(props: {
   size: SlideSize;
   objects: SlideObject[];
   editable: boolean;
+  background?: string;
   selectedID: number | undefined;
   label: (object: SlideObject) => string;
   geometry: (object: SlideObject) => Geometry;
@@ -112,6 +113,7 @@ export function PlacementBoard(props: {
 
   return <div class="presentation-board">
     <div ref={canvas} class="presentation-canvas" role="group" aria-label={t('slideLayout')} aria-describedby="placement-help" style={{
+      'background-color': props.background,
       'aspect-ratio': `${props.size.widthEmu} / ${props.size.heightEmu}`,
       'max-width': `min(42rem, ${Math.max(8, 27 * props.size.widthEmu / props.size.heightEmu)}rem)`,
     }}>

@@ -5,7 +5,7 @@ import { buttonClass as button } from '../ui/editor-chrome';
 import { SlidePreview, type SlideSize } from './slide-preview';
 import type { SlideObject } from './placement-types';
 
-type PresentedSlide = { number: number; runs: string[]; objects: SlideObject[]; notes?: { runs: string[] } };
+type PresentedSlide = { number: number; runs: string[]; objects: SlideObject[]; background?: string; notes?: { runs: string[] } };
 
 export function PresentationMode(props: {
   slides: PresentedSlide[];
@@ -115,7 +115,7 @@ export function PresentationMode(props: {
   const stage = () => <Show when={slide()} keyed>{item =>
     <article class="presentation-mode-slide" aria-label={t('slideNumber', { number: index() + 1 })}>
       <Show when={props.size}>{size =>
-        <SlidePreview size={size()} objects={item.objects}
+        <SlidePreview size={size()} objects={item.objects} background={item.background}
           text={run => item.runs[run - 1] ?? ''}
           picture={id => props.picture(item.number, id)} audience/>
       }</Show>

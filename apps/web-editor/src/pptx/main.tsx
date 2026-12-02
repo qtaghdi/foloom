@@ -24,7 +24,7 @@ const snapshotSchema = z.object({
   layouts: z.array(z.object({ id: z.number().int().positive(), name: z.string().optional(),
     type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
-  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional() })),
+  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), background: z.string().regex(/^#[0-9A-F]{6}$/).optional(), notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional() })),
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
@@ -328,7 +328,7 @@ function PresentationEditor() {
                 const item = () => deck().slides[number - 1];
                 return <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
                   <Show when={deck().slideSize && item()}>{itemPreview =>
-                    <SlidePreview size={deck().slideSize!} objects={itemPreview().objects}
+                    <SlidePreview size={deck().slideSize!} objects={itemPreview().objects} background={itemPreview().background}
                       text={run => itemPreview().runs[run - 1] ?? ''} picture={id => pictureURL(deck().revision, number, id)}/>
                   }</Show>
                   <span class="presentation-slide-label">
@@ -359,7 +359,7 @@ function PresentationEditor() {
               }</Show>
               <Show when={deck().slideSize} fallback={<p class="presentation-no-size">{t('slideLayoutUnavailable')}</p>}>{size =>
                 <Show when={slide()} keyed>{visible =>
-                  <PlacementBoard size={size()} objects={visible.objects} editable={!busy() && !deck().readOnly}
+                  <PlacementBoard size={size()} objects={visible.objects} background={visible.background} editable={!busy() && !deck().readOnly}
                     selectedID={selectedObject()} label={objectLabel} geometry={geometryValue}
                     text={run => textValue(run, visible.runs[run - 1] ?? '')}
                     picture={id => pictureURL(deck().revision, visible.number, id)} onSelect={setSelectedObject} onChange={stageGeometry}/>
