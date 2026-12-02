@@ -810,7 +810,8 @@ snapshot의 `sections`는 최대 128개 구역의 현재 리비전 ID, 본문 bl
 `update_section` operation은 `sectionId`와 `section`을 받습니다. 용지 폭·높이는
 2000~50000 twip, 방향은 portrait/landscape, 여백은 0 이상이며 내용 영역은
 최소 1200 twip입니다. 단 수는 1~12, 간격은 0~14400 twip이고 각 단에 최소
-240 twip을 남겨야 합니다. 나누기는 nextPage, continuous, evenPage, oddPage,
+240 twip을 남겨야 합니다. 용지 폭이나 좌우 여백만 바꾸는 요청에도 이미 저장된
+같은 폭 단의 수와 간격을 반영해 공간을 검증합니다. 나누기는 nextPage, continuous, evenPage, oddPage,
 nextColumn을 사용합니다. 생략한 속성, 머리글·바닥글 참조, 쪽 번호와 custom
 속성은 변경하지 않습니다. 기존 서로 다른 폭의 단과 변경 추적 구역은 보호합니다.
 
