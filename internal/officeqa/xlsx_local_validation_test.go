@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/qtaghdi/foloom/internal/formats/xlsx"
@@ -60,7 +61,7 @@ func TestCalcResavesSheetScopedValidationName(t *testing.T) {
 	const filter = "xlsx:Calc MS Excel 2007 XML"
 	native := resaveWithLibreOffice(t, executable, source, filter)
 	book := openWorkbook(t, native)
-	assertRule := func(book *xlsx.Session, sheet, formula, name, srcSheet, ref string, options ...string) {
+	assertRule := func(book *xlsx.Session, sheet, formula, name, srcSheet, ref string, allowBlank bool, options ...string) {
 		t.Helper()
 		result, err := book.ReadRange(sheet, "B2:B3")
 		if err != nil || len(result.Validations) != 1 {
@@ -68,13 +69,18 @@ func TestCalcResavesSheetScopedValidationName(t *testing.T) {
 		}
 		rule := result.Validations[0]
 		model := rule.NamedList
-		if rule.Formula1 != formula || model == nil || model.Name != name || model.Sheet != srcSheet ||
+		// Calc may write a name local to this sheet with or without its
+		// sheet qualifier. Both spellings must still resolve to this source.
+		localFormula := "'" + strings.ReplaceAll(sheet, "'", "''") + "'!" + name
+		correctFormula := rule.Formula1 == formula || formula == localFormula && rule.Formula1 == name
+		if !correctFormula || rule.Type != "list" || !rule.ShowErrorMessage || rule.AllowBlank != allowBlank ||
+			model == nil || model.Name != name || model.Sheet != srcSheet ||
 			model.Range != ref || !slices.Equal(model.Options, options) {
 			t.Fatalf("unexpected rule on %s: %+v (%+v)", sheet, rule, model)
 		}
 	}
-	assertRule(book, localSheet, "'Local Entry'!TeamChoices", "TeamChoices", localSheet, "$H$1:$H$2", "Local A", "Local B")
-	assertRule(book, otherSheet, "TeamChoices", "TeamChoices", globalSource, "$A$1:$A$2", "Global A", "Global B")
+	assertRule(book, localSheet, "'Local Entry'!TeamChoices", "TeamChoices", localSheet, "$H$1:$H$2", false, "Local A", "Local B")
+	assertRule(book, otherSheet, "TeamChoices", "TeamChoices", globalSource, "$A$1:$A$2", false, "Global A", "Global B")
 	denied := func(operation xlsx.Operation) {
 		t.Helper()
 		before, revision := documentBytes(t, native), book.Snapshot().Revision
@@ -96,7 +102,7 @@ func TestCalcResavesSheetScopedValidationName(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	assertRule(book, localSheet, "'Local Entry'!TeamChoices", "TeamChoices", localSheet, "$H$1:$H$2", "Local A", "Local C")
+	assertRule(book, localSheet, "'Local Entry'!TeamChoices", "TeamChoices", localSheet, "$H$1:$H$2", false, "Local A", "Local C")
 
 	replace := xlsx.Operation{Type: "set_data_validation", Sheet: localSheet, Range: "B2:B3",
 		Validation: &xlsx.ValidationRule{Type: "list", SourceName: "LocalOnly", AllowBlank: true}}
@@ -105,7 +111,7 @@ func TestCalcResavesSheetScopedValidationName(t *testing.T) {
 	denied(unsupported)
 	original := documentBytes(t, native)
 	applyWorkbook(t, book, replace)
-	assertRule(book, localSheet, "LocalOnly", "LocalOnly", localSheet, "$J$2:$K$2", "Left", "Right")
+	assertRule(book, localSheet, "LocalOnly", "LocalOnly", localSheet, "$J$2:$K$2", true, "Left", "Right")
 	before, after := xlsxZIPParts(t, original), xlsxZIPParts(t, documentBytes(t, native))
 	if len(before) != len(after) || bytes.Equal(before["xl/worksheets/sheet1.xml"], after["xl/worksheets/sheet1.xml"]) {
 		t.Fatal("rule replacement changed the part inventory or missed the worksheet")
@@ -127,10 +133,20 @@ func TestCalcResavesSheetScopedValidationName(t *testing.T) {
 	denied(set(localSheet, "B2", "Local C"))
 	applyWorkbook(t, book, set(localSheet, "B2", "Right"))
 
-	reopened := openWorkbook(t, resaveWithLibreOffice(t, executable, native, filter))
-	assertRule(reopened, localSheet, "'Local Entry'!LocalOnly", "LocalOnly", localSheet, "$J$2:$K$2", "Left", "Right")
-	assertRule(reopened, otherSheet, "TeamChoices", "TeamChoices", globalSource, "$A$1:$A$2", "Global A", "Global B")
+	finalCopy := resaveWithLibreOffice(t, executable, native, filter)
+	reopened := openWorkbook(t, finalCopy)
+	assertRule(reopened, localSheet, "'Local Entry'!LocalOnly", "LocalOnly", localSheet, "$J$2:$K$2", true, "Left", "Right")
+	assertRule(reopened, otherSheet, "TeamChoices", "TeamChoices", globalSource, "$A$1:$A$2", false, "Global A", "Global B")
 	checkCell(t, reopened, localSheet, "B2", "Right")
 	checkCell(t, reopened, otherSheet, "B2", "Global A")
 	checkCell(t, reopened, otherSheet, "C6", "Unrelated")
+	beforeResaved, revision := documentBytes(t, finalCopy), reopened.Snapshot().Revision
+	if _, err := reopened.Apply(revision, "office-qa", []xlsx.Operation{
+		set(localSheet, "B2", "Global A"),
+	}); !errors.Is(err, xlsx.ErrDataValidation) || reopened.Snapshot().Revision != revision ||
+		!bytes.Equal(beforeResaved, documentBytes(t, finalCopy)) {
+		t.Fatalf("the resaved local stop rule didn't reject an unrelated option without a write: %v", err)
+	}
+	applyWorkbook(t, reopened, xlsx.Operation{Type: "set_cell", Sheet: localSheet, Cell: "B2"})
+	checkCell(t, reopened, localSheet, "B2", "")
 }
