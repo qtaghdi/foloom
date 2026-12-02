@@ -52,7 +52,7 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [XLSX 같은 시트 참조 목록 #361](https://github.com/qtaghdi/foloom/issues/361) | Chrome 390px에서 A2:A4에 H2:H4를 연결하고 목록에 있는 값과 없는 값을 각각 검사했습니다. Calc 사본의 절대 주소와 값이 유지됐습니다. MCP에서 원본 목록과 대상 입력을 한 번에 바꾸고 삭제된 선택을 거부했습니다. Calc가 목록에 덧붙이는 기본 연산자와 두 번째 값은 확인한 형태만 허용합니다. |
 | [XLSX 피벗 갱신 #365](https://github.com/qtaghdi/foloom/issues/365) | Chrome 390px과 MCP에서 새로 만든 보고서를 갱신해 새 그룹과 합계 57을 확인했고 Calc에서 재저장했습니다. 관련 없는 패키지, 확인되지 않은 보고서 및 원본을 보호합니다. 의존 수식의 이전 표시값과 오래된 브라우저 필드 선택도 검사했습니다. |
 | [DOCX 날짜 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome과 MCP에서 `yyyy.MM.dd`와 `MM/dd/yyyy`를 생성하고 값을 수정했습니다. Writer 재저장에서 날짜·형식이 유지됐고 Foloom에서 수정과 실행 취소를 확인했습니다. |
-| [PPTX 테마·마스터 #373 #388](https://github.com/qtaghdi/foloom/issues/373) | Impress와 Chrome에서 테마 색을 상속하는 배경을 확인했습니다. 등록된 마스터의 직접 단색 배경을 바꾸면 상속하는 장에 반영됐고 직접 지정한 레이아웃은 유지됐습니다. MCP에서 오래된 리비전·기존 색 불일치를 거부했으며 실행 취소로 원본을 복원했습니다. |
+| [PPTX 테마·마스터 #373 #388](https://github.com/qtaghdi/foloom/issues/373) | Impress와 Chrome에서 테마 색을 상속하는 배경을 확인했습니다. 등록된 마스터의 직접 단색 배경이나 단일 마스터의 테마 강조색을 바꾸면 상속하는 장에 반영됐고 직접 지정한 레이아웃은 유지됐습니다. Impress 재저장에서 색이 유지됐고 공유 테마 쓰기는 거부됐습니다. MCP에서 오래된 리비전·기존 색 불일치를 거부했으며 실행 취소로 원본을 복원했습니다. |
 
 ## 남은 기능과 환경
 
