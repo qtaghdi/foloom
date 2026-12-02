@@ -188,8 +188,13 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 				continue
 			}
 			for _, run := range block.Paragraph.Runs {
-				if run.Object != nil && run.Object.RepeatSection != nil {
-					repeat := run.Object.RepeatSection
+				if run.Object == nil {
+					continue
+				}
+				if run.Object.Kind == "math" {
+					run.Object.DeleteEditable = false
+				}
+				if repeat := run.Object.RepeatSection; repeat != nil {
 					repeat.Editable, repeat.StructuralEditable = false, false
 				}
 			}
