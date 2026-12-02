@@ -36,21 +36,29 @@ type Range struct {
 	HiddenRows            []int                     `json:"hiddenRows,omitempty"`
 }
 
+type NamedValidationList struct {
+	Name    string   `json:"name"`
+	Sheet   string   `json:"sheet"`
+	Range   string   `json:"range"`
+	Options []string `json:"options"`
+}
+
 type DataValidation struct {
-	Range            string `json:"range"`
-	Type             string `json:"type"`
-	Operator         string `json:"operator,omitempty"`
-	Formula1         string `json:"formula1,omitempty"`
-	Formula2         string `json:"formula2,omitempty"`
-	AllowBlank       bool   `json:"allowBlank,omitempty"`
-	ShowDropDown     bool   `json:"showDropDown,omitempty"`
-	ShowErrorMessage bool   `json:"showErrorMessage,omitempty"`
-	Error            string `json:"error,omitempty"`
-	ErrorTitle       string `json:"errorTitle,omitempty"`
-	ShowInputMessage bool   `json:"showInputMessage,omitempty"`
-	Prompt           string `json:"prompt,omitempty"`
-	PromptTitle      string `json:"promptTitle,omitempty"`
-	Date1904         bool   `json:"date1904,omitempty"`
+	NamedList        *NamedValidationList `json:"namedList,omitempty"`
+	Range            string               `json:"range"`
+	Type             string               `json:"type"`
+	Operator         string               `json:"operator,omitempty"`
+	Formula1         string               `json:"formula1,omitempty"`
+	Formula2         string               `json:"formula2,omitempty"`
+	AllowBlank       bool                 `json:"allowBlank,omitempty"`
+	ShowDropDown     bool                 `json:"showDropDown,omitempty"`
+	ShowErrorMessage bool                 `json:"showErrorMessage,omitempty"`
+	Error            string               `json:"error,omitempty"`
+	ErrorTitle       string               `json:"errorTitle,omitempty"`
+	ShowInputMessage bool                 `json:"showInputMessage,omitempty"`
+	Prompt           string               `json:"prompt,omitempty"`
+	PromptTitle      string               `json:"promptTitle,omitempty"`
+	Date1904         bool                 `json:"date1904,omitempty"`
 }
 
 type ConditionalFormat struct {

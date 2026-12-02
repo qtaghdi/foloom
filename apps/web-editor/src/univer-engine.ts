@@ -96,7 +96,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
   private remoteHighlight: { dispose(): void } | undefined;
   private remoteHighlightTimer: number | undefined;
   private applyingRemote = false;
-  private readonly appliedValidations = new Set<string>();
+  private readonly appliedValidations = new Map<string, string>();
   private readonly appliedConditionalFormats = new Set<string>();
   private readonly objectBindings = new Map<string, SheetObjectBinding>();
 
@@ -565,7 +565,8 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     if (!worksheet) return;
     for (const validation of source.validations ?? []) {
       const key = validationKey(source.sheet, validation);
-      if (this.appliedValidations.has(key)) continue;
+      const version = JSON.stringify(validation.namedList?.options ?? null);
+      if (this.appliedValidations.get(key) === version) continue;
       const target = worksheet.getRange(validation.range);
       const options = validationOptions(validation);
       const builder = this.univerAPI.newDataValidation();
@@ -573,7 +574,10 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
 
       if (validation.type === 'list') {
         const rangeSource = parseValidationRange(validation.formula1 ?? '', source.sheet);
-        if (rangeSource) {
+        if (validation.namedList) {
+          builder.requireValueInList(validation.namedList.options, false, !validation.showDropDown);
+          configured = true;
+        } else if (rangeSource) {
           const sourceWorksheet = this.workbook?.getSheetByName(rangeSource.sheet);
           if (sourceWorksheet) {
             builder.requireValueInRange(
@@ -584,7 +588,8 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
             configured = true;
           }
         } else {
-          const values = parseValidationList(validation.formula1 ?? '');
+          const formula = validation.formula1 ?? '';
+          const values = formula.startsWith('"') && formula.endsWith('"') ? parseValidationList(formula) : [];
           if (values.length > 0) {
             builder.requireValueInList(values, false, !validation.showDropDown);
             configured = true;
@@ -601,7 +606,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
 
       if (!configured) continue;
       target.setDataValidation(builder.setOptions(options).build());
-      this.appliedValidations.add(key);
+      this.appliedValidations.set(key, version);
     }
     for (const format of source.conditionalFormatting ?? []) {
       const key = conditionalFormatKey(source.sheet, format);
@@ -936,7 +941,7 @@ function parseValidationList(formula: string): string[] {
 }
 
 function validationKey(sheet: string, validation: DataValidation): string {
-  return [sheet, validation.range, validation.type, validation.operator ?? '', validation.formula1 ?? '', validation.formula2 ?? ''].join('!');
+  return JSON.stringify([sheet, validation.range, validation.type, validation.operator, validation.formula1, validation.formula2, validation.namedList?.name]);
 }
 
 function validationOptions(validation: DataValidation) {

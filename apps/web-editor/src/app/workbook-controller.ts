@@ -55,8 +55,10 @@ export class WorkbookController {
   private snapshot: WorkbookSnapshot | undefined;
   private readonly loadedRanges = new Map<string, LoadedRectangle[]>();
   private readonly pendingRangeLoads = new Set<string>();
+  private readonly namedValidationTargets = new Map<string, Set<string>>();
   private viewportTimer: number | undefined;
   private pendingViewport: ViewportChange | undefined;
+  private latestViewport: ViewportChange | undefined;
 
   constructor(
     private readonly client: WorkbookClient,
@@ -104,7 +106,7 @@ export class WorkbookController {
       this.engine.onViewportChange((viewport) => this.queueViewportLoad(viewport));
       this.engine.onHistoryAction((direction) => this.queueHistoryAction(direction));
       for (const range of ranges) {
-        this.recordLoadedRange(range.sheet, range.ref);
+        this.recordLoadedRange(range);
       }
       this.subscribeToWorkbook(snapshot);
     } catch (error) {
@@ -328,7 +330,8 @@ export class WorkbookController {
           : undefined;
         if (!changes || !this.engine?.applyHistoryCells?.(changes)) {
           this.loadedRanges.clear();
-          for (const range of ranges) this.recordLoadedRange(range.sheet, range.ref);
+          this.namedValidationTargets.clear();
+          for (const range of ranges) this.recordLoadedRange(range);
           this.engine?.replaceWorkbook(snapshot, ranges, objects);
         }
         this.subscribeToWorkbook(snapshot);
@@ -395,6 +398,9 @@ export class WorkbookController {
         if (this.recoveryRequired || this.disposed) return;
         this.revision = response.workbook.revision;
         this.snapshot = response.workbook;
+        for (const changed of [operation, ...additional]) {
+          this.invalidateNamedValidationTargets(changed.sheet);
+        }
         this.setHistoryState(response.workbook.canUndo, response.workbook.canRedo);
         if (operation.type === 'insert_rows' || operation.type === 'delete_rows' || operation.type === 'insert_columns' || operation.type === 'delete_columns') {
           this.loadedRanges.delete(operation.sheet);
@@ -467,7 +473,8 @@ export class WorkbookController {
     this.revision = snapshot.revision;
     this.snapshot = snapshot;
     this.loadedRanges.clear();
-    for (const range of ranges) this.recordLoadedRange(range.sheet, range.ref);
+    this.namedValidationTargets.clear();
+    for (const range of ranges) this.recordLoadedRange(range);
     this.engine?.replaceWorkbook(snapshot, ranges, objects);
     if (selectedSheet) this.engine?.locateRange?.({ sheet: selectedSheet, range: 'A1', state: 'selecting' });
     this.subscribeToWorkbook(confirmed);
@@ -475,6 +482,7 @@ export class WorkbookController {
   }
 
   private queueViewportLoad(viewport: ViewportChange): void {
+    this.latestViewport = viewport;
     this.pendingViewport = viewport;
     window.clearTimeout(this.viewportTimer);
     this.viewportTimer = window.setTimeout(() => {
@@ -507,7 +515,7 @@ export class WorkbookController {
       const range = await this.client.readRange(viewport.sheet, ref);
       if (this.recoveryRequired || this.disposed || this.exclusiveWritePending || this.snapshot?.revision !== snapshot.revision) return;
       this.engine?.applyRange(range);
-      this.recordLoadedRange(viewport.sheet, range.ref);
+      this.recordLoadedRange(range);
       this.view.showRevision(`Loaded ${viewport.sheet}!${ref}`, this.revision);
     } catch (error) {
       if (!this.recoveryRequired) this.view.showError(error, this.revision);
@@ -516,11 +524,25 @@ export class WorkbookController {
     }
   }
 
-  private recordLoadedRange(sheet: string, ref: string): void {
-    const rectangle = rectangleFromA1(ref);
-    const ranges = this.loadedRanges.get(sheet) ?? [];
-    ranges.push(rectangle);
-    this.loadedRanges.set(sheet, ranges);
+  private recordLoadedRange(range: WorkbookRange): void {
+    const rectangles = this.loadedRanges.get(range.sheet) ?? [];
+    rectangles.push(rectangleFromA1(range.ref));
+    this.loadedRanges.set(range.sheet, rectangles);
+    for (const validation of range.validations ?? []) {
+      const source = validation.namedList?.sheet;
+      if (!source) continue;
+      const targets = this.namedValidationTargets.get(source) ?? new Set<string>();
+      targets.add(range.sheet);
+      this.namedValidationTargets.set(source, targets);
+    }
+  }
+
+  private invalidateNamedValidationTargets(source: string): void {
+    const targets = this.namedValidationTargets.get(source);
+    if (!targets) return;
+    for (const target of targets) this.loadedRanges.delete(target);
+    const visible = this.latestViewport;
+    if (visible && targets.has(visible.sheet)) this.queueViewportLoad(visible);
   }
 
   private isRangeLoaded(sheet: string, target: LoadedRectangle): boolean {
@@ -574,6 +596,7 @@ export class WorkbookController {
         this.setHistoryState(event.canUndo, event.canRedo);
       }
       this.engine?.applyRemoteEvent(event);
+      if ('sheet' in event) this.invalidateNamedValidationTargets(event.sheet);
       this.view.showRevision('Remote change saved', this.revision, 'success');
       return;
     }
@@ -594,6 +617,7 @@ export class WorkbookController {
       this.setHistoryState(event.canUndo, event.canRedo);
     }
     this.engine?.applyRemoteEvent(event);
+    if (commitsWorkbook && 'sheet' in event) this.invalidateNamedValidationTargets(event.sheet);
     this.view.showAIPresence(event, this.revision);
   }
 
