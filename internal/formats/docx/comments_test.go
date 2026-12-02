@@ -54,11 +54,12 @@ func TestDOCXCommentLimitsRangeToSelectedRuns(t *testing.T) {
 	runs := v.Blocks[0].Paragraph.Runs
 	comment := CommentEdit{Text: "selection", StartRunID: runs[1].ID, EndRunID: v.Blocks[1].Paragraph.Runs[0].ID}
 	input := ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{
-		{Type: "add_comment", TargetID: v.Blocks[0].ID, Comment: &comment},
+		{Type: "add_comment", TargetID: v.Blocks[1].ID, Comment: &comment},
 	}}
 	if _, err := s.Apply(ctx, input, "human"); err == nil || !bytes.Equal(original, fileBytes(t, path)) {
-		t.Fatal("cross-paragraph comment was persisted")
+		t.Fatal("comment was saved with the wrong starting paragraph")
 	}
+	input.Operations[0].TargetID = v.Blocks[0].ID
 	comment.EndRunID = runs[1].ID
 	if _, err := s.Apply(ctx, input, "human"); err != nil {
 		t.Fatal(err)
