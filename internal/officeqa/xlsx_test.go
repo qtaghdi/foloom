@@ -7,7 +7,9 @@ import (
 	"io"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -252,4 +254,123 @@ func checkCell(t *testing.T, book *xlsx.Session, sheet, address, want string) xl
 		t.Fatalf("%s!%s wanted %q: %+v %v", sheet, address, want, cell.Rows, err)
 	}
 	return cell.Rows[0][0]
+}
+
+func TestCalcResavedFixedSumRefreshesInPlace(t *testing.T) {
+	executable := requireLibreOffice(t)
+	source := filepath.Join(t.TempDir(), "Fixed sum.xlsx")
+	workbook := excelize.NewFile()
+	for _, sheet := range []string{"Summary", "Independent"} {
+		if _, err := workbook.NewSheet(sheet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i, values := range [][]any{{"Team", "Region", "Units"}, {"A", "East", 12}, {"B", "West", 27}, {"C", "East", 30}} {
+		if err := workbook.SetSheetRow("Sheet1", "A"+strconv.Itoa(i+1), &values); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := workbook.SaveAs(source); err != nil {
+		t.Fatal(err)
+	}
+	if err := workbook.Close(); err != nil {
+		t.Fatal(err)
+	}
+	author := openWorkbook(t, source)
+	for _, input := range []struct{ sheet, bounds, aggregate string }{{"Summary", "A1:C4", "sum"}, {"Independent", "A1:C3", "count"}} {
+		applyWorkbook(t, author, xlsx.Operation{Type: "create_pivot", Sheet: "Sheet1", Range: input.bounds,
+			Pivot: &xlsx.PivotSpec{OutputSheet: input.sheet, Rows: 1, Columns: 2, Values: 3, Aggregate: input.aggregate}})
+	}
+	resaved := resaveWithLibreOffice(t, executable, source, "xlsx:Calc MS Excel 2007 XML")
+	imported := openWorkbook(t, resaved)
+	checkCell(t, imported, "Summary", "D6", "69")
+	checkCell(t, imported, "Independent", "D5", "2")
+	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Summary"}
+	for _, scenario := range []struct {
+		sheet, cell string
+		value       any
+	}{
+		{"Sheet1", "A2", "changed group"},
+		{"Sheet1", "C2", 30}, // A distinct cache item cannot merge with another value index.
+		{"Summary", "D6", 999},
+	} {
+		applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: scenario.sheet, Cell: scenario.cell, Value: scenario.value})
+		before, revision := documentBytes(t, resaved), imported.Snapshot().Revision
+		if _, err := imported.Apply(revision, "office-qa", []xlsx.Operation{refresh}); err == nil {
+			t.Fatalf("allowed refresh after editing %s!%s", scenario.sheet, scenario.cell)
+		}
+		if imported.Snapshot().Revision != revision || !bytes.Equal(before, documentBytes(t, resaved)) {
+			t.Fatal("refused refresh changed the workbook")
+		}
+		if _, err := imported.RestoreHistory(revision, "office-qa", "undo"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C2", Value: 13})
+	before, revision := documentBytes(t, resaved), imported.Snapshot().Revision
+	applyWorkbook(t, imported, refresh)
+	checkCell(t, imported, "Summary", "D6", "70")
+	checkCell(t, imported, "Independent", "D5", "2")
+	after := documentBytes(t, resaved)
+	beforeParts, afterParts := xlsxZIPParts(t, before), xlsxZIPParts(t, after)
+	var changed []string
+	for part, original := range beforeParts {
+		if !bytes.Equal(original, afterParts[part]) {
+			changed = append(changed, part)
+		}
+	}
+	slices.Sort(changed)
+	if len(beforeParts) != len(afterParts) || !slices.Equal(changed, []string{"xl/pivotCache/pivotCacheDefinition1.xml", "xl/worksheets/sheet2.xml"}) {
+		t.Fatalf("unrelated Calc parts changed: %v", changed)
+	}
+	reportPart := "xl/worksheets/sheet2.xml"
+	expectedReport := beforeParts[reportPart]
+	for _, cell := range []struct{ address, old, new string }{{"B3", "12", "13"}, {"D3", "12", "13"}, {"B6", "42", "43"}, {"D6", "69", "70"}} {
+		value := regexp.MustCompile(`(<c r="` + cell.address + `"[^>]*><v>)` + cell.old + `(<\/v><\/c>)`)
+		if len(value.FindAll(expectedReport, -1)) != 1 {
+			t.Fatalf("missing original report cell %s", cell.address)
+		}
+		expectedReport = value.ReplaceAll(expectedReport, []byte(`${1}`+cell.new+`${2}`))
+	}
+	if !bytes.Equal(expectedReport, afterParts[reportPart]) {
+		t.Fatal("refresh modified more than the four numeric worksheet payloads")
+	}
+	cachePart := "xl/pivotCache/pivotCacheDefinition1.xml"
+	expectedCache := bytes.Replace(beforeParts[cachePart], []byte(`minValue="12"`), []byte(`minValue="13"`), 1)
+	expectedCache = bytes.Replace(expectedCache, []byte(`<n v="12"/>`), []byte(`<n v="13"/>`), 1)
+	if !bytes.Equal(expectedCache, afterParts[cachePart]) {
+		t.Fatal("refresh modified more than one numeric cache item and its minimum")
+	}
+	if snapshot, err := imported.Apply(revision+1, "office-qa", []xlsx.Operation{refresh}); err != nil || snapshot.Revision != revision+1 || !bytes.Equal(after, documentBytes(t, resaved)) {
+		t.Fatalf("unchanged native refresh created a revision: %+v %v", snapshot, err)
+	}
+	if _, err := imported.RestoreHistory(revision+1, "office-qa", "undo"); err != nil || !bytes.Equal(before, documentBytes(t, resaved)) {
+		t.Fatalf("exact refresh undo failed: %v", err)
+	}
+	applyWorkbook(t, imported, refresh)
+	native := resaveWithLibreOffice(t, executable, resaved, "xlsx:Calc MS Excel 2007 XML")
+	reopened := openWorkbook(t, native)
+	checkCell(t, reopened, "Summary", "D6", "70")
+	checkCell(t, reopened, "Independent", "D5", "2")
+}
+
+func xlsxZIPParts(t *testing.T, content []byte) map[string][]byte {
+	t.Helper()
+	book, err := zip.NewReader(bytes.NewReader(content), int64(len(content)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := make(map[string][]byte, len(book.File))
+	for _, part := range book.File {
+		reader, err := part.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts[part.Name], err = io.ReadAll(reader)
+		reader.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return parts
 }

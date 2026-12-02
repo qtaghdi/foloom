@@ -30,7 +30,7 @@ XLSX는 브라우저와 MCP 편집, native XLSX 저장을 지원합니다. 셀, 
   실행합니다.
 - 구현 commit `88965f1`의 clean 결과는
   [사전 Excel 검증 기록](release-evidence/xlsx-pre-excel-2026-10-13.md)에 있습니다.
-- `make office-compatibility-test`는 Calc에서 원본 표의 피벗 새로 고침, 고정 피벗과 수식·규칙 보존을 재현합니다. [Excel과 실제 호스트 직접 검증](office-native-qa.md)은 별도입니다.
+- `make office-compatibility-test`는 Calc에서 원본 표의 피벗 새로 고침, 고정 피벗과 수식·규칙 보존, Calc 재저장 후 지원 고정 범위 합계 피벗의 숫자 갱신을 재현합니다. [Excel과 실제 호스트 직접 검증](office-native-qa.md)은 별도입니다.
 
 XLSX 사전 검사는 regular file과 정상 OOXML ZIP만 허용합니다. 암호화 entry,
 위험하거나 중복된 part 이름, 10,000개 초과 part, 확장 후 256 MiB 초과 part,
