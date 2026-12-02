@@ -85,10 +85,7 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 	if err != nil {
 		return nil, fmt.Errorf("read data validations for %s: %w", sheet, err)
 	}
-	date1904 := false
-	if properties, propertiesErr := s.file.GetWorkbookProps(); propertiesErr == nil && properties.Date1904 != nil {
-		date1904 = *properties.Date1904
-	}
+	date1904 := s.uses1904DateSystem()
 	result := make([]DataValidation, 0)
 	var names validationNames
 	for _, item := range items {

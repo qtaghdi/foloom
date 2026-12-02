@@ -6,6 +6,7 @@ export interface WorkbookSnapshot {
   name: string;
   sheets: string[];
   sheetDimensions: SheetDimensions[];
+  date1904?: boolean;
   warnings?: FeatureWarning[];
   canUndo: boolean;
   canRedo: boolean;

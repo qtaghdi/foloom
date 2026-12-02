@@ -184,3 +184,15 @@ func TestImportedNumericValidationRecognizesOnlyFixedLocalOperands(t *testing.T)
 		}
 	}
 }
+
+func TestNativeDateValidationAcceptsLiteralSerialsOnly(t *testing.T) {
+	rule := nativeLiteralDateValidation("lessThan", "=45351.5", "0", false)
+	if rule == nil || !rule.accepts(CellChange{Value: 45351.25}) || rule.accepts(CellChange{Value: 45351.5}) {
+		t.Fatalf("fractional date bounds changed meaning: %+v", rule)
+	}
+	for _, formula := range []string{"DATE(2024,2,29)", "=$B$9", "0x1p2", "45_351", "NaN", "-Inf"} {
+		if parsed := nativeLiteralDateValidation("greaterThan", formula, "", false); parsed != nil {
+			t.Fatalf("unsupported date limit %q was treated as a literal: %+v", formula, parsed)
+		}
+	}
+}

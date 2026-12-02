@@ -677,6 +677,9 @@ func (s *Session) activeValidationRules(sheet string, names validationNames) ([]
 			continue
 		}
 		rule := parseSupportedValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		if value.Type == "date" {
+			rule = nativeLiteralDateValidation(value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		}
 		if rule == nil {
 			continue
 		}
