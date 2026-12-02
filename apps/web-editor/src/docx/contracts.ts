@@ -181,7 +181,8 @@ export type TextOperation = {
 };
 
 export type StyleInfo=z.infer<typeof styleInfoSchema>;
-export type StyleDefinition={id:string;name?:string;kind:'paragraph'|'character';basedOn?:string;nextStyleId?:string;run?:InlineStyle;paragraph?:ParagraphFormat};
+export type StyleParagraphProperty = 'align'|'bidi'|'textDirection';
+export type StyleDefinition={id:string;name?:string;kind:'paragraph'|'character';basedOn?:string;nextStyleId?:string;run?:InlineStyle;paragraph?:ParagraphFormat;clearParagraph?:StyleParagraphProperty[]};
 export type InlineStyle = {proofingLanguage?:string; eastAsiaProofingLanguage?:string; styleId?:string; reset?: boolean; underline?: boolean; strike?: boolean; highlight?: string; vertical?: string; bold?: boolean; italic?: boolean; color?: string; font?: string; latinFont?: string; eastAsiaFont?: string; sizeHalfPoints?: number };
 export type ParagraphFormat = z.infer<typeof paragraphFormatSchema>;
 export type ParagraphOperation = {

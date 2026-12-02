@@ -165,7 +165,7 @@ func patchStyle(root *node, data []byte, d StyleDefinition) ([]byte, error) {
 	if err := validateParagraphFormat(d.Paragraph); err != nil {
 		return nil, err
 	}
-	if d.Kind == "character" && d.Paragraph != nil {
+	if d.Kind == "character" && (d.Paragraph != nil || len(d.ClearParagraph) > 0) {
 		return nil, fmt.Errorf("character styles cannot contain paragraph formatting")
 	}
 	var old *node
@@ -228,12 +228,12 @@ func patchStyle(root *node, data []byte, d StyleDefinition) ([]byte, error) {
 		}
 		replacements["rPr"] = v
 	}
-	if d.Paragraph != nil {
+	if d.Paragraph != nil || len(d.ClearParagraph) > 0 {
 		var n *node
 		if old != nil {
 			n = old.child("pPr")
 		}
-		v, err := paragraphProperties(n, data, d.Paragraph)
+		v, err := paragraphProperties(n, data, d.Paragraph, d.ClearParagraph...)
 		if err != nil {
 			return nil, err
 		}

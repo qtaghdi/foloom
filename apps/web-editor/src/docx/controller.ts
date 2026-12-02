@@ -377,6 +377,7 @@ export class DocumentController {
     const styles=new Map((this.snapshot?.styles??[]).map(style=>[style.id,style]));
     for(const definition of this.styleDrafts.values()) {
       const original=styles.get(definition.id),paragraph={...original?.paragraph,...definition.paragraph};
+      for(const property of definition.clearParagraph??[]) delete paragraph[property];
       if(definition.paragraph?.tabs)paragraph.tabs=mergeTabStops(original?.paragraph?.tabs,definition.paragraph.tabs);
       if(definition.paragraph?.firstLine!==undefined)delete paragraph.hanging;
       if(definition.paragraph?.hanging!==undefined)delete paragraph.firstLine;
@@ -391,7 +392,15 @@ export class DocumentController {
   editStyle(definition:StyleDefinition):boolean {
     if(this.snapshot?.protection||this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
     const before=this.checkpoint();const previous=this.styleDrafts.get(definition.id);
-    const paragraph=definition.paragraph?{...previous?.paragraph,...definition.paragraph}:previous?.paragraph;
+    const paragraph=definition.paragraph||definition.clearParagraph?.length?{...previous?.paragraph,...definition.paragraph}:previous?.paragraph;
+    const clearParagraph=new Set(previous?.clearParagraph);
+    for(const property of clearParagraph) {
+      if(definition.paragraph?.[property]!==undefined)clearParagraph.delete(property);
+    }
+    for(const property of definition.clearParagraph??[]) {
+      clearParagraph.add(property);
+      if(paragraph)delete paragraph[property];
+    }
     if(definition.paragraph?.tabs&&paragraph)paragraph.tabs=mergeTabStops(previous?.paragraph?.tabs,definition.paragraph.tabs);
     if(definition.paragraph?.firstLine!==undefined&&paragraph)delete paragraph.hanging;
     if(definition.paragraph?.hanging!==undefined&&paragraph)delete paragraph.firstLine;
@@ -400,7 +409,9 @@ export class DocumentController {
       if(definition.run.latinFont===undefined)delete run.latinFont;
       if(definition.run.eastAsiaFont===undefined)delete run.eastAsiaFont;
     }
-    this.styleDrafts.set(definition.id,{...previous,...definition,run,paragraph});
+    this.styleDrafts.set(definition.id,{...previous,...definition,run,
+      paragraph:paragraph&&Object.keys(paragraph).length?paragraph:undefined,
+      clearParagraph:clearParagraph.size?[...clearParagraph]:undefined});
     this.remember(before);if(!this.blocked)this.view.status('미저장 변경','pending');this.updateSave();return true;
   }
   hasStyleDrafts():boolean {return this.styleDrafts.size>0 || this.pendingOperations().some(op=>op.type==='replace_paragraphs'&&op.paragraphs.some(p=>p.format?.styleId!==undefined||p.runs.some(r=>r.style?.styleId!==undefined)));}

@@ -61,7 +61,8 @@ export function DocumentStyleToolbar(props:{styles:StyleInfo[];paragraphIds:stri
      <p class="text-xs leading-5 text-slate-600">스타일의 굵게·기울임·취소선 버튼은 상속한 상태를 반전하는 Word 규칙을 설정합니다. 해제하면 해당 반전을 적용하지 않습니다.</p>
      <DocumentFormatToolbar styleDefinition styles={[style().run??{}]} disabled={props.definitionDisabled||!style().editable} onFormat={run=>define({run})}/>
      <Show when={style().kind==='paragraph'}>
-      <DocumentParagraphToolbar styleDefinition formats={[style().paragraph??{}]} disabled={props.definitionDisabled||!style().editable} onFormat={paragraph=>define({paragraph})}/>
+      <DocumentParagraphToolbar styleDefinition formats={[style().paragraph??{}]} disabled={props.definitionDisabled||!style().editable}
+       onFormat={paragraph=>define({paragraph})} onInherit={property=>define({clearParagraph:[property]})}/>
       <details class="border-t border-slate-200 pt-2">
        <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">스타일 탭 위치·정렬</summary>
        <Show when={style().id} keyed><TabStopControls styleDefinition stops={style().paragraph?.tabs??[]}
