@@ -251,3 +251,32 @@ func (p *documentPackage) moveImportedPicture(t target, placement string, horizo
 	updated.WriteString(strconv.Itoa(*vertical))
 	return replacement{frame.start, yNode.endStart, []byte(updated.String())}, nil
 }
+
+// The importer already checked this dedicated, effect-free frame and its
+// placement. Discard only the floating coordinates and wrap element. Extent,
+// effectExtent, drawing identity and graphic are also valid inline children.
+func (p *documentPackage) restoreImportedPictureInline(t target) (replacement, error) {
+	frame := childNS(t.run.child("drawing"), drawingWordNS, "anchor")
+	wrap := uniqueChildNS(frame, drawingWordNS, "wrapTopAndBottom")
+	if wrap == nil {
+		wrap = uniqueChildNS(frame, drawingWordNS, "wrapSquare")
+	}
+	extent := uniqueChildNS(frame, drawingWordNS, "extent")
+	if wrap == nil || extent == nil || extent.end > wrap.start {
+		return replacement{}, fmt.Errorf("invalid DOCX imported picture frame")
+	}
+	_, relation := pictureFrameInfo(frame)
+	if _, _, err := imageConfig(p.partData(p.picturePartMap()[relation], nil), maxImageReadBytes); err != nil {
+		return replacement{}, err
+	}
+	var raw strings.Builder
+	prefix, err := writePictureFrameOpening(&raw, frame, p.document, inlinePlacement)
+	if err != nil {
+		return replacement{}, err
+	}
+	raw.WriteString(">")
+	raw.Write(p.document[extent.start:wrap.start])
+	raw.Write(p.document[wrap.end:frame.endStart])
+	raw.WriteString("</" + prefix + inlinePlacement + ">")
+	return replacement{frame.start, frame.end, []byte(raw.String())}, nil
+}

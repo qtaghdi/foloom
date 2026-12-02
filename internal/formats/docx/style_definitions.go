@@ -40,6 +40,10 @@ func directParagraphFormat(props *node) *ParagraphFormat {
 	l := ParagraphLayout{}
 	applyParagraphPreview(&l, props)
 	f := &ParagraphFormat{Align: l.Align, Left: l.Left, Right: l.Right, FirstLine: l.FirstLine, Hanging: l.Hanging, Before: l.Before, After: l.After, Line: l.Line, LineRule: l.LineRule, TextDirection: l.TextDirection}
+	f.Tabs = directTabStops(props.child("tabs"))
+	if len(f.Tabs) > 32 {
+		f.Tabs = f.Tabs[:32]
+	}
 	if props.child("bidi") != nil {
 		f.Bidi = &l.Bidi
 	}

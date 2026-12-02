@@ -59,7 +59,7 @@ func inspectSheetDimensions(file *excelize.File) (map[string]SheetDimensions, er
 }
 
 // An imported list may cover an empty input area outside the stored cells.
-func growDimensionsFromReferencedValidation(file *excelize.File, dimensions *SheetDimensions, names map[string]namedValidationSource) {
+func growDimensionsFromReferencedValidation(file *excelize.File, dimensions *SheetDimensions, names validationNames) {
 	rules, err := file.GetDataValidations(dimensions.Name)
 	if err != nil {
 		return

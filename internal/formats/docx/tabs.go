@@ -13,6 +13,35 @@ type TabStop struct {
 	Leader   string `json:"leader,omitempty" jsonschema:"none, dot, hyphen, underscore, heavy, or middleDot"`
 }
 
+func previewTabStop(n *node) (TabStop, bool) {
+	if !n.is("tab") {
+		return TabStop{}, false
+	}
+	tab := TabStop{Position: listInt(n.attr("pos"), -1), Align: n.attr("val"), Leader: n.attr("leader")}
+	if tab.Align == "clear" && tab.Leader != "none" {
+		tab.Leader = ""
+	}
+	return tab, validateTabs([]TabStop{tab}) == nil
+}
+
+func directTabStops(tabs *node) []TabStop {
+	if tabs == nil {
+		return nil
+	}
+	byPosition := map[int]TabStop{}
+	for _, n := range tabs.children {
+		if tab, ok := previewTabStop(n); ok {
+			byPosition[tab.Position] = tab
+		}
+	}
+	result := make([]TabStop, 0, len(byPosition))
+	for _, tab := range byPosition {
+		result = append(result, tab)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Position < result[j].Position })
+	return result
+}
+
 func validateTabs(stops []TabStop) error {
 	if len(stops) > 32 {
 		return fmt.Errorf("DOCX tab update exceeds 32 positions")

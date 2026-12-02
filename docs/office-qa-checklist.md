@@ -50,8 +50,10 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 구역·본문 분리 | 명시적 단 나눔의 실제 배치, 혼합 run·구역 끝 문단 분리·병합과 sectPr 유지, 끝 쪽·단 나눔은 오른쪽에 두고 앞 쪽 나눔은 왼쪽에 두는 분리, 스타일 나눔의 중복 방지, 커서 복원, 번호 재시작과 홀짝 빈 쪽, Writer PDF와 재저장 및 실행 취소 | [DOCX 편집](docx-editing.md) |
 | DOCX 연속·다음 단 구역 | Word 기본 격자 유형 생략·명시 시 동일한 쪽 경계, 활성 격자의 보수적 구역 분리, 용지 설정이 같은 단일 단의 이어쓰기, 다음 물리적 쪽과 홀짝 빈 쪽, 구역 변경·재열기·실행 취소 및 Writer PDF | [DOCX 편집](docx-editing.md) |
 | DOCX 구역 쪽 번호 | 명시적 나눔의 숫자·로마 숫자·알파벳 미리보기, 구역 시작값 변경과 연결된 홀짝 바닥글, Writer가 저장한 같은 폭의 두 단과 읽기 전용 쪽 번호 필드, 복합 경계에서 숫자를 추정하지 않는 동작, 재열기·실행 취소 및 Writer PDF 비교 | [DOCX 편집](docx-editing.md#구역별-쪽-번호) |
+| DOCX 기존 단의 용지 폭과 여백 | Writer가 저장한 3단 문서에서 용지 폭 또는 한쪽 여백만 변경해도 기존 간격과 각 단의 최소 폭을 계산합니다. 좁은 폭의 저장은 원본과 리비전을 유지하며, 가능한 폭은 기존 단·간격과 본문을 보존합니다. Chrome 두 화면, MCP, Writer 재저장을 비교합니다. | [DOCX 편집](docx-editing.md#구역-설정-계약) |
 | DOCX 날짜 필드 | 세 가지 숫자 형식, UTC 날짜 갱신, 지원하지 않는 코드의 저장 거절, Writer 재저장 뒤 필드와 표시 비교, 지원 복합 필드의 명령·서식 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX Writer의 부동 그림 | Writer에서 재저장한 위아래 감싸기 그림의 가로·세로 위치 변경, 감싸기·그림 파일·관계 유지, Chrome 재열기·실행 취소, MCP 범위 밖 요청 거절, Writer PDF에서 그림과 뒤 문단의 좌표 비교 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX 가져온 부동 그림의 인라인 전환 | Writer 위아래·사각 감싸기 그림의 Chrome·MCP 저장, 재열기·실행 취소, 보호된 참조 범위 거절, 원본 그림·크기와 번호 캡션 보존, Writer PDF와 재저장 | [DOCX 품질 검증](docx-quality.md#writer-부동-그림의-인라인-전환) |
 | DOCX 표의 그림과 캡션 | 같은 셀에서 그림·번호 캡션·북마크를 함께 이동, 본문 번호 참조의 이동과 앞에 캡션 삽입 뒤 재번호, 옆 셀·그림 관계·원본 바이트, Writer 재저장 뒤 분할 필드와 재할당된 북마크 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 그림 목록 | 본문·표 셀 캡션의 순서 및 재번호, 보호된 표가 있을 때 부분 저장 거절, 저장·재열기·실행 취소와 Writer 재저장 | [DOCX 편집](docx-editing.md) |
 | DOCX 원격 서식과 스타일 | 두 Chrome 탭의 run 분리 후 안정된 문단 커서, 혼합 본문을 한 저장에서 여러 번 분리하고 양쪽 Chrome 탭의 실행 취소·다시 실행에서 선택 방향과 양끝 복원, 가져온 문단·글자 스타일의 독립 글꼴, 같은 초안의 글자 스타일 적용·제거 후 직접 서식 지우기, 서식 커서의 라틴 문자와 한글, 상속·직접 서식·Writer 재저장 확인 | [DOCX 품질 검증](docx-quality.md) |
@@ -67,7 +69,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 메일 머지 | 로컬 CLI에서 CSV와 이름 있는 XLSX 시트의 대응을 미리 보고, 중복·누락을 거절한 뒤 100행·64열 범위에서 본문 및 표의 지원 필드 사본을 생성하여 Writer에서 다시 저장 | [DOCX 편집](docx-editing.md) |
 | XLSX 표 계산과 출력 | 셀·수식·격자, 잠긴 셀, 규칙과 표시, 외부 데이터, 실행 취소와 계산 캐시, 인쇄 영역·반복 제목·배율 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | XLSX 셀 텍스트 | Chrome·MCP에서 OOXML 표기로 보이는 값의 직접 입력·붙여넣기·다운로드·다시 열기, 기존 이스케이프, 실행 취소와 관련 없는 부분 보존, Calc 재저장의 대소문자·연속 표기 및 밑줄 공유 경계 | [네이티브 검증 기록](office-native-qa.md) |
-| XLSX 유효성과 조건부 서식 | 기존 범위와 겹치는 규칙, 같은 시트 원본 또는 다른 시트의 통합 문서 이름과 대상의 동시 수정, 지원 목록·정수·소수 위반과 가져온 절대 셀 비교값의 배치 최종값, 한 셀 거절 뒤 같은 화면에서 수정·저장 및 실제 충돌 후 복구, 숫자 비교·RGB 채우기·순위·실행 취소, Calc 재저장 후 범위·조건·색과 순위 비교 | [XLSX 체크리스트](xlsx-release-checklist.md) |
+| XLSX 유효성과 조건부 서식 | 기존 범위와 겹치는 규칙, 시트와 통합 문서에 같은 이름이 있는 목록의 선택과 원본·대상 동시 수정, 지원 목록·정수·소수 위반과 가져온 절대 셀 비교값의 배치 최종값, 한 셀 거절 뒤 같은 화면에서 수정·저장 및 실제 충돌 후 복구, 숫자 비교·RGB 채우기·순위·실행 취소, Calc 재저장 후 범위·조건·색과 순위 비교 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | XLSX 차트 | 실제 참조와 값 캐시 저장, 같은 시트의 기존 그림·차트 보존, 브라우저·MCP 계열 재지정, 실행 취소와 Calc 재열기 | [형식별 지원표](format-support.md) |
 | XLSX 그림 | 기준 셀과 PNG·JPEG 크기, 같은 시트의 기존 그림·차트 보존, 중복 기준 셀과 공유 드로잉 쓰기 거절, 다른 시트의 그림·차트 원본과 실행 취소, Calc 재저장 | [형식별 지원표](format-support.md) |
 | XLSX 구조화 표 | 저장된 헤더, 표의 범위·열·텍스트 필터 선택과 해제, 행 숨김, 숫자·문자 정렬과 끝 행 변경, 기존 표 겹침 거절, 실행 취소·다시 실행, Calc 재저장 | [XLSX 체크리스트](xlsx-release-checklist.md) |

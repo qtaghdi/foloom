@@ -337,6 +337,33 @@ func (p *documentPackage) sectionReplacement(data []byte, root *node, session st
 	if f.BreakType != "" && !strings.Contains(" nextPage continuous evenPage oddPage nextColumn ", " "+f.BreakType+" ") {
 		return replacement{}, fmt.Errorf("invalid DOCX section break")
 	}
+	cols := props.child("cols")
+	editColumns := f.Columns != nil || f.ColumnSpace != nil
+	validateColumns := editColumns || f.Gutter != nil
+	count, space := target.info.Columns, target.info.ColumnSpace
+	if f.Columns != nil {
+		count = *f.Columns
+	}
+	if f.ColumnSpace != nil {
+		space = *f.ColumnSpace
+	}
+	if cols != nil && len(cols.children) > 0 {
+		if validateColumns {
+			return replacement{}, fmt.Errorf("custom unequal DOCX columns are protected")
+		}
+	} else {
+		original := target.info.Page
+		widthChanged := page.Width-page.Left-page.Right != original.Width-original.Left-original.Right
+		switch cols.attr("equalWidth") {
+		case "", "1", "true", "on":
+			// A paper-only operation can make the existing gaps wider than
+			// the text area even though neither column setting is edited.
+			validateColumns = validateColumns || (widthChanged && count > 1)
+		}
+		if validateColumns && bodyWidth-(count-1)*space < count*240 {
+			return replacement{}, fmt.Errorf("DOCX column spacing leaves insufficient width")
+		}
+	}
 	updates := map[string]string{}
 	set := func(name string, values map[string]string) error {
 		if sectionChildCount(props, name) > 1 {
@@ -393,24 +420,9 @@ func (p *documentPackage) sectionReplacement(data []byte, root *node, session st
 			return replacement{}, err
 		}
 	}
-	if f.Columns != nil || f.ColumnSpace != nil || f.Gutter != nil {
-		if cols := props.child("cols"); cols != nil && len(cols.children) > 0 {
-			return replacement{}, fmt.Errorf("custom unequal DOCX columns are protected")
-		}
-		count, space := target.info.Columns, target.info.ColumnSpace
-		if f.Columns != nil {
-			count = *f.Columns
-		}
-		if f.ColumnSpace != nil {
-			space = *f.ColumnSpace
-		}
-		if bodyWidth-(count-1)*space < count*240 {
-			return replacement{}, fmt.Errorf("DOCX column spacing leaves insufficient width")
-		}
-		if f.Columns != nil || f.ColumnSpace != nil {
-			if err := set("cols", map[string]string{"num": strconv.Itoa(count), "space": strconv.Itoa(space), "equalWidth": "1"}); err != nil {
-				return replacement{}, err
-			}
+	if editColumns {
+		if err := set("cols", map[string]string{"num": strconv.Itoa(count), "space": strconv.Itoa(space), "equalWidth": "1"}); err != nil {
+			return replacement{}, err
 		}
 	}
 	if f.BreakType != "" {

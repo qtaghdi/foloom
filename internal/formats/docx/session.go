@@ -1302,6 +1302,10 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 				}
 				target = layoutTargets[op.TargetID]
 			}
+			if op.Image.Action == "set_placement" && op.Image.Placement == inlinePlacement &&
+				(target.importedPictureOffset != nil || target.importedPictureAlign != nil) && len(input.Operations) != 1 {
+				return nil, fmt.Errorf("DOCX imported picture inline conversion must stand alone")
+			}
 			var edit replacement
 			if op.Image.Action == "set_alt" || op.Image.Action == "delete" || op.Image.Action == "resize" || op.Image.Action == "replace" || op.Image.Action == "crop" || op.Image.Action == "rotate" || op.Image.Action == "align" || op.Image.Action == "set_placement" {
 				edit, err = s.pkg.pictureUpdateReplacement(target, *op.Image, parts)

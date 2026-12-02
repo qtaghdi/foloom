@@ -90,7 +90,7 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 		date1904 = *properties.Date1904
 	}
 	result := make([]DataValidation, 0)
-	var names map[string]namedValidationSource
+	var names validationNames
 	for _, item := range items {
 		for _, ref := range strings.Fields(item.Sqref) {
 			if rangeIntersects(ref, c1, r1, c2, r2) {
@@ -108,7 +108,7 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 					if names == nil {
 						names = namedValidationSources(s.file)
 					}
-					if named, known := names[strings.ToLower(parsed.SourceName)]; known {
+					if named, known := names.lookup(sheet, *parsed); known {
 						if list := s.validationRangeList(sheet, ref, named.source); list != nil {
 							view.NamedList = &NamedValidationList{Name: named.name, ValidationRangeList: *list}
 						}

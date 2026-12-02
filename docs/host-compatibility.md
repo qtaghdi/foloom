@@ -12,11 +12,18 @@
 | --- | --- | --- | --- | --- | --- |
 | Claude Desktop | stdio | 구현됨 | 수동 확인 필요 | 구현됨 | candidate 인증 대기 |
 | Codex Desktop | stdio | 구현됨 | 확인되지 않음 | 2026-09-30 확인 | fallback만 역사적 인증 |
+| Codex App Server | stdio | 26개 도구와 HTML 리소스 읽기 | Desktop 렌더링 확인 필요 | 같은 세션의 Chrome 승인·편집 검증 | 후보 `11f29d8615f2` |
+| Claude Code | stdio | 프로젝트 도구 승인 전·후와 목록 조회 확인 | Desktop 렌더링 확인 필요 | 로그인한 세션에서 확인 필요 | 후보 `11f29d8615f2` |
 | 일반 HTTP MCP client | Streamable HTTP | 구현됨 | 호스트별 | 별도 viewer URL | 프로토콜 테스트 있음 |
 
 host version, OS, transport, UI mode, fixture, 사람 및 AI 편집, conflict, native
 reopen을 같은 candidate에서 기록해야 인증됩니다. browser editor 통과를 native
 embedded UI 통과로 표현하지 않습니다.
+
+후보 `11f29d8615f2`에서 Codex App Server와 Chrome은 한 번의 쓰기 승인,
+거절, 같은 세션의 사람·AI 저장 및 리비전 충돌을 확인했습니다. Claude Code는
+별도 설정에서 미승인 프로젝트 서버를 시작하지 않았고, 승인된 서버의 도구를
+조회했습니다. 대상 환경과 남은 검사는 [X-09 실제 호스트 기록](office-native-qa.md#실제-호스트-x-09에서-사람ai-편집)에서 확인합니다.
 
 ## Codex browser fallback 기록, 2026-09-30
 

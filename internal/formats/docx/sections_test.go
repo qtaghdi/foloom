@@ -95,6 +95,40 @@ func TestSectionCanBeAddedToDocumentWithoutExplicitSettings(t *testing.T) {
 	}
 }
 
+func TestSectionPaperEditsKeepExistingColumnsUsable(t *testing.T) {
+	const content = `<w:p><w:r><w:t>three columns</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:num="3" w:space="2400"/></w:sectPr>`
+	width, margin, safeWidth := 7500, 6000, 9600
+	for _, item := range []struct {
+		name    string
+		format  SectionFormat
+		allowed bool
+	}{
+		{"narrow paper", SectionFormat{Width: &width}, false},
+		{"wide left margin", SectionFormat{Left: &margin}, false},
+		{"wide right margin", SectionFormat{Right: &margin}, false},
+		{"valid narrower paper", SectionFormat{Width: &safeWidth}, true},
+	} {
+		t.Run(item.name, func(t *testing.T) {
+			session, path := withDocument(t, bodyXML(content))
+			original := fileBytes(t, path)
+			before := mustSnapshot(t, session)
+			initial := before.Sections[0]
+			next, err := session.Apply(context.Background(), ApplyInput{SessionID: before.ID, BaseRevision: before.Revision,
+				Operations: []Operation{{Type: "update_section", SectionID: initial.ID, Section: &item.format}}}, "human")
+			if !item.allowed {
+				if err == nil || !strings.Contains(err.Error(), "column spacing") || !bytes.Equal(original, fileBytes(t, path)) || mustSnapshot(t, session).Revision != before.Revision {
+					t.Fatalf("narrow edit did not fail atomically: %v", err)
+				}
+				return
+			}
+			if err != nil || next.Revision != before.Revision+1 || next.Sections[0].Page.Width != safeWidth || next.Sections[0].Columns != 3 ||
+				next.Sections[0].ColumnSpace != 2400 || !strings.Contains(string(session.pkg.document), `<w:cols w:num="3" w:space="2400"/>`) {
+				t.Fatalf("safe paper edit changed existing columns: %+v, %v", next, err)
+			}
+		})
+	}
+}
+
 func TestPageNumberingContinuesWithoutLosingChapterProperties(t *testing.T) {
 	s, path := withDocument(t, bodyXML(`<w:p><w:pPr><w:sectPr><w:pgNumType w:start="4" w:fmt="upperRoman"/></w:sectPr></w:pPr></w:p><w:p/><w:sectPr xmlns:c="urn:custom"><w:pgNumType w:start="0" w:fmt="lowerRoman" w:chapStyle="1" w:chapSep="hyphen" c:start="keep"/><w:cols w:num="1"/></w:sectPr>`))
 	original := fileBytes(t, path)
