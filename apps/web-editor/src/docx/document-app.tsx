@@ -32,6 +32,7 @@ import { DocumentBodyParagraphMoveToolbar, DocumentParagraphMoveToolbar } from '
 import { DocumentReferenceToolbar } from './document-reference-toolbar';
 import { DocumentComments } from './document-comments';
 import { DocumentMathToolbar, DocumentShapeToolbar } from './document-objects';
+import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
 import { paragraphs, restoreAnchoredPoint } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
@@ -464,6 +465,9 @@ export function DocumentApp() {
       disabled={!selectedStyles().length||state().composing||state().saving||state().loading||Boolean(state().error)} onFormat={applyParagraphFormat} onInsert={()=>{const selection=formattingSelection();if(selection&&controller.replaceSelection(selection,'\t',true))setDraftVersion(v=>v+1);}}/>
     </div>
     <div id="docx-tools-insert" hidden={toolGroup()!=='insert'}>
+    <DocumentEmbeddedToolbar snapshot={state().snapshot} pending={standalonePending()}
+      disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
+      onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
     <DocumentImageToolbar pictures={pictures()} target={imageParagraph()} pending={imagePending()}
       disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editImage(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>

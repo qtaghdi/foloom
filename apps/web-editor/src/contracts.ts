@@ -142,6 +142,9 @@ export interface ChartSeries {
   name?: string;
   categories: string[];
   values: number[];
+  sourceIndex?: number;
+  categoryRange?: string;
+  valueRange?: string;
 }
 
 interface CellOperation {
@@ -192,6 +195,12 @@ export interface EditableConditionalRule extends ConditionalRule {
 export type ConditionalOperation =
   | { type: 'set_conditional_format'; sheet: string; range: string; rulePriority?: number; conditional: ConditionalRule }
   | { type: 'delete_conditional_format'; sheet: string; range: string; rulePriority: number };
+export type CreatePivotOperation = { type: 'create_pivot'; sheet: string; range: string;
+  pivot: { outputSheet: string; rows: number; columns: number; values: number; filter: number; aggregate: 'sum' | 'count' } };
+export type ChartSource = { nameCell?: string; categoryRange: string; valueRange: string };
+export type WorkbookChartOperation =
+  | { type: 'add_chart'; sheet: string; cell: string; title?: string; chart: { kind: 'col' | 'line' | 'pie'; series: ChartSource[] } }
+  | { type: 'set_chart_series'; sheet: string; cell: string; objectId: string; chartSeriesIndex: number; chart: { series: [ChartSource] } };
 export type AddWorkbookImageOperation = { type: 'add_image'; sheet: string; cell: string; imageBase64: string };
 export interface TableFilter {
   column: number;
@@ -204,6 +213,9 @@ export interface TableInfo {
   filterable?: boolean;
   filter?: TableFilter;
 }
+export type TableManagementOperation =
+  | { type: "resize_table"; sheet: string; tableName: string; range: string }
+  | { type: "sort_table"; sheet: string; tableName: string; tableSort: { column: number; descending: boolean } };
 export type TableFilterOperation =
   | { type: 'set_table_filter'; sheet: string; tableName: string; tableFilter: TableFilter }
   | { type: 'clear_table_filter'; sheet: string; tableName: string };
@@ -216,8 +228,11 @@ export type WorkbookOperation =
   | WorksheetOperation
   | RuleOperation
   | CreateTableOperation
+  | WorkbookChartOperation
   | AddWorkbookImageOperation
+  | CreatePivotOperation
   | TableFilterOperation
+  | TableManagementOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })
   | (CellOperation & { type: 'set_formula'; formula: string })
   | (RangeOperation & { type: 'paste_range'; cells: CellInput[][] })

@@ -188,8 +188,8 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if isWorksheetOperation(op.Type) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
-		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isTableFilterOperation(op.Type)) && len(operations) != 1 {
-			return Snapshot{}, fmt.Errorf("rule, table and image insertion changes require their own operation request")
+		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isChartAuthoringOperation(op.Type) || isTableFilterOperation(op.Type) || isTableManagementOperation(op.Type) || op.Type == "create_pivot") && len(operations) != 1 {
+			return Snapshot{}, fmt.Errorf("rule, table, pivot and drawing changes require their own operation request")
 		}
 		if err := s.validateOperation(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
@@ -219,11 +219,36 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	ruleChange := validationChange || conditionalChange
 	tableCreation := operations[0].Type == "create_table"
 	filterChange := isTableFilterOperation(operations[0].Type)
-	tableChange := tableCreation || filterChange
+	management := isTableManagementOperation(operations[0].Type)
+	tableChange := tableCreation || filterChange || management
 	imageChange := operations[0].Type == "add_image"
-	packageChange := ruleChange || tableChange || imageChange
+	chartChange := isChartAuthoringOperation(operations[0].Type)
+	pivotChange := operations[0].Type == "create_pivot"
+	packageChange := ruleChange || tableChange || imageChange || chartChange || pivotChange
 	validationDisplay := s.validationDisplay
 	workingBytes := previous
+	if pivotChange {
+		workingBytes, err = s.createNativePivot(previous, operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if chartChange {
+		op := operations[0]
+		series, err := s.nativeChartSources(op)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if op.Type == "add_chart" {
+			workingBytes, err = s.addChartToWorkbook(previous, op, series)
+		} else {
+			workingBytes, err = s.editChartInWorkbook(previous, op, series[0])
+		}
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+
 	if imageChange {
 		workingBytes, err = addPictureToWorkbook(previous, operations[0])
 		if err != nil {
@@ -232,6 +257,12 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	}
 	if filterChange {
 		workingBytes, err = s.changeTableFilter(previous, operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if management {
+		workingBytes, err = s.manageNativeTable(previous, operations[0])
 		if err != nil {
 			return Snapshot{}, err
 		}
@@ -376,7 +407,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	var structuralDimensions map[string]SheetDimensions
-	if worksheetChange || containsStructuralOperation(operations) {
+	if worksheetChange || pivotChange || containsStructuralOperation(operations) {
 		var dimensionsErr error
 		structuralDimensions, dimensionsErr = inspectSheetDimensions(s.file)
 		if dimensionsErr != nil {
@@ -385,7 +416,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	}
 	formulaWorkbook := s.hasFormulas || introducesFormula(operations)
 	invalidateFormulas := formulaWorkbook && affectsFormulaResults(operations)
-	if invalidateFormulas {
+	if invalidateFormulas && !packageChange {
 		if err := requestNativeRecalculation(s.file); err != nil {
 			return Snapshot{}, err
 		}
@@ -402,12 +433,18 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	if invalidateFormulas {
+		if packageChange {
+			nextContent, err = requestPackageRecalculation(nextContent, operations[0].Sheet)
+			if err != nil {
+				return Snapshot{}, err
+			}
+		}
 		var changed bool
 		nextContent, changed, err = clearFormulaCaches(nextContent)
 		if err != nil {
 			return Snapshot{}, err
 		}
-		if changed {
+		if changed || packageChange {
 			updated, err := excelize.OpenReader(bytes.NewReader(nextContent))
 			if err != nil {
 				return Snapshot{}, fmt.Errorf("reload candidate without formula caches: %w", err)
@@ -467,9 +504,9 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 		if packageChange {
 			state := "rules"
-			if tableChange {
+			if tableChange || pivotChange {
 				state = "tables"
-			} else if imageChange {
+			} else if imageChange || chartChange {
 				state = "objects"
 			}
 			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: state})
@@ -725,7 +762,7 @@ func introducesFormula(operations []Operation) bool {
 func affectsFormulaResults(operations []Operation) bool {
 	for _, operation := range operations {
 		switch operation.Type {
-		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet":
+		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet", "create_pivot":
 			return true
 		}
 	}

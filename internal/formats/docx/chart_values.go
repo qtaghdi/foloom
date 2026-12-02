@@ -161,7 +161,7 @@ func (p *documentPackage) editableChartData(title *node, filename string, data [
 	if external != nil && internalChartSeriesReferences(series, data) {
 		// Writer may retain the XLSX but replace the formulas with internal
 		// series indices. The indices cannot identify source worksheet cells.
-		return chartData{readOnlyReason: chartInternalSeriesReferences}
+		return chartData{series: series, readOnlyReason: chartInternalSeriesReferences}
 	}
 	refs, valid := chartFormulaRefs(root)
 	if !valid {

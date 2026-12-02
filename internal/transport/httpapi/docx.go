@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"time"
@@ -169,7 +170,7 @@ func (s *Server) addDOCXTools(server *mcp.Server) {
 		"Use define_list to create a nine-level list with kind bullet, decimal, upperRoman, lowerRoman, upperLetter, or lowerLetter. Set compound to true on a fresh numbered list to include upper-level counters. Restart a supported list level with sourceId, level, and start. Use restart_compound_sublevel with targetId, endTargetId, and listStart for contiguous terminal compound children marked compoundRestart. " +
 		"Use list {key, level} to apply a new definition in the same batch, {id, level} to continue a list from snapshot.lists, or {id:0, level:0} to remove numbering. " +
 		"Use update_section for paper settings and supported header or footer text, PAGE, and NUMPAGES fields, including compactPageNumbers to combine the two fields, or update_boundary for supported page and section breaks, including section_even_page and section_odd_page. " +
-		"Use update_table, update_image, and update_math for supported tables, inline pictures, and equations. Use update_table with table {action: insert_caption, caption} and a table ID with tableCaptionInsertable to add one numbered caption. " +
+		"Use update_table, update_image, and update_math for supported tables, inline pictures, and equations. Send one update_embedded_package operation with a current replaceable icon ID and same-format embeddedBase64 up to 512 KiB. Use update_table with table {action: insert_caption, caption} and a table ID with tableCaptionInsertable to add one numbered caption. " +
 		"Use update_math with math {action: insert_matrix, matrix: [[a, b], [c, d]]} and an editable paragraph ID, or math {action: edit_matrix_cell, matrixCell: {row, column, expectedText, text}} and a supported matrix run ID. Rectangular matrices support two through four rows and columns. Use insert_nested with nested {kind, numerator, denominator}; kinds are root_fraction, fraction_root_numerator, fraction_root_denominator. Use edit_nested_leaf with nestedLeaf {leaf, expectedText, text} and a supported nested math run ID. Matrix coordinates start at 1. Use edit_matrix_axis with matrixAxis {axis, mode, index, values}; values are new cells for insertion or exact expected cells for deletion. " +
 		"Use update_reference for supported links, bookmarks, footnotes, endnotes, and date fields. " +
 		"Use insert_line with an editable body paragraph ID and lineSize {widthEmu, heightEmu} to append an inline diagonal line. Use resize_line with a supported line run ID and lineSize to update both dimensions. Use delete_line with a supported line run ID marked deleteEditable. Use insert_rectangle for a basic inline shape, update_rectangle_colors to set its fill and outline, resize_rectangle to set both dimensions, and delete_rectangle to remove a supported rectangle. Use move_shape_up or move_shape_down alone with a supported line, rectangle or text-box run ID marked moveShapeUp or moveShapeDown to move its dedicated body paragraph across an eligible adjacent paragraph. Use insert_textbox for an inline text box. Use resize_textbox alone with a supported run marked textBoxSize and textBoxSize {widthEmu, heightEmu} to change its paired inline extents. Use delete_textbox alone with a supported text-box run ID marked deleteEditable to remove the box while keeping its paragraph. Use insert_control_text to append a plain text control to an editable body paragraph. Use insert_control_date with an editable body paragraph ID and text for a valid YYYY-MM-DD date. Use update_control_date alone with a run ID marked dateControl, expectedText for the current date, and text for the new YYYY-MM-DD date. Use insert_control_choice with an editable paragraph ID, choiceOptions [{label, value}], and text for the initial display label. Use update_control_choice alone with a run ID marked choiceControl, expectedText for its current display value and text for a different listed option. A controlLock of sdtLocked permits advertised value edits but prevents removing the control. contentLocked and sdtContentLocked prevent value edits. Use unwrap_control alone with a control run ID marked unwrapEditable to remove a plain text control while keeping its runs. Use update_control_text or update_textbox_text to edit supported object text, and update_chart_title or resize_chart for supported local charts. Use insert_chart with an editable body paragraph ID and chartInsert {kind, title, points: [{label, value}]} for a self-contained pie, bar, or line chart. Omit kind for a pie chart. Use update_chart_value with chartValue {series, point, expectedValue, value} for a chart exposing chartSeries, with zero-based series and point indices. For legacy chartValues, omit series. Use delete_chart with a chart run ID to remove one supported inline placement while retaining its package parts. Use move_chart_up or move_chart_down alone with a chart run ID and the corresponding moveChartUp or moveChartDown capability to move a dedicated chart paragraph across an eligible neighboring paragraph. " +
@@ -211,6 +212,27 @@ func (s *Server) docxRoutes() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "private, no-store")
 		_, _ = w.Write(raw)
+	})))
+	s.mux.Handle("GET /api/docx/embedded", s.requireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, release, err := s.acquireDOCX()
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer release()
+		file, err := session.EmbeddedDocument(r.Context(), r.URL.Query().Get("id"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", file.MIME)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(file.Data)))
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(file.Data)
+		}
 	})))
 	s.mux.Handle("POST /api/docx/operations", s.requireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer r.Body.Close()

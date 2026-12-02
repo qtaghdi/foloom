@@ -26,6 +26,7 @@ type documentPackage struct {
 	chartRelationships      map[string]string
 	chartReferences         map[string]int
 	chartWorkbookReferences map[string]int
+	embeddedReferences      map[string]int
 }
 
 func loadPackage(content []byte) (*documentPackage, error) {
@@ -44,6 +45,7 @@ func loadPackage(content []byte) (*documentPackage, error) {
 		chartRelationships:      map[string]string{},
 		chartReferences:         map[string]int{},
 		chartWorkbookReferences: map[string]int{},
+		embeddedReferences:      map[string]int{},
 	}
 	names := map[string]bool{}
 	total := 0
@@ -162,6 +164,9 @@ func loadPackage(content []byte) (*documentPackage, error) {
 			}
 			if !names[resolved] {
 				return nil, fmt.Errorf("missing internal relationship target")
+			}
+			if path.Dir(resolved) == "word/embeddings" {
+				p.embeddedReferences[resolved]++
 			}
 			if embeddedChartWorkbookPath(resolved) {
 				p.chartWorkbookReferences[resolved]++

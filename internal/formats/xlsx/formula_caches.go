@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"regexp"
 )
 
 const spreadsheetNamespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -94,6 +95,64 @@ func formulaCacheSpans(worksheet []byte) ([]formulaCacheSpan, error) {
 					spans = append(spans, cache)
 				}
 				cellDepth = -1
+			}
+			depth--
+		}
+	}
+}
+
+var rawRecalcProperties = regexp.MustCompile(`\s(?:fullCalcOnLoad|calcOnSave|forceFullCalc|calcCompleted)\s*=\s*(?:"[^"]*"|'[^']*')`)
+
+// Preserve all workbook XML outside the properties used to request native
+// recalculation after direct package edits that change cell values.
+func requestPackageRecalculation(content []byte, sheet string) ([]byte, error) {
+	parts, _, _, err := conditionalPackageParts(content, sheet)
+	if err != nil {
+		return nil, err
+	}
+	const workbook = "xl/workbook.xml"
+	source, err := readWorksheetForValidation(parts[workbook])
+	if err != nil {
+		return nil, err
+	}
+	reader := xml.NewDecoder(bytes.NewReader(source))
+	depth, insertion := 0, -1
+	recalc := []byte(` fullCalcOnLoad="1" calcOnSave="1" forceFullCalc="1" calcCompleted="0"`)
+	for {
+		start := int(reader.InputOffset())
+		token, err := reader.Token()
+		if err != nil {
+			return nil, err
+		}
+		switch node := token.(type) {
+		case xml.StartElement:
+			depth++
+			if depth != 2 || node.Name.Space != spreadsheetNamespace {
+				continue
+			}
+			if node.Name.Local == "calcPr" {
+				end := int(reader.InputOffset())
+				tag := rawRecalcProperties.ReplaceAll(source[start:end], nil)
+				close := len(tag) - 1
+				if tag[close-1] == '/' {
+					close--
+				}
+				next := replaceValidationBytes(tag, close, close, recalc)
+				return replaceZIPParts(content, map[string][]byte{workbook: replaceValidationBytes(source, start, end, next)})
+			}
+			switch node.Name.Local {
+			case "oleSize", "customWorkbookViews", "pivotCaches", "smartTagPr", "smartTagTypes", "webPublishing", "fileRecoveryPr", "webPublishObjects", "extLst":
+				if insertion < 0 {
+					insertion = start
+				}
+			}
+		case xml.EndElement:
+			if depth == 1 {
+				if insertion < 0 {
+					insertion = start
+				}
+				tag := fmt.Appendf(nil, `<calcPr xmlns="%s"%s/>`, spreadsheetNamespace, recalc)
+				return replaceZIPParts(content, map[string][]byte{workbook: replaceValidationBytes(source, insertion, insertion, tag)})
 			}
 			depth--
 		}
