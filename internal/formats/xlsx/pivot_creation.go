@@ -16,7 +16,7 @@ import (
 )
 
 type PivotSpec struct {
-	OutputSheet string `json:"outputSheet" jsonschema:"An existing empty worksheet for the native report"`
+	OutputSheet string `json:"outputSheet,omitempty" jsonschema:"An existing empty report worksheet for create_pivot only"`
 	Rows        int    `json:"rows" jsonschema:"One-based source field for row categories"`
 	Columns     int    `json:"columns" jsonschema:"One-based source field for column categories"`
 	Values      int    `json:"values" jsonschema:"One-based source field containing numeric values"`

@@ -7,6 +7,7 @@ import type {
   WorkbookSnapshot,
   HistoryDirection,
   SheetObjects,
+  PivotReport,
 } from '../contracts';
 
 export class WorkbookRequestError extends Error {
@@ -30,6 +31,7 @@ export interface WorkbookClient {
   connect(): Promise<void>;
   getWorkbook(): Promise<WorkbookSnapshot>;
   readRange(sheet: string, range: string): Promise<WorkbookRange>;
+  readPivot(sheet: string): Promise<PivotReport>;
   readSheetObjects(sheet: string): Promise<SheetObjects>;
   applyOperations(baseRevision: number, operations: WorkbookOperation[]): Promise<ApplyResponse>;
   restoreHistory(baseRevision: number, direction: HistoryDirection): Promise<ApplyResponse>;
