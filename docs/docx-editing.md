@@ -1239,18 +1239,24 @@ HTTP·MCP는 북마크 문단 ID와 `reference: { action: "delete_bookmark", boo
 `reference: { action: "insert_bookmark_ref", bookmark }`를 적용합니다.
 브라우저에서 참조의 텍스트를 확인하고 대상 문단으로 이동할 수 있습니다.
 북마크 이름을 바꾸면 지원 REF의 대상도 바뀝니다. 북마크를 지울 때는 해당
-참조의 표시 글자를 남깁니다. 복합 필드나 다른 story의 참조는 보호합니다. 북마크 문구가 바뀌면 브라우저는
+참조의 표시 글자를 남깁니다. 지원 범위 밖의 복합 필드와 다른 story의 참조는 보호합니다. 북마크 문구가 바뀌면 브라우저는
 현재 문구를 보여 줍니다. `갱신할 텍스트 상호 참조`에서 변경된 필드를 고른 뒤
 `참조 표시값 갱신`을 적용하고 저장하면 Word 파일에 들어 있는 표시 문구도
 바뀝니다. HTTP·MCP는 해당 필드 run ID에
 `reference: { action: "refresh_bookmark_ref" }`를 단독 작업으로 보냅니다.
 [Word 참조 필드 갱신](https://support.microsoft.com/en-us/word/some-fields-are-updated-while-other-fields-are-not)을 참고할 수 있습니다.
 
-Writer가 재저장한 단일 본문 복합 REF 또는 PAGEREF도 지원합니다. 저장된
-페이지 값은 그대로 표시하고, 텍스트 표시값은 같은 `참조 표시값 갱신`으로
-저장합니다. 북마크의 이름을 바꾸면 명령의 대상만 바뀝니다. 북마크를
-삭제하면 텍스트 값과 마지막 페이지 값의 run 서식이 유지됩니다. 여러 문단에
-걸친 필드, 잠금, 중첩 및 복합 명령은 보호합니다.
+Word·Writer의 단일 본문 복합 REF와 PAGEREF를 지원합니다. Word가 여러
+텍스트 구간에 나눠 저장한 필드 명령, 가져온 `_Ref` 북마크와
+`\* MERGEFORMAT`을 인식합니다. 하이퍼링크 스위치가 없는 참조는 일반
+텍스트로 표시하며, 저장된 페이지 값은 그대로 사용합니다. 갱신은 REF의 표시
+문구만 바꿉니다. 북마크의 이름을 바꾸면 나뉜 명령에서도 대상만 교체하고,
+삭제하면 마지막 표시 문구와 서식을 남깁니다. 여러 문단에 걸친 필드, 잠금,
+중첩 및 지원하지 않는 스위치는 보호합니다.
+Writer 26.8은 시험 파일을 다시 저장할 때 참조 명령을 합치고 링크를 추가하며
+`MERGEFORMAT`과 캐시의 기울임을 제거했습니다.
+[Word 상호 참조](https://support.microsoft.com/en-us/word/create-a-cross-reference)와
+[필드 결과 서식](https://support.microsoft.com/en-us/word/format-field-results)을 참고하세요.
 
 같은 메뉴의 `쪽 번호 상호 참조 삽입`에서 평문 북마크를 선택하면 Word PAGEREF
 필드를 추가합니다. HTTP·MCP는 문단 ID에

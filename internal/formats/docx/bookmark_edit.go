@@ -7,7 +7,7 @@ import (
 
 func (p *documentPackage) editBookmark(data []byte, t target, edit ReferenceEdit, index *bookmarkIndex) ([]replacement, error) {
 	deleting := edit.Action == "delete_bookmark"
-	if t.kind != "bookmark_paragraph" || edit.Text != "" || edit.URL != "" || !bookmarkName.MatchString(edit.Bookmark) ||
+	if t.kind != "bookmark_paragraph" || edit.Text != "" || edit.URL != "" || !validBookmarkTarget(edit.Bookmark) ||
 		deleting && edit.NewBookmark != "" || !deleting && (!bookmarkName.MatchString(edit.NewBookmark) || edit.NewBookmark == edit.Bookmark) {
 		return nil, fmt.Errorf("invalid DOCX bookmark edit")
 	}
@@ -38,18 +38,35 @@ func (p *documentPackage) editBookmark(data []byte, t target, edit ReferenceEdit
 		}
 		edits = []replacement{{start.start, start.end, []byte(raw)}}
 	}
+	cachedFieldText := func(kind string) (string, error) {
+		switch {
+		case kind == "PAGEREF":
+			return "", nil
+		case kind == "number" && deleting:
+			if number == nil {
+				value, err := p.bookmarkNumberText(t.paragraph.parent.parent, index, edit.Bookmark)
+				if err != nil {
+					return "", err
+				}
+				number = &value
+			}
+			return *number, nil
+		default:
+			return display, nil
+		}
+	}
 	var walk func(*node, bool) error
 	walk = func(n *node, main bool) error {
 		if main && n.is("p") {
 			if field := findComplexFieldResult(n, data); field != nil {
-				kind, bookmark := bookmarkFieldInstruction(field.instruction)
-				if kind != "REF" && kind != "PAGEREF" {
+				kind, bookmark, _ := bookmarkFieldInstruction(field.instruction)
+				if bookmark == "" {
 					return fmt.Errorf("DOCX bookmark edit requires a document without opaque fields")
 				}
 				if strings.EqualFold(bookmark, edit.Bookmark) {
-					cachedText := display
-					if kind == "PAGEREF" {
-						cachedText = ""
+					cachedText, err := cachedFieldText(kind)
+					if err != nil {
+						return err
 					}
 					updated, err := patchComplexBookmarkField(data, field, deleting, edit.NewBookmark, cachedText)
 					if err != nil {
@@ -72,7 +89,7 @@ func (p *documentPackage) editBookmark(data []byte, t target, edit ReferenceEdit
 		case n.is("fldChar") || n.is("instrText") || n.is("delInstrText"):
 			return fmt.Errorf("DOCX bookmark edit requires a document without opaque fields")
 		case n.is("fldSimple"):
-			kind, bookmark := bookmarkFieldTarget(n)
+			kind, bookmark, _ := bookmarkFieldTarget(n)
 			if bookmark == "" && pageFieldInstruction(n) == "" && tocObjectKind(n) == "" && dateFieldDisplayLayout(n) == "" && !supportedFigureSequence(n.attr("instr")) {
 				return fmt.Errorf("DOCX bookmark edit requires a document without opaque fields")
 			}
@@ -80,19 +97,9 @@ func (p *documentPackage) editBookmark(data []byte, t target, edit ReferenceEdit
 				if !main {
 					return fmt.Errorf("protected DOCX bookmark field outside body")
 				}
-				cachedText := display
-				if kind == "PAGEREF" {
-					cachedText = ""
-				}
-				if kind == "number" && deleting {
-					if number == nil {
-						value, err := p.bookmarkNumberText(t.paragraph.parent.parent, index, edit.Bookmark)
-						if err != nil {
-							return err
-						}
-						number = &value
-					}
-					cachedText = *number
+				cachedText, err := cachedFieldText(kind)
+				if err != nil {
+					return err
 				}
 				result, err := patchBookmarkField(data, n, deleting, edit.NewBookmark, cachedText)
 				if err != nil {

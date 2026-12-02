@@ -185,6 +185,7 @@ type target struct {
 	complexDate             *complexDateCache
 	bookmarkResult          *node
 	bookmarkReferenceKind   string
+	plainBookmarkReference  bool
 	moveUp, moveDown        *node
 	paragraph, run          *node
 	node                    *node
@@ -318,10 +319,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		complexDate := findComplexDateCache(complexField, root.source)
 		var referenceKind, referenceName string
+		var referenceLinked bool
 		if complexField != nil {
-			kind, name := bookmarkFieldInstruction(complexField.instruction)
-			if kind == "REF" || kind == "PAGEREF" {
-				referenceKind, referenceName = kind, name
+			kind, name, linked := bookmarkFieldInstruction(complexField.instruction)
+			if name != "" {
+				referenceKind, referenceName, referenceLinked = kind, name, linked
 			}
 		}
 		// Fields and tracked changes can span runs. Fail closed for the paragraph.
@@ -403,8 +405,19 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if r.is("hyperlink") {
 					targets[run.ID] = target{node: r, paragraph: p, kind: "hyperlink", linkAnchorEditable: allowed && p.parent == body &&
 						attribute(r, officeRelNS, "id") == "" && strings.TrimSpace(run.Text) != "" && allowPlainHyperlink(r, plainHyperlinkRun)}
-				} else if fieldKind, name := bookmarkFieldTarget(r); name != "" {
-					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: name, bookmarkReferenceKind: fieldKind,
+				} else if fieldKind, name, linked := bookmarkFieldTarget(r); name != "" {
+					if !linked {
+						base := baseRun
+						base.ID, base.Text = run.ID, run.Text
+						run = base
+						properties := r.children[0].child("rPr")
+						characterStyles := styles.chain(properties.child("rStyle").attr("val"), "character")
+						for i := len(characterStyles) - 1; i >= 0; i-- {
+							styleRun(&run, characterStyles[i].child("rPr"))
+						}
+						directRun(&run, properties)
+					}
+					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: name, bookmarkReferenceKind: fieldKind, plainBookmarkReference: !linked,
 						refreshableBookmarkRef: fieldKind == "REF" && !protected[p] && canRefreshBookmarkReference(r, root.source)}
 				} else if run.Object != nil && run.Object.Kind == "date_field" && !protected[p] && dateFieldCache(r, root.source) != nil {
 					run.Object.Editable = true
@@ -462,7 +475,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				}
 				if referenceName != "" && complexField.run == r {
 					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: referenceName,
-						bookmarkReferenceKind: referenceKind, bookmarkResult: complexField.text, refreshableBookmarkRef: referenceKind == "REF"}
+						bookmarkReferenceKind: referenceKind, plainBookmarkReference: !referenceLinked, bookmarkResult: complexField.text, refreshableBookmarkRef: referenceKind == "REF"}
 				}
 				if run.Object != nil && run.Object.ImportedShape != nil && run.Object.ImportedShape.Anchor != nil &&
 					allowed && !protected[r] && p.parent == body {

@@ -3,9 +3,9 @@ package docx
 import "strings"
 
 type complexFieldResult struct {
-	run, text, code *node
-	runs            []*node
-	instruction     string
+	run, text   *node
+	codes, runs []*node
+	instruction string
 }
 
 func fieldResultParagraph(paragraph *node) bool {
@@ -44,46 +44,48 @@ func findComplexFieldResult(paragraph *node, data []byte) *complexFieldResult {
 		paragraph.has("fldSimple") {
 		return nil
 	}
-	// A single field in one body paragraph with direct, separate runs is the
-	// form emitted by Writer. Layout/tracking envelopes and nested fields
-	// continue to use the generic protected-field path.
-	first, count := -1, 0
+	// Keep one direct field in one body paragraph. Between the begin marker
+	// and separator Word can partition the instruction across several runs.
+	var positions []int
 	for index, run := range paragraph.children {
 		if run.has("fldChar") {
-			count++
-			if first == -1 {
-				first = index
-			}
+			positions = append(positions, index)
 		}
 	}
-	if count != 3 || first+5 > len(paragraph.children) {
+	if len(positions) != 3 {
 		return nil
 	}
-	runs := paragraph.children[first : first+5]
-	markers := []struct {
-		run  *node
-		kind string
-	}{{runs[0], "begin"}, {runs[2], "separate"}, {runs[4], "end"}}
-	for _, item := range markers {
-		marker := singleFieldRun(item.run, "fldChar")
-		if marker == nil || marker.attr("fldCharType") != item.kind || strings.TrimSpace(marker.text.String()) != "" {
+	begin, separate, end := positions[0], positions[1], positions[2]
+	if separate-begin < 2 || separate-begin > 17 || end != separate+2 {
+		return nil
+	}
+	for index, kind := range []string{"begin", "separate", "end"} {
+		marker := singleFieldRun(paragraph.children[positions[index]], "fldChar")
+		if marker == nil || marker.attr("fldCharType") != kind || strings.TrimSpace(marker.text.String()) != "" {
 			return nil
 		}
 		for _, attr := range marker.attrs {
 			if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "fldCharType" &&
-				!(attr.Name.Local == "dirty" && item.kind == "begin")) {
+				!(attr.Name.Local == "dirty" && kind == "begin")) {
 				return nil
 			}
 		}
 	}
-	instruction := singleFieldRun(runs[1], "instrText")
-	if instruction == nil || !plainTextAttributes(instruction) {
-		return nil
+	var instruction strings.Builder
+	var codes []*node
+	for _, run := range paragraph.children[begin+1 : separate] {
+		code := singleFieldRun(run, "instrText")
+		if code == nil || !plainTextAttributes(code) || instruction.Len()+code.text.Len() > 1024 {
+			return nil
+		}
+		codes = append(codes, code)
+		instruction.WriteString(code.text.String())
 	}
-	result := singleFieldRun(runs[3], "t")
+	run := paragraph.children[separate+1]
+	result := singleFieldRun(run, "t")
 	if result == nil || !plainTextAttributes(result) ||
-		strings.Contains(string(data[runs[0].start:runs[4].end]), "<!--") {
+		strings.Contains(string(data[paragraph.children[begin].start:paragraph.children[end].end]), "<!--") {
 		return nil
 	}
-	return &complexFieldResult{run: runs[3], text: result, code: instruction, runs: runs, instruction: instruction.text.String()}
+	return &complexFieldResult{run: run, text: result, codes: codes, runs: paragraph.children[begin : end+1], instruction: instruction.String()}
 }
