@@ -166,6 +166,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	projectLineDeletes(blocks, targetsByID, settings, settingsErr)
+	projectTextBoxSizes(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectShapeMoves(blocks, targetsByID, settings, settingsErr)
 	for _, kind := range []string{"footnote", "endnote"} {
 		if root.has(kind + "Reference") {
@@ -355,6 +356,26 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		}
 		if op.LineSize != nil && op.Type != "insert_line" && op.Type != "resize_line" {
 			return nil, fmt.Errorf("unexpected DOCX line size")
+		}
+		if op.TextBoxSize != nil && op.Type != "resize_textbox" {
+			return nil, fmt.Errorf("unexpected DOCX text-box size")
+		}
+		if op.Type == "resize_textbox" {
+			if len(input.Operations) != 1 || op.TextBoxSize == nil || op.Text != "" || op.ExpectedText != "" ||
+				op.EndTargetID != "" || op.Paragraphs != nil || op.Image != nil || op.Reference != nil ||
+				op.Comment != nil || op.Math != nil || op.ListDefinition != nil || op.Table != nil ||
+				op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
+				op.StyleDefinition != nil || op.DefaultTabStop != nil || op.ListStart != nil || op.Alignment != "" ||
+				op.Bold != nil || op.ChartInsert != nil || op.ChartWidthEMU != nil || op.ChartValue != nil ||
+				op.RectangleSize != nil || op.RectangleColors != nil {
+				return nil, fmt.Errorf("invalid DOCX text-box resize fields")
+			}
+			updated, err := resizeTextBox(targets[op.TargetID], s.pkg.document, *op.TextBoxSize)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, updated...)
+			continue
 		}
 		if op.DefaultTabStop != nil && op.Type != "update_default_tab_stop" {
 			return nil, fmt.Errorf("unexpected DOCX default tab stop")

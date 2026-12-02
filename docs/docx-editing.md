@@ -1529,6 +1529,19 @@ HTTP·MCP에서는 `update_math`와
 `expectedText`와 새 `text`를 보냅니다. 위치·크기·기존 서식을 유지하며 수정을
 적용할 때 같은 내용의 DrawingML과 VML 호환 표현을 함께 편집합니다.
 상자가 연결돼 있거나 호환 표현의 텍스트가 서로 다르면 읽기 전용으로 표시합니다.
+
+일반 DrawingML 인라인 상자는 **텍스트 상자 크기 적용**에서 너비와 높이를
+1~1,440 pt 범위에서 정할 수 있습니다. 크기를 적용하면 자동으로 상자를
+텍스트에 맞추지 않고 지정한 값을 유지합니다. HTTP·MCP는 `textBoxSize`를
+표시한 현재 run ID를 대상으로 `resize_textbox` 한 건과
+`textBoxSize: { widthEmu, heightEmu }`를 받습니다. 두 크기는 12,700~18,288,000
+EMU 정수이며 프레임과 내부 변환 크기를 함께 갱신합니다. 잠금, 텍스트 자체
+자동 축소, 떠 있는 상자, 그룹, DrawingML/VML 대체 쌍은 크기 편집 대상이 아닙니다.
+
+Chrome에서 저장·재열기하고 MCP로도 같은 크기를 적용했습니다. Writer에서
+250×60 pt를 재저장한 뒤 문서의 고정 크기와 상자 안팎 텍스트가 유지됐습니다.
+Writer에서 두 대체 표현을 만든 경우 다시 연 문서에서 크기 편집은 보호합니다.
+
 [Word 텍스트 상자 구조](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/9ef316cc-3b39-4765-89ac-f8524fab383b)를 사용합니다.
 
 삽입의 `콘텐츠 컨트롤 편집`에서 새 내용을 입력해 편집 가능한 일반 본문 문단
