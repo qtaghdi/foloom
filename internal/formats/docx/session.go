@@ -1163,7 +1163,13 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 				op.Text != "" || op.ExpectedText != "" {
 				return nil, fmt.Errorf("DOCX picture caption movement must stand alone")
 			}
-			edit, err := s.pkg.movePictureCaption(targets[op.TargetID], op.Type)
+			if layoutTargets == nil {
+				_, layoutTargets, _, err = s.pkg.inspectWithPreservedParagraphMoves(root, s.id, s.revision)
+				if err != nil {
+					return nil, err
+				}
+			}
+			edit, err := s.pkg.movePictureCaption(layoutTargets[op.TargetID], op.Type)
 			if err != nil {
 				return nil, err
 			}

@@ -55,7 +55,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 날짜 필드 | 세 가지 숫자 형식, UTC 날짜 갱신, 지원하지 않는 코드의 저장 거절, Writer 재저장 뒤 필드와 표시 비교, 지원 복합 필드의 명령·서식 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX Writer의 부동 그림 | Writer에서 재저장한 위아래 감싸기 그림의 가로·세로 위치 변경, 감싸기·그림 파일·관계 유지, Chrome 재열기·실행 취소, MCP 범위 밖 요청 거절, Writer PDF에서 그림과 뒤 문단의 좌표 비교 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 가져온 부동 그림의 인라인 전환 | Writer 위아래·사각 감싸기 그림의 Chrome·MCP 저장, 재열기·실행 취소, 보호된 참조 범위 거절, 원본 그림·크기와 번호 캡션 보존, Writer PDF와 재저장 | [DOCX 품질 검증](docx-quality.md#writer-부동-그림의-인라인-전환) |
-| DOCX 표의 그림과 캡션 | 같은 셀에서 그림·번호 캡션·북마크를 함께 이동, 본문 번호 참조의 이동과 앞에 캡션 삽입 뒤 재번호, 옆 셀·그림 관계·원본 바이트, Writer 재저장 뒤 분할 필드와 재할당된 북마크 확인 | [DOCX 편집](docx-editing.md) |
+| DOCX 표의 그림과 캡션 | 같은 셀에서 그림·번호 캡션·북마크를 함께 이동, 본문 번호 참조의 이동과 앞에 캡션 삽입 뒤 재번호, 옆 셀·그림 관계·원본 바이트, Writer 분할 필드·북마크를 함께 다시 이동하고 PDF의 번호와 링크 목적지 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 그림 목록 | 본문·표 셀 캡션의 순서 및 재번호, 보호된 표가 있을 때 부분 저장 거절, 저장·재열기·실행 취소와 Writer 재저장 | [DOCX 편집](docx-editing.md) |
 | DOCX 원격 서식과 스타일 | 두 Chrome 탭의 run 분리 후 안정된 문단 커서, 혼합 본문을 한 저장에서 여러 번 분리하고 양쪽 Chrome 탭의 실행 취소·다시 실행에서 선택 방향과 양끝 복원, 가져온 문단·글자 스타일의 독립 글꼴, 같은 초안의 글자 스타일 적용·제거 후 직접 서식 지우기, 서식 커서의 라틴 문자와 한글, 상속·직접 서식·Writer 재저장 확인 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 목록·소수점 탭 | 가져온 스타일의 목록 ID와 직접 단계의 조합, 여러 항목과 하위 항목의 이동·재번호·실행 취소, 같은 문서 복사·붙여넣기와 다른 DOCX로 옮긴 표준 목록의 새 번호 정의·기존 목록 보존, 부분 선택의 기본 서식 처리, 번호 재개·해제, 사용자 지정 목록의 번호 기준점과 탭·줄바꿈 위치, 영문·독문 소수점, 좁은 화면 및 Writer PDF의 실제 정렬 확인 | [DOCX 품질 검증](docx-quality.md) |

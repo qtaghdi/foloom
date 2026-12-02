@@ -86,6 +86,17 @@ Chrome과 MCP에서 인라인으로 전환했습니다. 그림의 크기·drawin
 기존 부동 그림의 저장 바이트를 복원했습니다. Microsoft Word의 직접
 편집·저장은 [#92](https://github.com/qtaghdi/foloom/issues/92)에서 추적합니다.
 
+### Writer 번호 캡션과 그림 다시 이동
+
+Writer 26.8.0.0.alpha0에서 다시 저장한 본문·단순 표 셀 DOCX를 열었습니다.
+Chrome 1280·1024·390px와 MCP에서 인라인 그림과 분할된 번호 캡션을
+같은 구역·같은 셀 안의 앞 문단 위로 옮기고 저장·재열기했습니다. 번호
+필드와 북마크, 본문 참조, 다른 셀과 미디어 바이트가 유지됐습니다. 실행
+취소가 원본 바이트를 복원했고, 다른 필드와 이동 경계는 거절했습니다.
+Writer 재저장과 PDF에서 번호가 1로 남았고 링크의 클릭 위치도 유지됐습니다.
+PDF 링크는 13.45pt 위로 옮겨진 캡션을 가리켰습니다.
+[보존 검사](../internal/formats/docx/picture_writer_caption_move_test.go)
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,
