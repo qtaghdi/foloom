@@ -1729,6 +1729,18 @@ HTTP·MCP는 `boundControl: true`가 표시된 run에 같은 `update_control_tex
 바인딩, 속성이나 조건식이 포함된 경로, 값 잠금 및 표시값이 다른 경우는
 읽기 전용으로 보존합니다. [Word 사용자 XML 바인딩](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.databinding).
 
+삽입 메뉴의 `반복 구역 추가`에서 앞 문단과 제목을 지정하고 항목을 한 줄에
+하나씩 입력합니다. 저장하면 선택한 일반 본문 문단 뒤에 1~32개 항목과
+고유한 컨트롤·문단 ID를 가진 Word 반복 구역이 생깁니다. 제목은 UTF-8
+160바이트, 한 항목은 1024바이트까지 입력할 수 있습니다. HTTP·MCP는
+`repeatSectionInsertable`이 표시된 문단 ID에 `insert_repeat_section`과
+`repeatSectionInsert`의 `title`, `items`를 보냅니다. 요청은 한 건으로 저장합니다.
+
+관련 설정 part가 없는 문서에서는 새 설정에 Word 호환 모드 15를 지정합니다.
+기존 설정이 있다면 모드 15가 명시된 문서에서 지원하며 기존 설정을 보존합니다.
+문서 보호가 적용됐거나 표·참조 범위 안에 있는 위치는 대상에서 제외합니다.
+[Word 호환 모드](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/90138c4d-eb18-4edc-aa6c-dfb799cb1d0d).
+
 삽입 메뉴의 `반복 구역 편집`에서 구역과 항목을 선택합니다. 항목 텍스트를
 바꾸거나 복제·삭제한 뒤 작업 공간에서 저장합니다. 다른 데이터에 연결되지 않은
 본문 최상위 반복 구역과 일반 텍스트 문단 한 개를 포함한 1~32개 항목을 지원합니다.

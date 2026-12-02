@@ -46,6 +46,14 @@ Writer가 별도 사본에 보존한 연결도 Foloom에서 다시 편집합니�
 복제한 값, 앞뒤 문단을 유지했으나 반복 구역·항목 표식을 제거했습니다. Word의
 저장·재열기 및 데이터 바인딩·복합 항목은 [#301](https://github.com/qtaghdi/foloom/issues/301)에 남아 있습니다.
 
+반복 구역을 처음 만드는 흐름은 Chrome 1440px·390px와 MCP에서
+검증했습니다. 새 구역과 각 항목의 SDT ID, 문단 ID, Word 호환 모드 15와
+문서 관계를 대조했습니다. 기존 호환 설정과 보호 범위에서 쓰기가 거절되는지
+확인했고 실행 취소 후 원본 바이트가 복원됐습니다. LibreOfficeDev Writer
+26.8.0.0.alpha0는 새 항목과 앞뒤 문단을 PDF와 다시 저장한 DOCX에 남겼지만
+반복 표식을 제거했습니다. Foloom에서 재저장본을 다시 열었습니다. 활성화된
+Word에서의 직접 편집과 재저장은 [#301](https://github.com/qtaghdi/foloom/issues/301)에 남아 있습니다.
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,

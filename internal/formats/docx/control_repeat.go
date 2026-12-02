@@ -73,6 +73,27 @@ func cleanRepeatPart(n *node) bool {
 	return n != nil && onlyNamespaceAttributes(n) && strings.TrimSpace(n.text.String()) == ""
 }
 
+func cleanRepeatControl(n *node) bool {
+	if n == nil || strings.TrimSpace(n.text.String()) != "" {
+		return false
+	}
+	for _, attr := range n.attrs {
+		if isNamespaceAttribute(attr) {
+			continue
+		}
+		if attr.Name.Space != markupCompatNS || attr.Name.Local != "Ignorable" || strings.TrimSpace(attr.Value) == "" {
+			return false
+		}
+		for _, prefix := range strings.Fields(attr.Value) {
+			namespace := namespaceForPrefix(n, prefix)
+			if namespace != wordRepeatNS && namespace != word2010NS {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func readRepeatID(n *node) (int64, bool) {
 	if n == nil || len(n.children) != 0 || strings.TrimSpace(n.text.String()) != "" {
 		return 0, false
@@ -87,7 +108,7 @@ func readRepeatID(n *node) (int64, bool) {
 }
 
 func repeatControlNodes(control *node, repeatType string) (props, content, marker *node) {
-	if !control.is("sdt") || !cleanRepeatPart(control) || len(control.children) != 2 {
+	if !control.is("sdt") || !cleanRepeatControl(control) || len(control.children) != 2 {
 		return nil, nil, nil
 	}
 	props, content = control.child("sdtPr"), control.child("sdtContent")

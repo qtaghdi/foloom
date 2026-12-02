@@ -93,6 +93,7 @@ const paragraphFormatSchema = z.object({tabs:z.array(tabStopSchema).max(32).opti
 });
 const outlineLevel=z.number().int().min(0).max(9).optional();
 const paragraphSchema = z.object({
+  repeatSectionInsertable: z.boolean().optional(),
   compoundRestart:z.object({parentNumber:z.number().int().min(1).max(9999),terminal:z.boolean().optional()}).optional(),
   alignmentTrackable:z.boolean().optional(),mergeTrackable:z.boolean().optional(),
   breakRevision:z.object({kind:z.enum(['tracked_insert','tracked_delete']),text:z.string().max(1027).optional(),
@@ -205,6 +206,9 @@ export type TrackTextOperation = {type:'track_run_text';targetId:string;expected
   {type:'track_paragraph_merge';targetId:string} |
   {type:'track_paragraph_alignment';targetId:string;alignment:z.infer<typeof paragraphAlignmentSchema>};
 export type ChartKind='pie'|'bar'|'line';
+export type RepeatSectionInsertOperation = {
+  type:'insert_repeat_section';targetId:string;repeatSectionInsert:{title:string;items:string[]};
+};
 export type RepeatSectionOperation = {
   type:'edit_repeat_section';targetId:string;expectedText:string;text:string;
   repeatSection:{action:'update_text'|'duplicate'|'delete';index:number};
@@ -227,6 +231,6 @@ export type ShapeOperation = {type:'insert_line';targetId:string;lineSize:{width
 export type ProtectedParagraphSplit = {type:'split_note_paragraph'|'split_section_paragraph'|'split_layout_paragraph';targetId:string;expectedText:string;text:string};
 export type DefaultTabStopOperation = { type: 'update_default_tab_stop'; defaultTabStop: number };
 export type EmbeddedPackageOperation = {type:'update_embedded_package';targetId:string;embeddedBase64:string};
-export type Operation = RepeatSectionOperation | EmbeddedPackageOperation | DefaultTabStopOperation | CompoundListRestartOperation | ProtectedParagraphSplit | TrackTextOperation | ObjectTextOperation | RevisionReviewOperation | ParagraphMoveOperation | TextOperation | ParagraphOperation | StyleOperation | SectionOperation | { type: 'update_header_parity'; evenAndOddHeaders: boolean } | BoundaryOperation | ImageOperation | ReferenceOperation | CommentOperation | MathOperation | ListOperation | TableOperation | ShapeOperation;
+export type Operation = RepeatSectionInsertOperation | RepeatSectionOperation | EmbeddedPackageOperation | DefaultTabStopOperation | CompoundListRestartOperation | ProtectedParagraphSplit | TrackTextOperation | ObjectTextOperation | RevisionReviewOperation | ParagraphMoveOperation | TextOperation | ParagraphOperation | StyleOperation | SectionOperation | { type: 'update_header_parity'; evenAndOddHeaders: boolean } | BoundaryOperation | ImageOperation | ReferenceOperation | CommentOperation | MathOperation | ListOperation | TableOperation | ShapeOperation;
 export type DraftFocus = { runId: string; start: number; end: number; selection?: import('./selection').TextSelection };
 export type StructureAction = 'split' | 'mergeBackward' | 'mergeForward' | 'moveUp' | 'moveDown';

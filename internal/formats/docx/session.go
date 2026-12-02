@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -168,6 +169,13 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	s.pkg.projectBoundControlEdits(blocks, targetsByID)
+	if !repeatInsertCompatible(settings, settingsErr) {
+		for _, block := range blocks {
+			if block.Paragraph != nil {
+				block.Paragraph.RepeatInsertable = false
+			}
+		}
+	}
 	if s.pkg.protection != "" {
 		for _, block := range blocks {
 			if block.Paragraph == nil {
@@ -370,6 +378,21 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.RepeatInsert != nil && op.Type != "insert_repeat_section" {
+			return nil, fmt.Errorf("unexpected DOCX repeating section input")
+		}
+		if op.Type == "insert_repeat_section" {
+			dedicated := Operation{Type: op.Type, TargetID: op.TargetID, RepeatInsert: op.RepeatInsert}
+			if len(input.Operations) != 1 || !reflect.DeepEqual(op, dedicated) {
+				return nil, fmt.Errorf("DOCX repeating section insertion must be a single standalone operation")
+			}
+			patch, err := s.pkg.insertRepeatSection(targets[op.TargetID], op.RepeatInsert, parts)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, patch)
+			continue
+		}
 		if op.RepeatSection != nil && op.Type != "edit_repeat_section" {
 			return nil, fmt.Errorf("unexpected DOCX repeating item operation fields")
 		}
