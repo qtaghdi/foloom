@@ -69,18 +69,23 @@ type canvasMember struct {
 }
 
 type authoringTree struct {
-	members       []canvasMember
-	ids           map[uint32]bool
-	next          uint32
-	insert        int
-	references    bool
-	layoutBlocked bool
-	hasGroups     bool
+	members         []canvasMember
+	ids             map[uint32]bool
+	next            uint32
+	insert          int
+	references      bool
+	layoutBlocked   bool
+	hasPlaceholders bool
+	hasGroups       bool
 }
 
 var shapeMemberNames = []string{"sp", "pic", "graphicFrame", "cxnSp", "grpSp", "contentPart"}
 
 func inspectAuthoringTree(data []byte) (authoringTree, error) {
+	return inspectCanvasAuthoring(data, objectTreePath)
+}
+
+func inspectCanvasAuthoring(data []byte, treePath [3]xml.Name) (authoringTree, error) {
 	tree := authoringTree{next: 1, insert: -1, ids: make(map[uint32]bool)}
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	var stack []xml.Name
@@ -103,11 +108,13 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 			if len(stack) >= 128 {
 				return authoringTree{}, fmt.Errorf("슬라이드 개체 구조가 너무 깊습니다")
 			}
-			if element.Name.Space == presentationNS && slices.Contains([]string{"ph", "bg", "transition", "timing", "extLst", "control"}, element.Name.Local) ||
+			if element.Name.Space == presentationNS && slices.Contains([]string{"bg", "transition", "timing", "extLst", "control"}, element.Name.Local) ||
 				element.Name == (xml.Name{Space: "http://schemas.openxmlformats.org/markup-compatibility/2006", Local: "AlternateContent"}) {
 				tree.layoutBlocked = true
 			}
 			switch element.Name {
+			case xml.Name{Space: presentationNS, Local: "ph"}:
+				tree.hasPlaceholders = true
 			case xml.Name{Space: presentationNS, Local: "cNvPr"}:
 				if id := objectID(element); id > 0 {
 					tree.ids[id] = true
@@ -121,12 +128,12 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 				xml.Name{Space: drawingNS, Local: "stCxn"}, xml.Name{Space: drawingNS, Local: "endCxn"}:
 				tree.references = true
 			}
-			if len(stack) == 3 && slices.Equal(stack, objectTreePath[:]) {
+			if len(stack) == 3 && slices.Equal(stack, treePath[:]) {
 				trees++
 				end := int(decoder.InputOffset())
 				closedTree = end >= 2 && data[end-2] == '/'
 			}
-			if len(stack) == 4 && slices.Equal(stack[:3], objectTreePath[:]) {
+			if len(stack) == 4 && slices.Equal(stack[:3], treePath[:]) {
 				switch {
 				case element.Name == (xml.Name{Space: presentationNS, Local: "extLst"}):
 					tail = start
@@ -187,7 +194,8 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 			default:
 				// An unknown descendant may carry references or media. Permit only
 				// explicitly understood shape children for structural edits.
-				if !primitiveChild(stack[4:]) && !(current.picture && pictureChild(stack[4:])) {
+				if !primitiveChild(stack[4:]) && !(current.picture && pictureChild(stack[4:])) &&
+					!(treePath[0].Local == "sldMaster" && masterTextFormatting(stack[4:])) {
 					current.extensions = true
 				}
 			}
@@ -204,7 +212,7 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 				tree.members = append(tree.members, *current)
 				current = nil
 			}
-			if len(stack) == 3 && slices.Equal(stack, objectTreePath[:]) {
+			if len(stack) == 3 && slices.Equal(stack, treePath[:]) {
 				if !closedTree && start+2 <= len(data) && bytes.Equal(data[start:start+2], []byte("</")) {
 					tree.insert = start
 					if tail >= 0 {

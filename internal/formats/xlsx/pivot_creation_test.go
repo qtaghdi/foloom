@@ -334,3 +334,147 @@ func TestRefreshNativePivotClearsReintroducedDependentCache(t *testing.T) {
 		t.Fatal("refresh did not clear the stale dependent cache or changed the formula", cell)
 	}
 }
+
+func TestNamedPivotFollowsTableResizeAndKeepsOtherReports(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	for _, output := range []string{"Summary", "Independent"} {
+		if _, err := book.NewSheet(output); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for index, row := range [][]any{
+		{"Team", "Region", "Units"}, {"A", "East", 12}, {"B", "West", 27}, {"C", "East", 30},
+	} {
+		address, _ := excelize.CoordinatesToCellName(1, index+1)
+		if err := book.SetSheetRow("Sheet1", address, &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "Named and independent pivots.xlsx")
+	if err := book.AddTable("Sheet1", &excelize.Table{Range: "A1:C3", Name: "Sales"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.SaveAs(file); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, sheetPath, _, err := conditionalPackageParts(content, "Sheet1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	relsPath := partRelationshipsPath(sheetPath)
+	rels, err := readWorksheetForValidation(parts[relsPath])
+	if err != nil || bytes.Count(rels, []byte(`Target="../tables/table1.xml"`)) != 1 {
+		t.Fatalf("unexpected native table relationship: %s %v", rels, err)
+	}
+	content, err = replaceZIPParts(content, map[string][]byte{
+		relsPath: bytes.Replace(rels, []byte(`Target="../tables/table1.xml"`), []byte(`Target="/xl/tables/table1.xml"`), 1),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, content, 0600); err != nil {
+		t.Fatal(err)
+	}
+	session, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	apply := func(op Operation) {
+		t.Helper()
+		if _, err := session.Apply(session.Snapshot().Revision, "human", []Operation{op}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	readFile := func() []byte {
+		t.Helper()
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	assertCell := func(sheet, ref, expected string) {
+		t.Helper()
+		rangeData, err := session.ReadRange(sheet, ref)
+		if err != nil || rangeData.Rows[0][0].Value != expected {
+			t.Fatalf("%s!%s: wanted %q, received %+v (%v)", sheet, ref, expected, rangeData, err)
+		}
+	}
+	initial, err := session.ReadRange("Sheet1", "A1")
+	if err != nil || len(initial.Tables) != 1 || initial.Tables[0].Name != "Sales" {
+		t.Fatalf("native table source was not discoverable: %+v %v", initial, err)
+	}
+	apply(Operation{Type: "create_pivot", Sheet: "Sheet1", TableName: "Sales",
+		Pivot: &PivotSpec{OutputSheet: "Summary", Rows: 1, Columns: 2, Values: 3, Aggregate: "sum"}})
+	beforeSecond := readFile()
+	apply(Operation{Type: "create_pivot", Sheet: "Sheet1", Range: "A1:C3",
+		Pivot: &PivotSpec{OutputSheet: "Independent", Rows: 1, Columns: 2, Values: 3, Aggregate: "sum"}})
+	afterSecond := readFile()
+	assertOtherPartsEqual(t, beforeSecond, afterSecond, "xl/worksheets/sheet3.xml", "xl/worksheets/_rels/sheet3.xml.rels",
+		"xl/pivotTables/pivotTable2.xml", "xl/pivotTables/_rels/pivotTable2.xml.rels", "xl/pivotCache/pivotCacheDefinition2.xml",
+		pivotWorkbookPath, pivotWorkbookRels, "[Content_Types].xml")
+	assertCell("Summary", "D5", "39")
+	assertCell("Independent", "D5", "39")
+	parts, _, _, err = conditionalPackageParts(afterSecond, "Summary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := readPackageXML[nativePivotSource](parts, pivotDefinitionPath)
+	if err != nil || cache.Cache.Worksheet.Name != "Sales" || cache.Cache.Worksheet.Range != "" {
+		t.Fatalf("the pivot did not retain a structured source: %+v %v", cache, err)
+	}
+	apply(Operation{Type: "resize_table", Sheet: "Sheet1", TableName: "Sales", Range: "A1:C4"})
+	settings, err := session.ReadPivot("Summary")
+	if err != nil || settings.SourceTable != "Sales" || settings.SourceRange != "A1:C4" {
+		t.Fatalf("the named pivot did not resolve the resized bounds: %+v %v", settings, err)
+	}
+	beforeRefresh := readFile()
+	apply(Operation{Type: "refresh_pivot", Sheet: "Summary"})
+	assertOtherPartsEqual(t, beforeRefresh, readFile(), "xl/worksheets/sheet2.xml", pivotTablePath)
+	assertCell("Summary", "D6", "69")
+	assertCell("Independent", "D5", "39")
+	beforeConfigure := readFile()
+	apply(Operation{Type: "configure_pivot", Sheet: "Independent",
+		Pivot: &PivotSpec{Rows: 2, Columns: 1, Values: 3, Aggregate: "count"}})
+	assertOtherPartsEqual(t, beforeConfigure, readFile(), "xl/worksheets/sheet3.xml", "xl/pivotTables/pivotTable2.xml")
+	assertCell("Independent", "D5", "2")
+	assertCell("Summary", "D6", "69")
+
+	// A second pivot can point to the same native workbook cache ID even
+	// without having a relationship to the same cache part.
+	saved := readFile()
+	parts, _, _, err = conditionalPackageParts(saved, "Independent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := "xl/pivotTables/pivotTable2.xml"
+	definition, err := readWorksheetForValidation(parts[second])
+	if err != nil || bytes.Count(definition, []byte(`cacheId="3"`)) != 1 {
+		t.Fatalf("unexpected second native cache ID: %s %v", definition, err)
+	}
+	shared, err := replaceZIPParts(saved, map[string][]byte{second: bytes.Replace(definition, []byte(`cacheId="3"`), []byte(`cacheId="2"`), 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sharedFile := filepath.Join(t.TempDir(), "Ambiguous pivot.xlsx")
+	if err := os.WriteFile(sharedFile, shared, 0600); err != nil {
+		t.Fatal(err)
+	}
+	imported, err := Open(sharedFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer imported.Close()
+	if _, err := imported.Apply(1, "human", []Operation{{Type: "refresh_pivot", Sheet: "Summary"}}); err == nil || !strings.Contains(err.Error(), "shared by another report") {
+		t.Fatalf("a shared cache ID was accepted: %v", err)
+	}
+	if data, err := os.ReadFile(sharedFile); err != nil || !bytes.Equal(shared, data) || imported.Snapshot().Revision != 1 {
+		t.Fatal("the rejected refresh changed workbook contents or revision", err)
+	}
+}

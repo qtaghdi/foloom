@@ -31,6 +31,10 @@ func inspectInlineLine(inline, graphic *node) *LinePreview {
 	if inline == nil || inline.name.Space != drawingWordNS || inline.name.Local != "inline" {
 		return nil
 	}
+	return inspectBasicLine(inline, graphic)
+}
+
+func inspectBasicLine(inline, graphic *node) *LinePreview {
 	shape := singlePayload(graphic)
 	if shape == nil || shape.name.Space != shapeWordNS || shape.name.Local != "wsp" || len(shape.children) != 3 {
 		return nil

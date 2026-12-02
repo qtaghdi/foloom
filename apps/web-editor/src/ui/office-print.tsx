@@ -14,9 +14,18 @@ const planSchema = z.object({
   hasDrawings: z.boolean(),
 });
 
-export function OfficePrint(props: { checkpoint: () => DocumentCheckpoint | undefined; disabled: boolean; format: 'xlsx' | 'pptx' }) {
-  const presentation = props.format === 'pptx';
-  const title = () => t(presentation ? 'presentationPrint' : 'workbookPrint');
+const printMessages = {
+  docx: { title: 'docxPrintTitle', detail: 'docxPrintCommitted', unavailable: 'docxPrintUnavailable', unsupported: 'presentationPrintUnsupported', failed: 'docxPrintFailed' },
+  pptx: { title: 'presentationPrint', detail: 'presentationPrintCommitted', unavailable: 'presentationPrintUnavailable', unsupported: 'presentationPrintUnsupported', failed: 'workbookPrintFailed' },
+  xlsx: { title: 'workbookPrint', detail: 'workbookPrintCommitted', unavailable: 'workbookPrintUnavailable', unsupported: 'workbookPrintUnsupported', failed: 'workbookPrintFailed' },
+} as const;
+
+export function OfficePrint(props: {
+  checkpoint: () => DocumentCheckpoint | undefined; disabled: boolean; format: keyof typeof printMessages; onBrowserPrint?: () => void;
+}) {
+  const hasPrintPlan = props.format === 'xlsx';
+  const messages = printMessages[props.format];
+  const title = () => t(messages.title);
   const [target, setTarget] = createSignal<DocumentCheckpoint>();
   const [plan, setPlan] = createSignal<z.infer<typeof planSchema>>();
   const [pdf, setPDF] = createSignal('');
@@ -36,6 +45,7 @@ export function OfficePrint(props: { checkpoint: () => DocumentCheckpoint | unde
   const close = () => {
     reset();
     dialog?.close();
+    setTarget(undefined);
     opener?.focus();
   };
   onCleanup(reset);
@@ -89,7 +99,7 @@ export function OfficePrint(props: { checkpoint: () => DocumentCheckpoint | unde
     setTarget(current);
     setPlan(undefined);
     dialog?.showModal();
-    if (!presentation) void request('print-plan', current);
+    if (hasPrintPlan) void request('print-plan', current);
     else setError(undefined);
   };
 
@@ -101,28 +111,34 @@ export function OfficePrint(props: { checkpoint: () => DocumentCheckpoint | unde
   return <>
     <button ref={opener} type="button" class={quietButtonClass} disabled={props.disabled || !props.checkpoint()} onClick={open}>{title()}</button>
     <dialog ref={dialog} aria-labelledby="office-print-title" class="fixed inset-0 m-auto max-h-[85dvh] w-[min(36rem,92vw)] overflow-auto rounded-lg border border-slate-200 bg-white p-5 backdrop:bg-slate-900/40" onCancel={event => { event.preventDefault(); close(); }}>
-      <h2 id="office-print-title" class="font-semibold">{title()}</h2>
-      <p class="mt-2 text-sm text-slate-700">{t(presentation ? 'presentationPrintCommitted' : 'workbookPrintCommitted')}</p>
-      <Show when={plan()}>{current => <>
-        <ul class="my-3 space-y-2">
-          <For each={current().sheets}>{sheet => <li class="rounded-md border border-slate-200 p-3 text-sm">
-            <p class="font-medium wrap-anywhere">{sheet.name}</p>
-            <p class="mt-1 wrap-anywhere">{sheet.area || t('workbookPrintUsedArea')} · <Show when={paperNames[sheet.paper]}>{paper => <>{paper()} · </>}</Show>{sheet.orientation === 'landscape' ? t('workbookPrintLandscape') : t('workbookPrintPortrait')} · {sheet.scale !== undefined ? `${sheet.scale}%` : t('workbookPrintFit', { width: sheet.fitWidth || t('workbookPrintAuto'), height: sheet.fitHeight || t('workbookPrintAuto') })}</p>
-            <Show when={sheet.titles}><p class="mt-1 wrap-anywhere text-slate-600">{t('workbookPrintRepeats', { range: sheet.titles })}</p></Show>
-          </li>}</For>
-        </ul>
-        <Show when={current().hasFormulas}><p class="my-2 text-sm text-slate-700">{t('workbookPrintFormulas')}</p></Show>
-        <Show when={current().hasDrawings}><p class="my-2 text-sm text-slate-700">{t('workbookPrintDrawings')}</p></Show>
-      </>}</Show>
-      <Show when={busy()}><p class="my-2 text-sm" role="status">{t('workbookPrintLoading')}</p></Show>
-      <Show when={error()}>{reason => <p class="my-2 text-sm text-red-800" role="alert">{t(reason() === 'unavailable' ? (presentation ? 'presentationPrintUnavailable' : 'workbookPrintUnavailable') : reason() === 'unsupported' ? (presentation ? 'presentationPrintUnsupported' : 'workbookPrintUnsupported') : 'workbookPrintFailed')}</p>}</Show>
-      <div class="mt-3 flex flex-wrap justify-end gap-2">
-        <button type="button" class={buttonClass} onClick={close}>{t('cancel')}</button>
-        <Show when={pdf()} fallback={<button type="button" class={primaryButtonClass} disabled={(!presentation && !plan()) || busy()} onClick={renderPDF}>{t('workbookPrintPrepare')}</button>}>{url => <>
-          <a class={`${buttonClass} inline-flex items-center`} href={url()} target="_blank" rel="noopener">{t('workbookPrintPreview')}</a>
-          <a class={`${primaryButtonClass} inline-flex items-center`} href={url()} download={(target()?.name ?? 'document').replace(/\.(?:xlsx|pptx)$/i, '') + '.pdf'}>{t('workbookPrintDownload')}</a>
+      <Show when={target()}>
+        <h2 id="office-print-title" class="font-semibold">{title()}</h2>
+        <p class="mt-2 text-sm text-slate-700">{t(messages.detail)}</p>
+        <Show when={plan()}>{current => <>
+          <ul class="my-3 space-y-2">
+            <For each={current().sheets}>{sheet => <li class="rounded-md border border-slate-200 p-3 text-sm">
+              <p class="font-medium wrap-anywhere">{sheet.name}</p>
+              <p class="mt-1 wrap-anywhere">{sheet.area || t('workbookPrintUsedArea')} · <Show when={paperNames[sheet.paper]}>{paper => <>{paper()} · </>}</Show>{sheet.orientation === 'landscape' ? t('workbookPrintLandscape') : t('workbookPrintPortrait')} · {sheet.scale !== undefined ? `${sheet.scale}%` : t('workbookPrintFit', { width: sheet.fitWidth || t('workbookPrintAuto'), height: sheet.fitHeight || t('workbookPrintAuto') })}</p>
+              <Show when={sheet.titles}><p class="mt-1 wrap-anywhere text-slate-600">{t('workbookPrintRepeats', { range: sheet.titles })}</p></Show>
+            </li>}</For>
+          </ul>
+          <Show when={current().hasFormulas}><p class="my-2 text-sm text-slate-700">{t('workbookPrintFormulas')}</p></Show>
+          <Show when={current().hasDrawings}><p class="my-2 text-sm text-slate-700">{t('workbookPrintDrawings')}</p></Show>
         </>}</Show>
-      </div>
+        <Show when={busy()}><p class="my-2 text-sm" role="status">{t('workbookPrintLoading')}</p></Show>
+        <Show when={error()}>{reason => <p class="my-2 text-sm text-red-800" role="alert">{t(messages[reason()])}</p>}</Show>
+        <div class="mt-3 flex flex-wrap justify-end gap-2">
+          <button type="button" class={buttonClass} onClick={close}>{t('cancel')}</button>
+          <Show when={props.onBrowserPrint}><button type="button" class={buttonClass} onClick={() => {
+            close();
+            props.onBrowserPrint?.();
+          }}>{t('docxBrowserPrint')}</button></Show>
+          <Show when={pdf()} fallback={<button type="button" class={primaryButtonClass} disabled={(hasPrintPlan && !plan()) || busy()} onClick={renderPDF}>{t('workbookPrintPrepare')}</button>}>{url => <>
+            <a class={`${buttonClass} inline-flex items-center`} href={url()} target="_blank" rel="noopener">{t('workbookPrintPreview')}</a>
+            <a class={`${primaryButtonClass} inline-flex items-center`} href={url()} download={(target()?.name ?? 'document').replace(/\.(?:xlsx|pptx|docx)$/i, '') + '.pdf'}>{t('workbookPrintDownload')}</a>
+          </>}</Show>
+        </div>
+      </Show>
     </dialog>
   </>;
 }

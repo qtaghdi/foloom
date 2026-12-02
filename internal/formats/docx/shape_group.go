@@ -103,15 +103,7 @@ func shapeGroupObject(n *node) *ObjectInfo {
 		Members:   []ShapeGroupMemberPreview{},
 	}
 	if out.Placement == "anchor" {
-		for _, wrap := range []string{"wrapNone", "wrapSquare", "wrapTight", "wrapThrough", "wrapTopAndBottom"} {
-			if uniqueChildNS(container, drawingWordNS, wrap) != nil {
-				if out.Wrap != "" {
-					out.Wrap = ""
-					break
-				}
-				out.Wrap = wrap
-			}
-		}
+		out.Wrap = drawingWrap(container)
 	}
 	out.addMembers(group, 0)
 	return &ObjectInfo{Kind: "shape", ShapeGroup: out}

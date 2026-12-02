@@ -168,6 +168,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	projectLineDeletes(blocks, targetsByID, settings, settingsErr)
+	projectShapeAnchorOffsets(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectTextBoxEdits(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectShapeMoves(blocks, targetsByID, settings, settingsErr)
 	for _, kind := range []string{"footnote", "endnote"} {
@@ -355,6 +356,24 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	for _, op := range input.Operations {
 		if op.ControlDateFormat != "" && (op.Type != "insert_control_date" || wordNumericDateLayouts[op.ControlDateFormat] == "") {
 			return nil, fmt.Errorf("unsupported DOCX date content control display format")
+		}
+		if op.ShapeAnchor != nil && op.Type != "update_shape_anchor" {
+			return nil, fmt.Errorf("unexpected DOCX shape anchor fields")
+		}
+		if op.Type == "update_shape_anchor" {
+			t := targets[op.TargetID]
+			if len(input.Operations) != 1 || t.kind != "shape_anchor" ||
+				op.LineSize != nil || op.RectangleSize != nil || op.RectangleColors != nil ||
+				op.TextBoxSize != nil || op.EmbeddedBase64 != "" || op.Reference != nil || op.Image != nil ||
+				op.Section != nil || op.Paragraphs != nil || op.EndTargetID != "" || op.Text != "" || op.ExpectedText != "" {
+				return nil, fmt.Errorf("invalid DOCX shape anchor operation")
+			}
+			updated, err := s.pkg.updateShapeAnchor(t, op.ShapeAnchor)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, updated...)
+			continue
 		}
 		if op.EmbeddedBase64 != "" && op.Type != "update_embedded_package" {
 			return nil, fmt.Errorf("unexpected DOCX embedded replacement bytes")

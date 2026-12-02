@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
-import type { ConfigurePivotOperation, CreatePivotOperation, PivotReport, RefreshPivotOperation, WorkbookRange } from '../contracts';
+import type { ConfigurePivotOperation, CreatePivotOperation, PivotReport, RefreshPivotOperation, TableInfo, WorkbookRange } from '../contracts';
 import { t } from '../i18n';
 import { buttonClass, quietButtonClass } from './editor-chrome';
 import { ruleField, ruleProblem } from './workbook-rule-fields';
@@ -28,6 +28,8 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
   const [report, setReport] = createSignal<PivotReport>();
   const [range, setRange] = createSignal('');
   const [outputSheet, setOutputSheet] = createSignal('');
+  const [sourceTables, setSourceTables] = createSignal<TableInfo[]>([]);
+  const [sourceTable, setSourceTable] = createSignal('');
   const [revision, setRevision] = createSignal<number>();
   const [fields, setFields] = createSignal<string[]>([]);
   const [rows, setRows] = createSignal(1);
@@ -46,6 +48,12 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
     setRows(1); setColumns(2); setValues(3); setFilter(0); setAggregate('sum');
   };
 
+  const resetSource = () => {
+    resetFields();
+    setSourceTables([]);
+    setSourceTable('');
+  };
+
   const open = () => {
     const selection = props.actions.target();
     setSheets(selection.sheets);
@@ -54,7 +62,7 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
     setMode('create');
     setOutputSheet(selection.sheets.find(name => name !== selection.sheet) ?? '');
     setRange(selection.range);
-    resetFields();
+    resetSource();
     setSaved(false);
     setError('');
     dialog.showModal();
@@ -69,8 +77,15 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
     finally { setBusy(false); }
   };
 
+  const loadFields = (source: WorkbookRange, current: number) => {
+    const headers = source.rows[0]?.map(cell => cell.value || cell.address) ?? [];
+    if (headers.length < 3) throw new Error(t('workbookPivotSource'));
+    setFields(headers);
+    setRevision(current);
+  };
+
   const read = () => run(async () => {
-    resetFields();
+    resetSource();
     if (mode() === 'configure') {
       const loaded = await props.actions.readPivot(reportSheet());
       setReport(loaded);
@@ -84,11 +99,26 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
       return;
     }
     const { data: source, revision: current } = await props.actions.read(sheet(), range().trim());
-    const headers = source.rows[0]?.map(cell => cell.value || cell.address) ?? [];
-    if (headers.length < 3) throw new Error(t('workbookPivotSource'));
-    setFields(headers);
-    setRevision(current);
+    const tables = source.tables ?? [];
+    setSourceTables(tables);
+    if ((source.rows[0]?.length ?? 0) < 3 && tables.length) {
+      const only = tables.length === 1 ? tables[0] : undefined;
+      if (only) await selectTable(only.name);
+      return;
+    }
+    loadFields(source, current);
   });
+
+  const selectTable = async (name: string) => {
+    resetFields();
+    setSourceTable(name);
+    const selected = sourceTables().find(table => table.name === name);
+    const { data: source, revision: current } = await props.actions.read(sheet(), selected?.range ?? range().trim());
+    if (name && !source.tables?.some(table => table.name === name && table.range === selected?.range)) {
+      throw new Error(t('workbookPivotTableChanged'));
+    }
+    loadFields(source, current);
+  };
 
   const fieldSelect = (label: string, value: () => number, update: (field: number) => void, optional = false) =>
     <label class="grid gap-1 text-sm">{label}
@@ -111,7 +141,8 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
     if (mode() === 'configure') {
       await props.actions.configure({ type: 'configure_pivot', sheet: reportSheet(), pivot }, expected);
     } else {
-      await props.actions.create({ type: 'create_pivot', sheet: sheet(), range: range().trim(), pivot: { ...pivot, outputSheet: outputSheet() } }, expected);
+      const source = sourceTable() ? { tableName: sourceTable() } : { range: range().trim() };
+      await props.actions.create({ type: 'create_pivot', sheet: sheet(), ...source, pivot: { ...pivot, outputSheet: outputSheet() } }, expected);
     }
     setSaved(true);
   });
@@ -126,7 +157,7 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
         <label class="grid gap-1 text-sm">{t('workbookPivotAction')}
           <select class={ruleField} disabled={busy() || saved()} value={mode()} onChange={event => {
             setMode(event.currentTarget.value as PivotMode);
-            resetFields();
+            resetSource();
             setError('');
           }}>
             <option value="create">{t('workbookPivotCreate')}</option>
@@ -146,12 +177,12 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
             </label>
           }>
             <label class="grid gap-1 text-sm">{t('workbookRuleWorksheet')}
-              <select class={ruleField} value={sheet()} onChange={event => { setSheet(event.currentTarget.value); setFields([]); setOutputSheet(sheets().find(name => name !== sheet()) ?? ''); }}>
+              <select class={ruleField} value={sheet()} onChange={event => { setSheet(event.currentTarget.value); resetSource(); setOutputSheet(sheets().find(name => name !== sheet()) ?? ''); }}>
                 <For each={sheets()}>{name => <option value={name}>{name}</option>}</For>
               </select>
             </label>
             <label class="grid gap-1 text-sm">{t('workbookRuleRange')}
-              <input autofocus required class={ruleField} value={range()} onInput={event => { setRange(event.currentTarget.value); setFields([]); }}/>
+              <input autofocus required class={ruleField} value={range()} onInput={event => { setRange(event.currentTarget.value); resetSource(); }}/>
             </label>
             <label class="grid gap-1 text-sm">{t('workbookPivotOutput')}
               <select class={ruleField} value={outputSheet()} onChange={event => setOutputSheet(event.currentTarget.value)}>
@@ -161,8 +192,20 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
           </Show>
           <Show when={mode() !== 'refresh'}>
             <button type="button" class={buttonClass} onClick={() => void read()}>{t('workbookPivotLoad')}</button>
+            <Show when={mode() === 'create' && sourceTables().length}>
+              <label class="grid gap-1 text-sm">{t('workbookPivotSourceKind')}
+                <select class={ruleField} value={sourceTable()} onChange={event => {
+                  const name = event.currentTarget.value;
+                  void run(() => selectTable(name));
+                }}>
+                  <option value="">{t('workbookPivotFixedRange')}</option>
+                  <For each={sourceTables()}>{table => <option value={table.name}>{table.name} ({table.range})</option>}</For>
+                </select>
+              </label>
+            </Show>
             <Show when={report()}>{loaded => <p class="self-center break-words text-sm text-slate-700">
-              {t('workbookPivotOriginalSource', { sheet: loaded().sourceSheet, range: loaded().sourceRange })}
+              {loaded().sourceTable ? t('workbookPivotTableSource', { name: loaded().sourceTable ?? '', sheet: loaded().sourceSheet, range: loaded().sourceRange }) :
+                t('workbookPivotOriginalSource', { sheet: loaded().sourceSheet, range: loaded().sourceRange })}
             </p>}</Show>
             <Show when={fields().length > 0}>
               {fieldSelect(t('workbookPivotRows'), rows, setRows)}

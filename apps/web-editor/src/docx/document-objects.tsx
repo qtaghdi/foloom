@@ -12,12 +12,12 @@ const labels:Record<NonNullable<Run['object']>['kind'],string> = {
 export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: string}) {
   const label=()=>{
     const object=props.object;
-    const name=object.shapeGroup?'도형 그룹':labels[object.kind];
+    const name=object.shapeGroup?'도형 그룹':object.importedShape?groupMemberLabels[object.importedShape.kind]:labels[object.kind];
     return (object.kind==='footnote'||object.kind==='endnote')&&object.label ? `${name} ${object.label}` : name;
   };
   return <Switch fallback={<span data-docx-opaque contentEditable={false} aria-label={label()}
     class="inline-block max-w-full break-words rounded border border-slate-300 bg-stone-50 px-1.5 align-middle text-sm">
-    <span class="mr-1 text-xs text-slate-600">{label()}{props.object.editable?'':' · 읽기 전용'}</span>
+    <span class="mr-1 text-xs text-slate-600">{label()}{props.object.editable||props.object.importedShape?.anchor?.offset?'':' · 읽기 전용'}</span>
     <Show when={props.object.fraction}>{fraction=>
       <span class="inline-grid max-w-full grid-rows-2 text-center align-middle font-serif"
         aria-label={`분자 ${fraction().numerator}, 분모 ${fraction().denominator}`}>
@@ -63,6 +63,7 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
         </Show>
       </span>
     }</Show>
+    <Show when={props.object.importedShape}>{shape=><ImportedShapeView shape={shape()}/>}</Show>
     <Show when={props.object.shapeGroup}>{group=><ShapeGroupView group={group()}/>}</Show>
     <Show when={props.object.smartArt}>{diagram=>
       <>
@@ -103,6 +104,50 @@ const shapeGroupWrapLabels:Record<NonNullable<ShapeGroup['wrap']>,string>={
   wrapNone:'텍스트 감싸기 없음',wrapSquare:'사각형 감싸기',wrapTight:'윤곽선 감싸기',
   wrapThrough:'내부까지 감싸기',wrapTopAndBottom:'위아래 감싸기',
 };
+
+type ImportedShape=NonNullable<NonNullable<Run['object']>['importedShape']>;
+const anchorOrigins:Record<string,string>={
+  column:'단',character:'문자',page:'페이지',paragraph:'문단',line:'줄',margin:'여백',
+  leftMargin:'왼쪽 여백',rightMargin:'오른쪽 여백',topMargin:'위쪽 여백',bottomMargin:'아래쪽 여백',
+  insideMargin:'안쪽 여백',outsideMargin:'바깥쪽 여백',
+};
+const anchorAlignment:Record<string,string>={
+  left:'왼쪽',right:'오른쪽',top:'위쪽',bottom:'아래쪽',center:'가운데',inside:'안쪽',outside:'바깥쪽',
+};
+function anchorAxisSummary(origin?:string,value?:string) {
+  if(!origin||!value)return '';
+  const relative=anchorOrigins[origin]??origin;
+  const offset=/^-?\d+$/.test(value)?`${Number((Number(value)/12700).toFixed(2))} pt`:anchorAlignment[value]??value;
+  return `${relative} 기준 ${offset}`;
+}
+
+function ImportedShapeView(props:{shape:ImportedShape}) {
+  const width=()=>props.shape.widthEmu??0,height=()=>props.shape.heightEmu??0;
+  const anchor=()=>props.shape.anchor;
+  const stroke=()=>props.shape.stroke;
+  return <span data-docx-imported-shape class="block min-w-0 text-xs text-slate-600">
+    <Show when={props.shape.name}>{name=><span class="block break-words">{name()}</span>}</Show>
+    <Show when={width()>0&&height()>0}>
+      <span class="block">{Math.round(width()/127)/100} × {Math.round(height()/127)/100} pt</span>
+      <Show when={stroke()}>{color=>
+        <span role="img" aria-label="원본 선 도형" class="relative my-1 block max-w-full overflow-hidden"
+          style={{width:`${width()/9525}px`,'aspect-ratio':`${width()}/${height()}`}}>
+          <span aria-hidden="true" class="absolute top-0 left-0 origin-top-left"
+            style={{width:`${Math.hypot(1,height()/width())*100}%`,transform:`rotate(${Math.atan(height()/width())}rad)`,'border-top':`1pt solid #${color()}`}}/>
+        </span>
+      }</Show>
+    </Show>
+    <Show when={anchor()}>{data=>
+      <span class="block">
+        문단에 고정
+        <Show when={data().wrap}>{wrap=>` · ${shapeGroupWrapLabels[wrap()]}`}</Show>
+        <Show when={anchorAxisSummary(data().horizontalFrom,data().horizontal)}>{position=><span class="block">가로 {position()}</span>}</Show>
+        <Show when={anchorAxisSummary(data().verticalFrom,data().vertical)}>{position=><span class="block">세로 {position()}</span>}</Show>
+      </span>
+    }</Show>
+    <Show when={props.shape.fallback}><span class="block">대체 표현 포함</span></Show>
+  </span>;
+}
 
 function ShapeGroupView(props:{group:ShapeGroup}) {
   const outlines=createMemo(()=>{
@@ -158,6 +203,13 @@ export function DocumentShapeToolbar(props:{
   const lines=createMemo(()=>props.snapshot?.blocks.flatMap(block=>block.type==='paragraph'
     ?block.paragraph.runs.filter(run=>run.object?.editable&&run.object.line):[]).slice(0,200)??[]);
   const selectedLine=()=>lines().find(run=>run.id===lineID())??lines()[0];
+  const [anchorID,setAnchorID]=createSignal('');
+  const anchors=createMemo(()=>props.snapshot?.blocks.flatMap(block=>block.type==='paragraph'
+    ?block.paragraph.runs.filter(run=>run.object?.importedShape?.anchor?.offset):[]).slice(0,200)??[]);
+  const selectedAnchor=()=>anchors().find(run=>run.id===anchorID())??anchors()[0];
+  const offsetInPoints=(emu:number)=>Number((emu/12700).toFixed(2));
+  const changedOffset=(points:number,current:number)=>points===offsetInPoints(current)?current:Math.round(points*12700);
+
   const disabled=()=>props.disabled||props.pending;
   const moveButton=(run:Run,name:string,direction:'up'|'down')=>{
     const enabled=direction==='up'?run.object?.moveShapeUp:run.object?.moveShapeDown;
@@ -200,6 +252,44 @@ export function DocumentShapeToolbar(props:{
         </label>
         <button type="submit" class={buttonClass} disabled={disabled()||!props.target?.structureEditable}>인라인 선 삽입</button>
       </form>
+      <Show when={anchors().length}>
+        <select aria-label="배치할 부동 도형" class="editor-select min-h-11" disabled={disabled()}
+          value={selectedAnchor()?.id??''} onChange={event=>setAnchorID(event.currentTarget.value)}>
+          <For each={anchors()}>{(run,index)=><option value={run.id}>
+            {run.object?.importedShape?.name||`부동 도형 ${index()+1}`}
+          </option>}</For>
+        </select>
+        <Show when={selectedAnchor()} keyed>{run=>{
+          const anchor=()=>run.object?.importedShape?.anchor;
+          return <Show when={anchor()?.offset}>{offset=>
+            <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
+              event.preventDefault();
+              const limits=anchor()?.limit;
+              if(!limits||disabled())return;
+              const fields=event.currentTarget.elements;
+              const horizontalEmu=changedOffset((fields.namedItem('shapeHorizontal') as HTMLInputElement).valueAsNumber,offset().horizontalEmu);
+              const verticalEmu=changedOffset((fields.namedItem('shapeVertical') as HTMLInputElement).valueAsNumber,offset().verticalEmu);
+              if(![horizontalEmu,verticalEmu].every(Number.isInteger)||horizontalEmu<0||verticalEmu<0||
+                horizontalEmu>limits.horizontalEmu||verticalEmu>limits.verticalEmu||
+                horizontalEmu===offset().horizontalEmu&&verticalEmu===offset().verticalEmu)return;
+              const accepted=props.onApply({type:'update_shape_anchor',targetId:run.id,shapeAnchor:{horizontalEmu,verticalEmu}});
+              setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+            }}>
+              <label class="flex flex-col gap-1">단 왼쪽에서 거리 (pt)
+                <input name="shapeHorizontal" type="number" min="0" step="any" required class="editor-select min-h-11 w-24"
+                  max={Math.max(offsetInPoints(offset().horizontalEmu),(anchor()?.limit?.horizontalEmu??0)/12700)}
+                  value={offsetInPoints(offset().horizontalEmu)} disabled={disabled()}/>
+              </label>
+              <label class="flex flex-col gap-1">문단 시작점 아래 거리 (pt)
+                <input name="shapeVertical" type="number" min="0" step="any" required class="editor-select min-h-11 w-24"
+                  max={Math.max(offsetInPoints(offset().verticalEmu),(anchor()?.limit?.verticalEmu??0)/12700)}
+                  value={offsetInPoints(offset().verticalEmu)} disabled={disabled()}/>
+              </label>
+              <button type="submit" class={buttonClass} disabled={disabled()}>도형 배치 적용</button>
+            </form>
+          }</Show>;
+        }}</Show>
+      </Show>
       <Show when={lines().length}>
         <select aria-label="편집할 선" class="editor-select min-h-11" disabled={disabled()} value={selectedLine()?.id??''}
           onChange={event=>{setLineID(event.currentTarget.value);setError('');}}>

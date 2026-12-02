@@ -149,7 +149,7 @@ func TestRefreshDateFieldRejectsUnsupportedFields(t *testing.T) {
 		"nested":           `<w:fldSimple w:instr="` + instruction + `"><w:r><w:t>2000-02-29</w:t><w:instrText>INCLUDETEXT</w:instrText></w:r></w:fldSimple>`,
 		"external":         `<w:fldSimple w:instr="INCLUDETEXT &quot;https://example.com/file.docx&quot;"><w:r><w:t>2000-02-29</w:t></w:r></w:fldSimple>`,
 		"different format": `<w:fldSimple w:instr="DATE \@ &quot;yyyy-mm-dd&quot;"><w:r><w:t>2000-02-29</w:t></w:r></w:fldSimple>`,
-		"complex":          `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>` + instruction + `</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2000-02-29</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`,
+		"locked complex":   `<w:r><w:fldChar w:fldCharType="begin" w:fldLock="true"/></w:r><w:r><w:instrText>` + instruction + `</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>2000-02-29</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			session, filename := withDocument(t, bodyXML(`<w:p>`+field+`</w:p>`))
@@ -169,5 +169,40 @@ func TestRefreshDateFieldRejectsUnsupportedFields(t *testing.T) {
 				t.Fatal("rejecting a protected field changed the document")
 			}
 		})
+	}
+}
+
+func TestWriterComplexDateFieldRefreshPreservesInstruction(t *testing.T) {
+	const marker = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> DATE \@&quot;yyyy\.MM\.dd&quot; </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
+	const result = `<w:r><w:rPr><w:b/></w:rPr><w:t>2000.02.29</w:t></w:r>`
+	const end = `<w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	raw := bodyXML(`<w:p><w:r><w:t>Keep me</w:t></w:r>` + marker + result + end + `</w:p>`)
+	root, err := parseXML([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result := findComplexDateCache(root.child("body").child("p"), []byte(raw)); result == nil {
+		t.Fatal("the Writer date cache was not recognized")
+	}
+	session, filename := withDocument(t, raw)
+	original := fileBytes(t, filename)
+	first := mustSnapshot(t, session)
+	field := first.Blocks[0].Paragraph.Runs[4]
+	if field.Editable || field.Object == nil || !field.Object.Editable || field.Object.Kind != "date_field" {
+		t.Fatalf("expected an editable date cache in a protected run: %+v", field)
+	}
+	after, err := session.Apply(context.Background(), ApplyInput{SessionID: first.ID, BaseRevision: first.Revision, Operations: []Operation{
+		{Type: "update_reference", TargetID: field.ID, Reference: &ReferenceEdit{Action: "refresh_date_field"}},
+	}}, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := after.Blocks[0].Paragraph.Runs[4].Text
+	if updated == "2000.02.29" || string(session.pkg.document) != strings.Replace(raw, "2000.02.29", updated, 1) {
+		t.Fatal("the cache alone should change")
+	}
+	historyRestore(t, session, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("undo changed the original package")
 	}
 }
