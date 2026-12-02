@@ -64,10 +64,12 @@ func TestValidationRuleTransactions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: 3.5}}); !errors.Is(err, ErrDataValidation) {
-		t.Fatalf("accepted decimal for whole rule: %v", err)
+	for _, value := range []any{3.5, "3", true} {
+		if _, err = session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: value}}); !errors.Is(err, ErrDataValidation) {
+			t.Fatalf("accepted %T %v for whole rule: %v", value, value, err)
+		}
 	}
-	accepted, err := session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: 3}})
+	accepted, err := session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: uint16(3)}})
 	if err != nil {
 		t.Fatal(err)
 	}
