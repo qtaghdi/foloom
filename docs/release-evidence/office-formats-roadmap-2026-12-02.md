@@ -188,6 +188,17 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 인라인 SmartArt 비율 유지 크기 #97 #299](https://github.com/qtaghdi/foloom/issues/97) | Word 원본과 Writer 재저장본에서 Chrome 1440px·390px 및 MCP로 너비를 432pt에서 324pt로 조절했습니다. Writer PDF에서 모양과 글자·여백이 함께 줄고 8단계 내용과 화살표가 유지됐습니다. 원래 관계와 모델 ID를 보존하고 바이트 단위 실행 취소를 확인했습니다. Mac Word에서도 최종 파일을 네이티브 인라인 Basic Process로 열고 8단계 문구를 확인했습니다. |
 | [XLSX 조건부 서식의 숫자 참조 #361](https://github.com/qtaghdi/foloom/issues/361) | Calc가 만든 숫자 비교 규칙의 같은 시트 절대 주소를 Chrome 1160px·390px 및 MCP에서 바꿨습니다. 원본 셀을 바꾸자 브라우저 표시도 달라졌으며 저장한 XLSX의 필드·우선순위·별도 DATE 규칙을 확인했습니다. 동적·외부·상대 참조와 잘못된 값은 거절했습니다. |
 
+## LibreOffice 재편집과 문단 스타일
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 쪽 번호 안내 #432](https://github.com/qtaghdi/foloom/issues/432) | Chrome 1200px·390px에서 목록 갱신 안내를 확인했습니다. 키보드로 갱신 버튼에 접근하면 설명이 연결됩니다. 두 쪽 DOCX의 페이지 나눔을 제거하니 PDF는 한 쪽이 됐지만 저장된 목차에는 둘째 항목이 여전히 2쪽이었습니다. 제목을 갱신하고 실행 취소로 각 저장 전 바이트를 복원했습니다. |
+| [Writer 목차 다시 열기 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer 26.8.3에서 문서 색인 전체를 갱신해 별도 DOCX를 저장했습니다. PDF와 OOXML에 두 항목이 모두 1쪽으로 표시됐습니다. 새로 생성된 제목 시작 북마크와 링크 도구 설명을 유지하며 Chrome·MCP로 둘째 제목을 다시 갱신했습니다. 갱신은 본문 XML의 목차 제목 텍스트만 바꿨고 두 번 실행 취소하면 최초 Writer 저장본의 바이트를 복원합니다. |
+| [가져온 다음 문단 스타일 #87](https://github.com/qtaghdi/foloom/issues/87) | Writer에서 저장한 제목 끝에서 Enter를 눌렀을 때 Chrome 1440px·390px에서 14pt 제목에서 12pt 본문으로 전환했습니다. 저장·재열기·실행 취소와 다시 실행에서 제목은 유지됐습니다. MCP와 Writer 재저장본에서 새 문단의 스타일과 개요 제외를 확인했고, 중간 분리와 직접 서식 끝 run은 기존 분리 동작을 유지했습니다. |
+| [Calc 개수 피벗 #365](https://github.com/qtaghdi/foloom/issues/365) | 실제 Calc가 저장한 독립 개수 피벗을 Chrome 1160px·390px와 MCP에서 새로 고쳤습니다. 숫자 `0`과 문자열 `"0"`은 서로 다른 인덱스를 유지했습니다. 소수 입력과 빈 값 변경 후 독립 합계 39, 스타일, 관계를 보존했고 Calc에서 다시 저장했습니다. 새 값 인덱스와 수식에 의존하는 논리값은 파일 변경 없이 거절했습니다. |
+| [Impress 직접 편집 #347](https://github.com/qtaghdi/foloom/issues/347) | Impress 26.8.3에서 도형·사진의 위치와 크기를 바꾸고 글자 수정과 장의 추가·삭제를 수행했습니다. 저장본을 Foloom Chrome·MCP에서 다시 편집한 뒤 Impress PDF로 세 장의 순서와 개체를 확인했습니다. MCP에서 오래된 리비전을 거절했고 실행 취소 후 최초 Impress 저장본의 바이트를 복원했습니다. |
+| [Mac Excel·PowerPoint 열기 #343 #347](https://github.com/qtaghdi/foloom/issues/343) | Excel 16.115.3에서 외부 링크를 업데이트하지 않고 합성 통합 문서와 시트를 열었습니다. PowerPoint 16.115.3에서 합성 슬라이드 두 장을 열었습니다. 두 앱 모두 Microsoft 365 활성화 안내와 비활성화된 저장 버튼이 표시됐습니다. 해당 앱의 직접 편집·재계산·재저장은 남습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
