@@ -5,7 +5,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"mime"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -33,11 +36,26 @@ func validatePrintDocument(content []byte) error {
 	if err := localoffice.ValidateStaticPackage(archive); err != nil {
 		return err
 	}
+	contentTypes, err := readPrintContentTypes(document.partData("[Content_Types].xml", nil))
+	if err != nil {
+		return err
+	}
 	for _, part := range document.parts {
-		switch strings.ToLower(filepath.Ext(part.header.Name)) {
-		case ".svg", ".svgz":
+		key := printPartKey(part.header.Name)
+		if key == "" {
 			return localoffice.ErrUnsafe
-		case ".xml", ".vml":
+		}
+		extension := path.Ext(key)
+		mediaType := contentTypes.defaults[strings.TrimPrefix(extension, ".")]
+		if override := contentTypes.overrides[key]; override != "" {
+			mediaType = override
+		}
+		if extension == ".svg" || extension == ".svgz" || mediaType == "image/svg+xml" || mediaType == "image/svg" {
+			return localoffice.ErrUnsafe
+		}
+		if extension == ".xml" || extension == ".vml" || strings.HasSuffix(mediaType, "+xml") ||
+			mediaType == "application/xml" || mediaType == "text/xml" ||
+			mediaType == "application/vnd.openxmlformats-officedocument.vmldrawing" {
 			root, err := parseXML(part.data)
 			if err != nil || !printableDocumentFields(root) {
 				return localoffice.ErrUnsafe
@@ -45,6 +63,56 @@ func validatePrintDocument(content []byte) error {
 		}
 	}
 	return nil
+}
+
+type printContentTypes struct {
+	defaults  map[string]string
+	overrides map[string]string
+}
+
+func readPrintContentTypes(raw []byte) (printContentTypes, error) {
+	const namespace = "http://schemas.openxmlformats.org/package/2006/content-types"
+	root, err := parseXML(raw)
+	if err != nil || root.name.Space != namespace || root.name.Local != "Types" {
+		return printContentTypes{}, localoffice.ErrUnsafe
+	}
+	result := printContentTypes{defaults: make(map[string]string), overrides: make(map[string]string)}
+	for _, entry := range root.children {
+		if entry.name.Space != namespace || len(entry.children) != 0 {
+			return printContentTypes{}, localoffice.ErrUnsafe
+		}
+		mediaType, _, err := mime.ParseMediaType(attribute(entry, "", "ContentType"))
+		if err != nil || mediaType == "" {
+			return printContentTypes{}, localoffice.ErrUnsafe
+		}
+		switch entry.name.Local {
+		case "Default":
+			key := strings.ToLower(attribute(entry, "", "Extension"))
+			if key == "" || result.defaults[key] != "" {
+				return printContentTypes{}, localoffice.ErrUnsafe
+			}
+			result.defaults[key] = mediaType
+		case "Override":
+			name, startsAtRoot := strings.CutPrefix(attribute(entry, "", "PartName"), "/")
+			key := printPartKey(name)
+			if key == "" || !startsAtRoot || result.overrides[key] != "" {
+				return printContentTypes{}, localoffice.ErrUnsafe
+			}
+			result.overrides[key] = mediaType
+		default:
+			return printContentTypes{}, localoffice.ErrUnsafe
+		}
+	}
+	return result, nil
+}
+
+func printPartKey(name string) string {
+	decoded, err := url.PathUnescape(name)
+	if err != nil || decoded == "" || strings.HasPrefix(decoded, "/") || strings.ContainsAny(decoded, "\\:\x00") ||
+		decoded == ".." || strings.HasPrefix(decoded, "../") || path.Clean(decoded) != decoded {
+		return ""
+	}
+	return strings.ToLower(decoded)
 }
 
 type printField struct {
