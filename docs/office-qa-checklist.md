@@ -1,6 +1,6 @@
 # Office 형식 QA 체크리스트
 
-[형식 지원표](format-support.md)와 [진행 근거](release-evidence/office-workbench-qa-2026-12-02.md)를
+[형식 지원표](format-support.md)와 [진행 근거](release-evidence/office-formats-roadmap-2026-12-02.md)를
 함께 사용합니다. 후보마다 커밋, 브라우저 및 로컬 앱 버전, 테스트 파일 출처·해시와
 결과를 남깁니다. 합성 파일에서 읽기, 직접 수정, 재저장과 재열기를 각각 확인합니다.
 
@@ -22,8 +22,11 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | 형식과 사용 시나리오 | 확인 항목 | 상세 기준 |
 | --- | --- | --- |
 | DOCX 본문과 검토 | 문단·표·서식·목록·구역·참조, 초안 및 저장 이력, 문서 보호, 차트와 수식, Writer 재저장 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX 판본 비교 | 저장된 원본·개정판을 읽어 별도 추적 변경 사본을 만들고 두 파일의 해시, 삭제·삽입 및 자동 대응이 모호한 범위를 확인 | [DOCX 편집](docx-editing.md) |
+| DOCX 메일 머지 | 로컬 CLI에서 CSV와 이름 있는 XLSX 시트의 대응을 미리 보고, 중복·누락을 거절한 뒤 100행·64열 범위에서 본문 및 표의 지원 필드 사본을 생성하여 Writer에서 다시 저장 | [DOCX 편집](docx-editing.md) |
 | XLSX 표 계산과 출력 | 셀·수식·격자, 잠긴 셀, 규칙과 표시, 외부 데이터, 실행 취소와 계산 캐시, 인쇄 영역·반복 제목·배율 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | PPTX 편집과 이력 | 슬라이드 순서, 텍스트·개체의 지원 편집, 테마·마스터와 연결 part, 같은 세션의 저장 이력, Impress 재저장 | [PPTX 편집](pptx-editing.md) |
+| PPTX 슬라이드 PDF | 저장 리비전의 슬라이드 순서·페이지 크기·배경, 원본 해시, 출력에 제외되는 노트·재생 안내와 외부 관계 거부 | [PPTX 편집](pptx-editing.md) |
 | 기존 PPT 가져오기 | 원본 해시, 새 PPTX의 슬라이드와 텍스트 및 다시 저장 결과 | [PPT 가져오기](ppt-import.md) |
 
 ## 직접 환경 증거
