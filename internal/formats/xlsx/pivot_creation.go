@@ -74,10 +74,10 @@ type pivotDraft struct {
 }
 
 func (s *Session) readPivot(op Operation) (pivotDraft, error) {
-	return s.readPivotValues(op, nil, "")
+	return s.readPivotValues(op, nil, nil)
 }
 
-func (s *Session) readPivotValues(op Operation, cached []float64, selectedPage string) (pivotDraft, error) {
+func (s *Session) readPivotValues(op Operation, cached []float64, selectedPages map[string]bool) (pivotDraft, error) {
 	spec := op.Pivot
 	col, row, width, height, _ := parseRange(op.Range)
 	cell := func(column, line int) string {
@@ -127,7 +127,7 @@ func (s *Session) readPivotValues(op Operation, cached []float64, selectedPage s
 			if err != nil {
 				return pivotDraft{}, err
 			}
-			if selectedPage != "" && page != selectedPage {
+			if selectedPages != nil && !selectedPages[page] {
 				continue
 			}
 		}
@@ -198,11 +198,7 @@ func (s *Session) readPivotValues(op Operation, cached []float64, selectedPage s
 	if spec.Filter > 0 {
 		name := headers[spec.Filter-1]
 		draft.options.Filter = []excelize.PivotTableField{{Data: name}}
-		caption := "(All)"
-		if selectedPage != "" {
-			caption = selectedPage
-		}
-		draft.report = append(draft.report, []any{name, caption}, nil)
+		draft.report = append(draft.report, []any{name, "(All)"}, nil)
 		start = 3
 	}
 	draft.report = append(draft.report, []any{spec.Aggregate + " - " + valueField, columnField})
