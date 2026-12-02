@@ -774,8 +774,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 						index := readBookmarks(root)
 						tocBookmarks = paginatedTOCBookmarks(&index)
 					}
-					_, err := paginatedTOC.updates(tocBookmarks)
-					editable = err == nil
+					editable = paginatedTOC.canRefresh(tocBookmarks)
 				}
 			}
 			object := &ObjectInfo{Kind: "toc", Text: reviewText(text, 1024), Editable: editable}

@@ -188,7 +188,11 @@ func (toc *paginatedTOC) text() string {
 	return strings.Join(labels, "\n")
 }
 
-type tocBookmarkRange struct{ start, end *node }
+type tocBookmarkRange struct {
+	start, end *node
+	label      string
+	checked    bool
+}
 
 func paginatedTOCBookmarks(bookmarks *bookmarkIndex) map[string]tocBookmarkRange {
 	ranges := make(map[string]tocBookmarkRange)
@@ -201,22 +205,44 @@ func paginatedTOCBookmarks(bookmarks *bookmarkIndex) map[string]tocBookmarkRange
 		name := strings.ToLower(start.attr("name"))
 		if bookmarks.names[name] == 1 && start.parent.is("p") && start.parent.parent.is("body") &&
 			start.parent == ends[0].parent && start.start < ends[0].start {
-			ranges[name] = tocBookmarkRange{start, ends[0]}
+			ranges[name] = tocBookmarkRange{start: start, end: ends[0]}
 		}
 	}
 	return ranges
 }
 
+func tocBookmarkLabel(ranges map[string]tocBookmarkRange, anchor string) string {
+	key := strings.ToLower(anchor)
+	target, ok := ranges[key]
+	if !ok {
+		return ""
+	}
+	if !target.checked {
+		label := strings.Join(strings.Fields(plainBookmarkRangeText(target.start, target.end)), " ")
+		if validInlineText(label) {
+			target.label = label
+		}
+		target.checked = true
+		ranges[key] = target
+	}
+	return target.label
+}
+
+func (toc *paginatedTOC) canRefresh(ranges map[string]tocBookmarkRange) bool {
+	for _, entry := range toc.entries {
+		if tocBookmarkLabel(ranges, entry.anchor) == "" {
+			return false
+		}
+	}
+	return true
+}
+
 func (toc *paginatedTOC) updates(ranges map[string]tocBookmarkRange) ([]replacement, error) {
 	var edits []replacement
 	for _, entry := range toc.entries {
-		target, ok := ranges[strings.ToLower(entry.anchor)]
-		if !ok {
-			return nil, fmt.Errorf("DOCX table of contents entry requires a unique body bookmark")
-		}
-		text := strings.Join(strings.Fields(plainBookmarkRangeText(target.start, target.end)), " ")
-		if text == "" || !validInlineText(text) {
-			return nil, fmt.Errorf("DOCX table of contents entry requires a plain text bookmark")
+		text := tocBookmarkLabel(ranges, entry.anchor)
+		if text == "" {
+			return nil, fmt.Errorf("DOCX table of contents entry requires a unique plain text bookmark")
 		}
 		if entry.label.text.String() == text {
 			continue
