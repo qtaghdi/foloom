@@ -188,8 +188,8 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if isWorksheetOperation(op.Type) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
-		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isTableFilterOperation(op.Type) || isTableManagementOperation(op.Type) || op.Type == "create_pivot") && len(operations) != 1 {
-			return Snapshot{}, fmt.Errorf("rule, table and image insertion changes require their own operation request")
+		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isChartAuthoringOperation(op.Type) || isTableFilterOperation(op.Type) || isTableManagementOperation(op.Type) || op.Type == "create_pivot") && len(operations) != 1 {
+			return Snapshot{}, fmt.Errorf("rule, table, pivot and drawing changes require their own operation request")
 		}
 		if err := s.validateOperation(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
@@ -222,8 +222,9 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	management := isTableManagementOperation(operations[0].Type)
 	tableChange := tableCreation || filterChange || management
 	imageChange := operations[0].Type == "add_image"
+	chartChange := isChartAuthoringOperation(operations[0].Type)
 	pivotChange := operations[0].Type == "create_pivot"
-	packageChange := ruleChange || tableChange || imageChange || pivotChange
+	packageChange := ruleChange || tableChange || imageChange || chartChange || pivotChange
 	validationDisplay := s.validationDisplay
 	workingBytes := previous
 	if pivotChange {
@@ -232,6 +233,22 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			return Snapshot{}, err
 		}
 	}
+	if chartChange {
+		op := operations[0]
+		series, err := s.nativeChartSources(op)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if op.Type == "add_chart" {
+			workingBytes, err = s.addChartToWorkbook(previous, op, series)
+		} else {
+			workingBytes, err = s.editChartInWorkbook(previous, op, series[0])
+		}
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+
 	if imageChange {
 		workingBytes, err = addPictureToWorkbook(previous, operations[0])
 		if err != nil {
@@ -483,7 +500,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			state := "rules"
 			if tableChange || pivotChange {
 				state = "tables"
-			} else if imageChange {
+			} else if imageChange || chartChange {
 				state = "objects"
 			}
 			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: state})

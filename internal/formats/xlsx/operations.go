@@ -15,6 +15,9 @@ func (s *Session) validateOperation(op Operation) error {
 	if op.ImageBase64 != "" && op.Type != "add_image" {
 		return fmt.Errorf("image payload does not match operation")
 	}
+	if (op.Chart != nil || op.ChartSeriesIndex != nil) && !isChartAuthoringOperation(op.Type) {
+		return fmt.Errorf("chart payload does not match operation")
+	}
 	if op.Validation != nil && !isValidationOperation(op.Type) {
 		return fmt.Errorf("%w: rule payload does not match the operation", ErrDataValidation)
 	}
@@ -76,6 +79,9 @@ func (s *Session) validateOperation(op Operation) error {
 		}
 		return nil
 	}
+	if isChartAuthoringOperation(op.Type) {
+		return s.validateChartEditing(op)
+	}
 	if isObjectOperation(op.Type) {
 		return s.validateObjectOperationLocked(op)
 	}
@@ -122,7 +128,7 @@ func (s *Session) validateOperation(op Operation) error {
 
 func isObjectOperation(operationType string) bool {
 	switch operationType {
-	case "add_image", "set_image", "delete_image", "set_chart", "delete_chart":
+	case "add_chart", "set_chart_series", "add_image", "set_image", "delete_image", "set_chart", "delete_chart":
 		return true
 	default:
 		return false

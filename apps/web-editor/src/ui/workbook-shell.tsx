@@ -13,11 +13,12 @@ import { ActivityPanel } from './activity-panel';
 import { WorkbookValidation, type ValidationActions } from './workbook-validation';
 import { WorkbookConditional, type ConditionalActions } from './workbook-conditional';
 import { WorkbookPivot, type PivotActions } from './workbook-pivot';
+import { WorkbookChart, type WorkbookChartActions } from './workbook-chart';
 import { WorkbookPicture, type WorkbookPictureActions } from './workbook-picture';
 import { WorkbookTable, type TableActions } from './workbook-table';
 import { WorkbookTableFilter, type TableFilterActions } from './workbook-table-filter';
 
-export function WorkbookShell(props: { view: AppView; print?: () => DocumentCheckpoint | undefined; search?: (query: string) => Promise<SearchResults>; save?: () => Promise<boolean>; download?: () => Promise<DownloadedFile | undefined>; validation?: ValidationActions; conditional?: ConditionalActions; table?: TableActions; picture?: WorkbookPictureActions; tableFilter?: TableFilterActions; pivot?: PivotActions }) {
+export function WorkbookShell(props: { view: AppView; print?: () => DocumentCheckpoint | undefined; search?: (query: string) => Promise<SearchResults>; save?: () => Promise<boolean>; download?: () => Promise<DownloadedFile | undefined>; validation?: ValidationActions; conditional?: ConditionalActions; table?: TableActions; picture?: WorkbookPictureActions; chart?: WorkbookChartActions; tableFilter?: TableFilterActions; pivot?: PivotActions }) {
   const state = props.view.state;
   const rulesDisabled = () => !state().revision || Boolean(state().externalDataReadOnly) || ['pending', 'conflict', 'recovery'].includes(state().status);
   const [warningsOpen, setWarningsOpen] = createSignal(false);
@@ -31,6 +32,7 @@ export function WorkbookShell(props: { view: AppView; print?: () => DocumentChec
           <Show when={props.print}>{(print) => <OfficePrint format="xlsx" checkpoint={print()} disabled={Boolean(state().fileBusy) || ['pending', 'conflict', 'recovery'].includes(state().status)}/>}</Show>
           <Show when={props.validation}>{(actions) => <WorkbookValidation actions={actions()} disabled={rulesDisabled()}/>}</Show>
           <Show when={props.conditional}>{(actions) => <WorkbookConditional actions={actions()} disabled={rulesDisabled()}/>}</Show>
+          <Show when={props.chart}>{(actions) => <WorkbookChart actions={actions()} disabled={rulesDisabled()}/>}</Show>
           <Show when={props.picture}>{(actions) => <WorkbookPicture actions={actions()} disabled={rulesDisabled()}/>}</Show>
           <Show when={props.table}>{(actions) => <WorkbookTable actions={actions()} disabled={rulesDisabled()}/>}</Show>
           <Show when={props.pivot}>{(actions) => <WorkbookPivot actions={actions()} disabled={rulesDisabled()}/>}</Show>
