@@ -35,6 +35,7 @@ import { DocumentComments } from './document-comments';
 import { DocumentMathToolbar, DocumentShapeToolbar } from './document-objects';
 import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
+import { DocumentRepeatToolbar } from './document-repeat-toolbar';
 import { paragraphs, restoreAnchoredPoint } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
@@ -491,6 +492,9 @@ export function DocumentApp() {
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
     <DocumentShapeToolbar snapshot={state().snapshot} target={referenceParagraph()} pending={standalonePending()}
       disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
+      onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
+    <DocumentRepeatToolbar snapshot={state().snapshot}
+      disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
     <For each={['control','textbox','chart'] as const}>{kind=>
       <DocumentObjectTextToolbar kind={kind} target={referenceParagraph()} snapshot={state().snapshot} pending={standalonePending()}

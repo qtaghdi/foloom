@@ -39,6 +39,13 @@ DOCX_COMPATIBILITY_OUTPUT=/tmp/docx-candidate-unique make docx-compatibility-tes
 저장소, 기존 값 불일치, 보호 범위 요청은 파일과 리비전이 유지되는지 확인합니다.
 Writer가 별도 사본에 보존한 연결도 Foloom에서 다시 편집합니다.
 
+본문 최상위의 데이터 바인딩 없는 반복 구역은 항목 텍스트, 구조 제한 및
+실행 취소를 검사합니다. 복제본에는 고유한 컨트롤·문단 ID가 생기고 기존 항목의
+굵게 표시가 유지됩니다. Chrome 1440·390px와 MCP에서 수정·복제·삭제·실행 취소를
+검증했습니다. LibreOfficeDev Writer 26.8.0.0.alpha0는 재저장할 때 수정한 값과
+복제한 값, 앞뒤 문단을 유지했으나 반복 구역·항목 표식을 제거했습니다. Word의
+저장·재열기 및 데이터 바인딩·복합 항목은 [#301](https://github.com/qtaghdi/foloom/issues/301)에 남아 있습니다.
+
 ## 기능별 지원표
 
 `보존`은 현재 합성 fixture 또는 adapter 검사가 다룬 범위이며 모든 외부 문서에

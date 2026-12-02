@@ -24,6 +24,7 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	RepeatSection           *RepeatSectionPreview `json:"repeatSection,omitempty"`
 	BoundControl            bool                  `json:"boundControl,omitempty"`
 	ControlLock             string                `json:"controlLock,omitempty"`
 	UnwrapEditable          bool                  `json:"unwrapEditable,omitempty"`

@@ -364,7 +364,7 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 	numberTexts := map[string]string{}
 	blockIndex := 0
 	for _, child := range root.child("body").children {
-		if !child.is("p") && !child.is("tbl") {
+		if !isProjectedBodyBlock(child) {
 			continue
 		}
 		block := &blocks[blockIndex]

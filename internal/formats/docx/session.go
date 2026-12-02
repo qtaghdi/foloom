@@ -168,6 +168,19 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	s.pkg.projectBoundControlEdits(blocks, targetsByID)
+	if s.pkg.protection != "" {
+		for _, block := range blocks {
+			if block.Paragraph == nil {
+				continue
+			}
+			for _, run := range block.Paragraph.Runs {
+				if run.Object != nil && run.Object.RepeatSection != nil {
+					repeat := run.Object.RepeatSection
+					repeat.Editable, repeat.StructuralEditable = false, false
+				}
+			}
+		}
+	}
 	projectLineDeletes(blocks, targetsByID, settings, settingsErr)
 	projectShapeAnchorOffsets(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectTextBoxEdits(blocks, targetsByID, s.pkg.document, settings, settingsErr)
@@ -356,6 +369,27 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.RepeatSection != nil && op.Type != "edit_repeat_section" {
+			return nil, fmt.Errorf("unexpected DOCX repeating item operation fields")
+		}
+		if op.Type == "edit_repeat_section" {
+			if len(input.Operations) != 1 || op.SectionID != "" || op.Section != nil || op.Image != nil ||
+				op.Reference != nil || op.Comment != nil || op.Math != nil || op.Table != nil {
+				return nil, fmt.Errorf("DOCX repeating edit must be a single standalone operation")
+			}
+			// Inspection and operation parsing use independent XML trees. The
+			// range and repeat target must be resolved in the same tree.
+			t := targets[op.TargetID]
+			if t.kind != "repeat_section" {
+				return nil, fmt.Errorf("protected or stale DOCX repeating section")
+			}
+			patch, err := s.pkg.editRepeatSection(t.node.parent, t, op)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, patch...)
+			continue
+		}
 		if op.ControlDateFormat != "" && (op.Type != "insert_control_date" || wordNumericDateLayouts[op.ControlDateFormat] == "") {
 			return nil, fmt.Errorf("unsupported DOCX date content control display format")
 		}

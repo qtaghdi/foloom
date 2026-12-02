@@ -1667,9 +1667,23 @@ UTF-8 1 KiB까지 지원합니다. 저장한 개체를 같은 도구에서 골�
 HTTP·MCP는 `boundControl: true`가 표시된 run에 같은 `update_control_text`를
 사용합니다. 기존 XML 관계와 컨트롤 ID, 삭제 잠금, 서식을 유지하고 실행 취소하면
 두 값이 함께 복원됩니다. 한 컨트롤만 쓰는 로컬 저장소와 표시값이 일치하는
-스키마 참조가 없는 평문 요소를 지원합니다. 공유 저장소, 반복 구역, 날짜·목록
+스키마 참조가 없는 평문 요소를 지원합니다. 공유 저장소, 반복 구역·날짜·목록
 바인딩, 속성이나 조건식이 포함된 경로, 값 잠금 및 표시값이 다른 경우는
 읽기 전용으로 보존합니다. [Word 사용자 XML 바인딩](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.databinding).
+
+삽입 메뉴의 `반복 구역 편집`에서 구역과 항목을 선택합니다. 항목 텍스트를
+바꾸거나 복제·삭제한 뒤 작업 공간에서 저장합니다. 다른 데이터에 연결되지 않은
+본문 최상위 반복 구역과 일반 텍스트 문단 한 개를 포함한 1~32개 항목을 지원합니다.
+입력은 한 줄, UTF-8 1024바이트까지 가능합니다. 복제한 항목은 바로 뒤에 넣고
+기존 서식을 유지하면서 새 컨트롤·문단 ID를 받습니다. 최소 한 항목을 남깁니다.
+구역의 추가·삭제 잠금은 구조 변경을 제한합니다. 바인딩·잠금이 있거나 표·수식 등
+복합 내용이 포함된 항목은 편집할 수 없습니다.
+
+HTTP·MCP는 `object.repeatSection`이 표시된 run ID를 대상으로
+`edit_repeat_section` 한 건을 받습니다. `expectedText`는 선택한 항목의 현재 값이고,
+`repeatSection`의 `index`는 1부터 시작합니다. `action`은 `update_text`, `duplicate`,
+`delete` 중 하나입니다. 텍스트를 수정할 때는 `text`에 새 값을, 복제하거나
+삭제할 때는 빈 문자열을 보냅니다. [Word 반복 구역과 항목](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/b1768ff2-c9fe-4660-86e5-73cd8c94b0a0).
 
 삽입의 `콘텐츠 컨트롤 편집`에서 잠금이 해제된 평문 컨트롤을 선택하고
 `내용을 유지하고 컨트롤 제거`를 누른 뒤 저장합니다. 컨트롤 안의 기존 텍스트
@@ -1705,8 +1719,7 @@ HTTP·MCP는 본문 문단 ID에 `insert_control_date`, ISO 날짜 `text`와 선
 
 지원되는 날짜와 드롭다운에서 삭제 잠금(`sdtLocked`)은 **콘텐츠 컨트롤 편집**에
 표시되며 기존 잠금과 ID를 유지하면서 값을 바꿀 수 있습니다. 값 잠금
-(`contentLocked`, `sdtContentLocked`)은 읽기 전용으로 표시됩니다. 반복 구역,
-날짜·드롭다운 바인딩 및 알 수 없는 잠금 표현은 보호합니다. [Word 콘텐츠 컨트롤 잠금 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.lock).
+(`contentLocked`, `sdtContentLocked`)은 읽기 전용으로 표시됩니다. 날짜·드롭다운 바인딩 및 알 수 없는 잠금 표현은 보호합니다. [Word 콘텐츠 컨트롤 잠금 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.lock).
 Chrome과 MCP에서 값을 저장하고 잠긴 항목이 그대로인지 확인했습니다. LibreOffice
 Writer 재저장 뒤 두 잠금과 값이 유지됐고, Writer가 여러 run으로 나눈
 드롭다운 선택값도 Foloom에서 다시 바꿀 수 있었습니다.

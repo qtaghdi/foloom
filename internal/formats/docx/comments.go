@@ -92,7 +92,7 @@ func (p *documentPackage) projectComments(root *node, blocks []Block) []ReviewCo
 	locations := map[string]string{}
 	blockIndex := 0
 	for _, block := range root.child("body").children {
-		if !block.is("p") && !block.is("tbl") {
+		if !isProjectedBodyBlock(block) {
 			continue
 		}
 		snapshot := blocks[blockIndex]

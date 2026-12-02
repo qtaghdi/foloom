@@ -149,7 +149,7 @@ func paragraphBlockIndex(body, paragraph *node) int {
 		if block == paragraph {
 			return index
 		}
-		if block.is("p") || block.is("tbl") {
+		if isProjectedBodyBlock(block) {
 			index++
 		}
 	}

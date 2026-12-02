@@ -608,6 +608,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 	}
 
+	var repeatRanges map[*node]bool
+	var repeatRangesValid bool
 	for index, child := range body.children {
 		switch {
 		case child.is("p"):
@@ -678,6 +680,18 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				block.Rows = append(block.Rows, r)
 			}
 			blocks = append(blocks, block)
+		case isRepeatSection(child):
+			if repeatRanges == nil {
+				repeatRanges, repeatRangesValid = contentControlRanges(body)
+			}
+			object := projectRepeatSection(child, root.source, repeatRangesValid && !repeatRanges[child])
+			block := Paragraph{ID: id(), Runs: []Run{{ID: id(), Text: strings.Join(object.RepeatSection.Items, "\n"), Object: object}}}
+			if object.RepeatSection.Editable {
+				targets[block.Runs[0].ID] = target{node: child, kind: "repeat_section"}
+			} else {
+				unsupported = true
+			}
+			blocks = append(blocks, Block{ID: block.ID, Type: "paragraph", Paragraph: &block})
 		case child.is("sectPr"):
 		default:
 			unsupported = true
