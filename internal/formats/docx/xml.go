@@ -164,6 +164,7 @@ type target struct {
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
 	importedPictureOffset      *node
+	importedPictureAlign       *node
 
 	trackableParagraphBreak bool
 	trackableParagraphMerge bool
@@ -391,15 +392,18 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				}
 				run := Run{ID: id(), Text: textContent(r), Object: objectPreview(r)}
 				if run.Object != nil && run.Object.Kind == "math" && run.Object.Editable && allowed && !protected[r] && !bytes.Contains(root.source[r.start:r.end], []byte("<!--")) {
-					run.Object.DeleteEditable = editableMath(r)
-					if p.parent == body && removableStructuredMath(r) {
-						if !mathRangesChecked {
-							mathRanges, mathRangesValid = contentControlRanges(body)
-							mathRangesChecked = true
+					math := displayMathPayload(r)
+					if math == r || p.parent == body {
+						run.Object.DeleteEditable = editableMath(r)
+						if p.parent == body && removableStructuredMath(r) {
+							if !mathRangesChecked {
+								mathRanges, mathRangesValid = contentControlRanges(body)
+								mathRangesChecked = true
+							}
+							run.Object.DeleteEditable = mathRangesValid && !mathRanges[p]
 						}
-						run.Object.DeleteEditable = mathRangesValid && !mathRanges[p]
+						targets[run.ID] = target{node: math, paragraph: p, kind: "math_object", mathDeleteEditable: run.Object.DeleteEditable}
 					}
-					targets[run.ID] = target{node: r, paragraph: p, kind: "math_object", mathDeleteEditable: run.Object.DeleteEditable}
 				}
 				if run.Object != nil && run.Object.Editable && targets[run.ID].kind != "math_object" {
 					run.Object.Editable = false
@@ -599,10 +603,14 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					picture.picturePlacement = supportedPicturePlacement(picture, root.source, layout)
 					var imported *node
 					var importedX int
+					var importedAlign *node
+					var importedSquare string
 					if picture.picturePlacement == "" {
-						imported, importedX = importedPictureOffset(picture, root.source, layout)
+						frame := importedPictureFrame(picture, root.source, layout)
+						imported, importedX = importedPictureOffset(frame, root.source)
+						importedAlign, importedSquare = importedPictureSquareAlignment(frame, root.source)
 					}
-					if picture.picturePlacement != "" || imported != nil {
+					if picture.picturePlacement != "" || imported != nil || importedAlign != nil {
 						if !picturePageChecked {
 							picturePage, picturePageValid = pictureColumnPage(body)
 							picturePageChecked = true
@@ -616,11 +624,18 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 									picture.importedPictureOffset = imported
 									picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = xLimit, yLimit
 								}
-							} else {
+							} else if importedAlign == nil {
 								picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = xLimit, yLimit
 								if !squareWrapChecked {
 									squareWrapChecked = true
-									picture.squareWrap = canSquareWrapPicture(picture, root.source, picturePage)
+									picture.squareWrap = canSquareWrapPicture(picture, root.source, picturePage, false)
+								}
+							} else if !squareWrapChecked {
+								squareWrapChecked = true
+								picture.squareWrap = canSquareWrapPicture(picture, root.source, picturePage, true)
+								if picture.squareWrap {
+									picture.picturePlacement = importedSquare
+									picture.importedPictureAlign = importedAlign
 								}
 							}
 						}

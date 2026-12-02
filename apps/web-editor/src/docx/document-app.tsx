@@ -37,7 +37,7 @@ import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
 import { DocumentRepeatInsertToolbar, DocumentRepeatToolbar } from './document-repeat-toolbar';
 import { DocumentSmartArtInsertToolbar, DocumentSmartArtStructureToolbar, DocumentSmartArtToolbar } from './document-smartart-toolbar';
-import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, type VisibleDocumentChange } from './paragraphs';
+import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, restoreSplitHistorySelection, type VisibleDocumentChange } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
 
@@ -297,6 +297,8 @@ export function DocumentApp() {
         }
       });
     } else if (richSelection && (restoringSave || preserveRemoteSelection)) {
+      const restoredHistory = preserveRemoteSelection === 'history' && previousSnapshot
+        ? restoreSplitHistorySelection(previousSnapshot, snapshot, richSelection) : undefined;
       queueMicrotask(() => {
         const editor = article?.querySelector<HTMLElement>('[data-continuous-editor]');
         const currentRuns = [...article?.querySelectorAll<HTMLElement>('[data-docx-run]') ?? []];
@@ -310,7 +312,8 @@ export function DocumentApp() {
           const run = index >= 0 ? currentRuns[Math.min(index, currentRuns.length - 1)] : undefined;
           return run ? { runId: run.dataset.docxRun!, offset: Math.min(point.offset, run.textContent?.length ?? 0) } : undefined;
         };
-        const anchor = remap(richSelection.anchor), focus = remap(richSelection.focus);
+        const anchor = restoredHistory?.anchor ?? remap(richSelection.anchor);
+        const focus = restoredHistory?.focus ?? remap(richSelection.focus);
         if (anchor && focus && anchor.runId === focus.runId) {
           const field = [...article?.querySelectorAll('textarea') ?? []].find(candidate => candidate.name === anchor.runId);
           if (field) {
