@@ -170,13 +170,15 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	s.pkg.projectBoundControlEdits(blocks, targetsByID)
 	mode := modernControlMode(settings, settingsErr)
-	if mode != "15" {
-		for _, block := range blocks {
-			if block.Paragraph != nil {
-				block.Paragraph.RepeatInsertable = false
-				if mode != "14" {
-					block.Paragraph.CheckboxInsertable = false
-				}
+	for _, block := range blocks {
+		if block.Paragraph == nil {
+			continue
+		}
+		block.Paragraph.SmartArtInsertable = mode == "15" && s.pkg.protection == "" && targetsByID[block.Paragraph.ID].bodyControlInsertable
+		if mode != "15" {
+			block.Paragraph.RepeatInsertable = false
+			if mode != "14" {
+				block.Paragraph.CheckboxInsertable = false
 			}
 		}
 	}
@@ -569,6 +571,27 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		}
 		if op.ChartWidthEMU != nil && op.Type != "resize_chart" {
 			return nil, fmt.Errorf("unexpected DOCX chart width")
+		}
+		if op.SmartArtInsert != nil && op.Type != "insert_smartart" {
+			return nil, fmt.Errorf("unexpected DOCX SmartArt insertion fields")
+		}
+		if op.Type == "insert_smartart" {
+			dedicated := Operation{Type: op.Type, TargetID: op.TargetID, SmartArtInsert: op.SmartArtInsert}
+			t := targets[op.TargetID]
+			if op.SmartArtInsert == nil || !reflect.DeepEqual(op, dedicated) || t.kind != "replace_paragraphs" ||
+				!t.bodyControlInsertable || s.pkg.protection != "" {
+				return nil, fmt.Errorf("DOCX Basic Process requires labels and an editable body paragraph")
+			}
+			id, err := nextDrawingID()
+			if err != nil {
+				return nil, err
+			}
+			edit, err := s.pkg.insertSmartArt(t.paragraph, op.SmartArtInsert.Labels, id, parts)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+			continue
 		}
 		if op.SmartArtStructure != nil && op.Type != "update_smartart_structure" {
 			return nil, fmt.Errorf("unexpected DOCX Basic Process structure")

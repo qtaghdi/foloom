@@ -95,6 +95,7 @@ const paragraphFormatSchema = z.object({tabs:z.array(tabStopSchema).max(32).opti
 const outlineLevel=z.number().int().min(0).max(9).optional();
 const paragraphSchema = z.object({
   checkboxInsertable: z.boolean().optional(),
+  smartArtInsertable: z.boolean().optional(),
   repeatSectionInsertable: z.boolean().optional(),
   compoundRestart:z.object({parentNumber:z.number().int().min(1).max(9999),terminal:z.boolean().optional()}).optional(),
   alignmentTrackable:z.boolean().optional(),mergeTrackable:z.boolean().optional(),
@@ -220,6 +221,8 @@ export type ObjectTextOperation = {
   type:'insert_control_checkbox';targetId:string;checkbox:{checked:boolean;label?:string};
 } | {
   type:'update_control_checkbox';targetId:string;checkbox:{checked:boolean;expected:boolean};
+} | {
+  type:'insert_smartart';targetId:string;smartArtInsert:{labels:string[]};
 } | {
   type:'update_smartart_structure';targetId:string;smartArtStructure:{action:'append'|'delete_last';expectedLast:string;label?:string};
 } | {type:'update_smartart_text';targetId:string;smartArtItem:number;expectedText:string;text:string} | {type:'insert_control_date';targetId:string;expectedText:string;text:string;controlDateFormat?:ControlDateFormat} | {type:'insert_control_text'|'update_control_text'|'update_control_date'|'update_control_choice'|'update_textbox_text'|'insert_textbox'|'update_chart_title';targetId:string;expectedText:string;text:string} | {type:'resize_chart';targetId:string;chartWidthEmu:number} |

@@ -108,7 +108,7 @@ func (model *localSmartArt) processWithLabels(labels map[int]smartArtTextEdit) *
 				return nil
 			}
 			p.steps[order] = processStep{logical: pointMap[dst], parent: parent, sibling: sibling, label: labels[order+1]}
-		} else if attribute(n, "", "presId") != smartArtProcessLayout || attribute(n, "", "parTransId") != "" || attribute(n, "", "sibTransId") != "" {
+		} else if attribute(n, "", "presId") != p.layoutID || attribute(n, "", "parTransId") != "" || attribute(n, "", "sibTransId") != "" {
 			return nil
 		}
 		edge := processEdge{kind, src, dst, order}

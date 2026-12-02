@@ -188,7 +188,7 @@ func (p *basicProcess) appendStep(data *processPatch, text string) ([]string, er
 		diagramNS, baseLink, p.doc, item, count, parent, sibling)
 	for i, edge := range edges {
 		fmt.Fprintf(&added, `<fpc:cxn xmlns:fpc="%s" modelId="%s" type="%s" srcId="%s" destId="%s" srcOrd="%d" destOrd="0" presId="%s"/>`,
-			diagramNS, ids[7+i], edge.kind, edge.source, edge.destination, edge.position, smartArtProcessLayout)
+			diagramNS, ids[7+i], edge.kind, edge.source, edge.destination, edge.position, p.layoutID)
 	}
 	data.replace(p.connections.endStart, p.connections.endStart, added.String())
 	return []string{arrow, display}, nil

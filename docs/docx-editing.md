@@ -1513,7 +1513,7 @@ HTTP·MCP는 기존 수식 run ID에 `math: { action: "replace_fraction", fracti
 | 도형·그룹·텍스트 상자 | 유형, 그룹의 하위 개체·좌표 틀과 지원되는 상자의 텍스트 | 독립 상자의 평문 수정 | Writer 또는 Word |
 | 기본 막대·선·원형 차트 | 지원 제목, 인라인 크기, 직접 수치와 참조를 확인한 계열 | 원형·세로 막대·선 생성, 제목과 지원 계열 값 편집, 인라인 크기·이동·삭제 | Word 차트 |
 | 그 밖의 차트 | 유형 | 미지원 | Word 또는 원래 연결 편집기 |
-| SmartArt | 내부 도형 문구와 검증된 항목 관계·순서 | 지원 Basic Process 문구 수정 및 끝 단계 추가·삭제 | Writer |
+| SmartArt | 내부 도형 문구와 검증된 항목 관계·순서 | 기본 프로세스 작성, 지원 문구 수정 및 끝 단계 추가·삭제 | Word 열기 및 Writer |
 | 콘텐츠 컨트롤 | 유형과 인라인 평문 | 일반 본문의 평문 컨트롤 삽입·수정·내용 보존 제거 및 지원 날짜 변경 | Word |
 | 내장 개체·OLE | 종류와 저장된 PNG·JPEG 미리보기 | 공유되지 않은 Office 아이콘의 같은 형식 사본 교체 | 지원하는 내장 DOCX·XLSX·PPTX 사본 다운로드 |
 
@@ -1700,9 +1700,19 @@ HTTP·MCP에서는 `update_math`와
 HTTP·MCP의 `smartArt.items`는 화면에 표시한 문구입니다. 검증한 관계가 있으면
 같은 길이의 `smartArt.parents`에 각 부모의 0부터 시작하는 인덱스가 들어갑니다.
 최상위 항목의 값은 `-1`입니다. 외부 연결을 읽지 않으며 인접한 본문을 저장해도
-관련 part를 보존합니다. 다른 그래픽 레이아웃과 새 SmartArt 작성은
+관련 part를 보존합니다. 다른 그래픽 레이아웃과 Word의 직접 편집 검증은
 [#299](https://github.com/qtaghdi/foloom/issues/299)에서 추적합니다.
 [SmartArt의 데이터와 표시 구조](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/c36c1152-3aec-45e5-8f16-936da2678e5d), [DrawingML 연결 의미](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f1f030c7-9c8a-418d-b6e5-2ae4c675d0e9).
+
+삽입 메뉴의 `새 SmartArt 프로세스`에서 문구를 한 줄에 하나씩 입력하면
+본문 문단의 끝에 기본 가로 프로세스를 넣습니다. 2~12단계를 만들 수 있고
+각 문구는 UTF-8 48바이트까지 입력할 수 있습니다. 문서에는 데이터·레이아웃·
+색·스타일·벡터 표시 part가 생성됩니다. 활성 Word 설정은 그대로 사용하며
+설정 part가 없는 문서는 Word 호환 모드 15로 저장합니다. 설정에 호환 모드
+15가 지정되지 않은 문서에서는 삽입을 제한합니다.
+
+HTTP·MCP는 `smartArtInsertable`인 문단 ID와 `smartArtInsert.labels` 배열을
+`insert_smartart`에 보냅니다. 실행 취소로 삽입 이전 문서 패키지를 복원합니다.
 
 기존 본문 인라인 Basic Process에서 논리 데이터와 표시용 도형의 연결이
 고유하며 두 문구가 같은 항목은 삽입 메뉴의 `SmartArt 문구 편집`에서

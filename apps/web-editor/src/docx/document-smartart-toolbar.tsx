@@ -1,7 +1,41 @@
 import { createSignal, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
-import type { ObjectTextOperation, Snapshot } from './contracts';
+import type { ObjectTextOperation, Paragraph, Snapshot } from './contracts';
 import { utf8Length } from './validation';
+
+export function DocumentSmartArtInsertToolbar(props: {
+  target?: Paragraph;
+  disabled: boolean;
+  onApply: (operation: ObjectTextOperation) => boolean;
+}) {
+  const [error, setError] = createSignal('');
+  const disabled = () => props.disabled || !props.target?.smartArtInsertable;
+  return <Show when={props.target?.smartArtInsertable}><details class="min-w-0 shrink-0 border-b border-slate-200 bg-stone-50 px-3 text-xs sm:px-6">
+    <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">새 SmartArt 프로세스</summary>
+    <form class="flex min-w-0 flex-wrap items-end gap-2 pb-2" onSubmit={event=>{
+      event.preventDefault();
+      const target = props.target;
+      if (disabled() || !target) return;
+      const field = event.currentTarget.elements.namedItem('processLabels') as HTMLTextAreaElement;
+      const labels = field.value.trim().split(/\r?\n/).map(label=>label.trim().replace(/\s+/g, ' '));
+      if (labels.length < 2 || labels.length > 12 || labels.some(label=>!label || utf8Length(label) > 48)) {
+        setError('한 줄에 한 단계씩, 2~12단계를 입력하세요. 단계별로 UTF-8 48바이트까지 입력할 수 있습니다.');
+        return;
+      }
+      const accepted = props.onApply({type:'insert_smartart', targetId:target.id, smartArtInsert:{labels}});
+      setError(accepted ? '' : '다른 초안을 먼저 저장하거나 실행 취소하세요.');
+      if (accepted) field.value = '';
+    }}>
+      <label class="flex min-w-0 flex-col gap-1">SmartArt 단계
+        <textarea name="processLabels" rows="3" maxlength="588" required disabled={disabled()}
+          class="min-h-11 max-w-full rounded border border-slate-300 px-2 py-1" aria-describedby="smartart-insert-help"/>
+      </label>
+      <button type="submit" class={buttonClass} disabled={disabled()}>SmartArt 삽입</button>
+      <p id="smartart-insert-help" class="basis-full text-slate-600">한 줄에 한 단계씩 2~12단계를 입력하세요.</p>
+      <Show when={error()}><p class="basis-full text-red-800" role="status">{error()}</p></Show>
+    </form>
+  </details></Show>;
+}
 
 export function DocumentSmartArtToolbar(props: {
   snapshot?: Snapshot;
