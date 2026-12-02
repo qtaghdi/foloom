@@ -6,7 +6,7 @@ import { isTextBoundary, graphemeOffsets, type TextSelection, type TextPoint } f
 import { validateRunText } from './validation';
 
 type DraftRun = Run & { sourceId: string; style?: InlineStyle };
-type DraftParagraph = Omit<Paragraph, 'runs'> & { sourceId: string; format?: ParagraphFormat; runs: DraftRun[] };
+type DraftParagraph = Omit<Paragraph, 'runs'> & { sourceId: string; newIdentity?: true; format?: ParagraphFormat; runs: DraftRun[] };
 type Group = { body: boolean; originals: Paragraph[]; current: DraftParagraph[]; changed: boolean; next?: Paragraph };
 
 // Local identities survive splits and moves until commit. Source identities are
@@ -16,6 +16,7 @@ export class StructureDraft {
   private otherText = new Map<string, string>();
   private groups: Group[] = [];
   private paragraphGroup = new Map<string, Group>();
+  private listClipboard?: { token: string; text: string; group: Group; paragraphs: DraftParagraph[] };
   constructor(private readonly original: Snapshot) {
     const collect = (paragraphs: Paragraph[], body = false) => {
       let group: Group | undefined;
@@ -67,7 +68,7 @@ export class StructureDraft {
     return this.groups.filter(group => group.changed).map(group => ({
       type: 'replace_paragraphs', targetId: group.originals[0]!.id, endTargetId: group.originals.at(-1)!.id,
       expectedText: group.originals.map(p => p.runs.map(r => r.text).join('')).join('\n'), text: '',
-      paragraphs: group.current.map(p => ({ sourceId: p.sourceId, ...(p.format ? {format:p.format}:{}), runs: p.runs.map(r => ({ sourceId: r.sourceId, text: r.text, ...(r.style ? { style: r.style } : {}) })) })),
+      paragraphs: group.current.map(p => ({ sourceId: p.sourceId, newIdentity: p.newIdentity, ...(p.format ? {format:p.format}:{}), runs: p.runs.map(r => ({ sourceId: r.sourceId, text: r.text, ...(r.style ? { style: r.style } : {}) })) })),
     }));
   }
   ownsOriginal(runId: string): boolean {
@@ -355,6 +356,49 @@ export class StructureDraft {
   replaceRich(selection: TextSelection, paragraphs: ClipboardParagraph[]): DraftFocus | undefined {
     if (!paragraphs.length || paragraphs.length>1000 || paragraphs.some(p=>!p.length)) return;
     return this.replace(selection,paragraphs.map(p=>p.map(r=>r.text).join('')).join('\n'),false,paragraphs);
+  }
+  copyLocalList(selection: TextSelection, text: string): string | undefined {
+    const range = this.normalized(selection);
+    if (!range || !text || text.length > 1024 * 1024 || range.runs.some(({run}) => !run.editable)) return;
+    const start = this.find(range.start.runId), end = this.find(range.end.runId);
+    if (!start?.group.body || end?.group !== start.group || start.r !== 0 || range.start.offset !== 0) return;
+    const {group} = start;
+    const atNextStart = end.p > start.p && end.r === 0 && range.end.offset === 0;
+    if (!atNextStart && (end.r !== end.paragraph.runs.length - 1 || range.end.offset !== end.run.text.length)) return;
+    const paragraphs = group.current.slice(start.p, end.p + (atNextStart ? 0 : 1));
+    const first = start.paragraph;
+    const list = this.original.lists?.find(({id}) => id === first.list?.id);
+    if (!list || first.list?.level || paragraphs.length > 100) return;
+    for (const paragraph of paragraphs) {
+      if (paragraph.sectionId !== first.sectionId || paragraph.pageBreakBefore || paragraph.pageBreakAfter || paragraph.columnBreakAfter ||
+        paragraph.list?.id !== list.id || paragraph.list.key || !list.levels.some(({level}) => level === (paragraph.list?.level ?? 0)) ||
+        paragraph.runs.some(run => validateRunText(run.text))) return;
+    }
+    const after = group.current[start.p + paragraphs.length] ?? group.next;
+    if (after?.sectionId === first.sectionId && after?.list?.id === list.id && (after.list.level ?? 0) > 0) return;
+    const token = globalThis.crypto?.randomUUID?.();
+    if (!token) return;
+    // Clipboard data outside this editor is only the opaque token plus the
+    // usual text and HTML. The saved range plan and local identities stay here.
+    this.listClipboard = {token, text, group, paragraphs: structuredClone(paragraphs)};
+    return token;
+  }
+  pasteLocalList(selection: TextSelection, token: string, text: string): DraftFocus | undefined {
+    const copied = this.listClipboard;
+    if (!copied || token !== copied.token || text.replace(/\r\n?/g, '\n') !== copied.text ||
+      selection.anchor.runId !== selection.focus.runId || selection.anchor.offset !== 0 || selection.focus.offset !== 0) return;
+    const target = this.find(selection.focus.runId);
+    if (!target || target.group !== copied.group || target.r !== 0 || target.paragraph.list?.id || target.paragraph.list?.key ||
+      target.paragraph.sectionId !== copied.paragraphs[0]!.sectionId || target.paragraph.pageBreakBefore || target.paragraph.pageBreakAfter ||
+      target.paragraph.columnBreakAfter || target.group.current.length + copied.paragraphs.length > 1000) return;
+    const paragraphs: DraftParagraph[] = copied.paragraphs.map(paragraph => ({
+      ...paragraph, id: this.id(), anchor: undefined, newIdentity: true,
+      runs: paragraph.runs.map(run => ({...run, id: this.id()})),
+    }));
+    const run = paragraphs.at(-1)!.runs.at(-1)!;
+    target.group.current.splice(target.p, 0, ...paragraphs);
+    target.group.changed = true;
+    return {runId: run.id, start: run.text.length, end: run.text.length};
   }
   selectedRuns(selection:TextSelection):Run[] {
     const range=this.normalized(selection);if(!range)return [];

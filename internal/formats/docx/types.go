@@ -237,10 +237,12 @@ type Snapshot struct {
 
 // ParagraphContent references formatting in the inspected revision. Repeated
 // source paragraphs create new identities rather than cloning OOXML IDs.
+// NewIdentity reserves a copy even when it precedes the original paragraph.
 type ParagraphContent struct {
-	Format   *ParagraphFormat `json:"format,omitempty"`
-	SourceID string           `json:"sourceId"`
-	Runs     []RunContent     `json:"runs"`
+	Format      *ParagraphFormat `json:"format,omitempty"`
+	SourceID    string           `json:"sourceId"`
+	Runs        []RunContent     `json:"runs"`
+	NewIdentity bool             `json:"newIdentity,omitempty" jsonschema:"Allocate a fresh paragraph identity even before the original source"`
 }
 
 // InlineStyle contains explicit, bounded clipboard formatting overrides. Source

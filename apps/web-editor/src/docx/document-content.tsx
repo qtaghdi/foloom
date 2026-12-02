@@ -5,7 +5,7 @@ import { resolveHeaderText } from './document-header-footer';
 import { defaultHeaderFooterDistance, previewPageLayout, sectionPaper, singleColumnSectionBreak, topBindingSpace, type PreviewPageLayout } from './sections';
 import { t, localizeMessage, source } from '../i18n';
 import { For, Show, createEffect, onMount, onCleanup, createMemo, createSignal } from 'solid-js';
-import type { PasteMode, ClipboardParagraph } from './clipboard';
+import type { PasteMode, ClipboardParagraph, LocalListClipboard } from './clipboard';
 import { continuousInput } from './continuous-input';
 import type { TextSelection } from './selection';
 import { validateRunText } from './validation';
@@ -65,7 +65,7 @@ export function layoutPreviewPages(pages:PageGroup[], sections:SectionInfo[]|und
     evenAndOddHeaders,pages.map(page=>page.knownSectionStart));
 }
 
-export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onMoveBodyParagraph?: (direction:-1|1,selection:TextSelection)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onMergeProtectedSectionParagraph: (run:Run) => boolean; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
+export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onMoveBodyParagraph?: (direction:-1|1,selection:TextSelection)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; listClipboard?: LocalListClipboard; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onMergeProtectedSectionParagraph: (run:Run) => boolean; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
   let editor!: HTMLDivElement;
   const inputLocked = () => props.saving || Boolean(props.readOnly);
   const [notice, setNotice] = createSignal('');
@@ -78,6 +78,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     history: direction => props.onHistory(direction), snapshot: () => props.snapshot, saving: inputLocked, edit: (operation, selection) => props.onEdit(operation, selection),
     listLevel:(selection,delta)=>props.onListLevel?.(selection,delta)??false,
     replace: (...args) => props.onRange(...args), delete: (...args) => props.onDelete(...args),
+    listClipboard: props.listClipboard,
     moveBodyParagraph: (direction, selection) => props.onMoveBodyParagraph?.(direction, selection) ?? false,
     composition: active => props.onComposition(active), refresh: selection => props.onRefresh(selection), text: selection => props.selectionText(selection),
     focus: run => props.onFocusRun(run), pasteMode: () => props.pasteMode, pasteRich: (...args) => props.onPasteRich(...args), richText: selection => props.richSelection(selection), notice: message => setNotice(message === 'protected' ? source('paragraphStructureUnavailable') : message === 'invalid' ? source('thisInputContainsLineBreaksTabsOrUnsupported') : message === 'clipboard' ? source('clipboardNormalized') : ''),

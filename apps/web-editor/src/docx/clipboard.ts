@@ -1,8 +1,13 @@
 import { utf8Length } from './validation';
 import type { InlineStyle } from './contracts';
+import type { TextSelection } from './selection';
 export type ClipboardRun = { text: string; style?: InlineStyle };
 export type ClipboardParagraph = ClipboardRun[];
 export type PasteMode = 'text' | 'basic';
+export type LocalListClipboard = {
+  copy: (selection: TextSelection, text: string) => string | undefined;
+  paste: (selection: TextSelection, token: string, text: string) => boolean;
+};
 
 const blockTags = new Set(['P','DIV','LI','H1','H2','H3','H4','H5','H6','PRE','TD','TH']);
 const discarded = new Set(['SCRIPT','STYLE','IFRAME','OBJECT','EMBED','LINK','META','BASE','SVG','MATH','VIDEO','AUDIO','CANVAS','NOSCRIPT']);

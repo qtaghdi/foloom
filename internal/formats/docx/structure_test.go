@@ -23,6 +23,28 @@ func textContentForTest(p Paragraph) string {
 	}
 	return text
 }
+
+func TestParagraphPlanCopyBeforeSourcePreservesOriginalIdentity(t *testing.T) {
+	s, path := withDocument(t, bodyXML(`<w:p xmlns:w14="`+word2010NS+`" w14:paraId="12345678"><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>source</w:t></w:r></w:p>`))
+	original := fileBytes(t, path)
+	before := mustSnapshot(t, s)
+	source := before.Blocks[0].Paragraph
+	copy := ParagraphContent{NewIdentity: true, SourceID: source.ID, Runs: []RunContent{{SourceID: source.Runs[0].ID, Text: source.Runs[0].Text}}}
+	retained := copy
+	retained.NewIdentity = false
+	after, err := s.Apply(context.Background(), paragraphPlan(before, copy, retained), "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, existing := after.Blocks[0].Paragraph, after.Blocks[1].Paragraph
+	if fresh.Anchor == "" || fresh.Anchor == existing.Anchor || existing.Anchor != source.Anchor || fresh.Layout.Align != "center" || !fresh.Runs[0].Bold {
+		t.Fatalf("copy or source lost its identity and format: %+v %+v", fresh, existing)
+	}
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(original, fileBytes(t, path)) {
+		t.Fatal("undo changed package bytes")
+	}
+}
 func TestParagraphPlanSplitMergeReorderAndReopen(t *testing.T) {
 	s, path := withDocument(t, bodyXML(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>한글 😀</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>right</w:t></w:r></w:p><w:p><w:r><w:t>next</w:t></w:r></w:p>`))
 	original, err := loadPackage(fileBytes(t, path))

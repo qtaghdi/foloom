@@ -228,7 +228,7 @@ func paragraphReplacement(data []byte, targets map[string]target, op Operation, 
 			content.WriteString(runXML)
 		}
 		var opening, closing string
-		if used[paragraph.SourceID] {
+		if paragraph.NewIdentity || used[paragraph.SourceID] {
 			id, err := ids.reserve()
 			if err != nil {
 				return replacement{}, err
