@@ -6,7 +6,7 @@ import type { ClipboardParagraph, ListClipboardTemplate } from './clipboard';
 import { isTextBoundary, graphemeOffsets, type TextSelection, type TextPoint } from './selection';
 import { validateRunText } from './validation';
 
-type DraftRun = Run & { sourceId: string; style?: InlineStyle };
+type DraftRun = Run & { sourceId: string; useParagraphDefaults?: true; style?: InlineStyle };
 type DraftParagraph = Omit<Paragraph, 'runs'> & { sourceId: string; newIdentity?: true; styleDefaults?: true; format?: ParagraphFormat; runs: DraftRun[] };
 type Group = { body: boolean; originals: Paragraph[]; current: DraftParagraph[]; changed: boolean; next?: Paragraph };
 
@@ -69,7 +69,7 @@ export class StructureDraft {
     return this.groups.filter(group => group.changed).map(group => ({
       type: 'replace_paragraphs', targetId: group.originals[0]!.id, endTargetId: group.originals.at(-1)!.id,
       expectedText: group.originals.map(p => p.runs.map(r => r.text).join('')).join('\n'), text: '',
-      paragraphs: group.current.map(p => ({ sourceId: p.sourceId, newIdentity: p.newIdentity, styleDefaults: p.styleDefaults, ...(p.format ? {format:p.format}:{}), runs: p.runs.map(r => ({ sourceId: r.sourceId, text: r.text, ...(r.style ? { style: r.style } : {}) })) })),
+      paragraphs: group.current.map(p => ({ sourceId: p.sourceId, newIdentity: p.newIdentity, styleDefaults: p.styleDefaults, ...(p.format ? {format:p.format}:{}), runs: p.runs.map(r => ({ sourceId: r.sourceId, text: r.text, ...(r.useParagraphDefaults ? { useParagraphDefaults: r.useParagraphDefaults } : {}), ...(r.style ? { style: r.style } : {}) })) })),
     }));
   }
   ownsOriginal(runId: string): boolean {
@@ -282,14 +282,14 @@ export class StructureDraft {
   }
   private followingParagraph(paragraph: DraftParagraph, run: DraftRun, group: Group): DraftParagraph | undefined {
     if (!group.body || paragraph.list?.id || paragraph.list?.key || paragraph.pageBreakBefore || paragraph.pageBreakAfter || paragraph.columnBreakAfter ||
-      !run.paragraphStyleOnly || run.style) return;
+      run.style) return;
     const style = this.original.styles?.find(style => style.id === paragraph.styleId)?.following;
     if (!style) return;
     return {
       sourceId: paragraph.sourceId, id: this.id(), sectionId: paragraph.sectionId, styleId: style.id,
       structureEditable: true, newIdentity: true, styleDefaults: true, format: {styleId: style.id},
       layout: style.layout, outlineLevel: style.outlineLevel,
-      runs: [{...style.run, sourceId: run.sourceId, id: this.id(), paragraphStyleOnly: true, baseStyle: style.run}],
+      runs: [{...style.run, sourceId: run.sourceId, id: this.id(), paragraphStyleOnly: true, useParagraphDefaults: true, baseStyle: style.run}],
     };
   }
   formatParagraph(selection: TextSelection, format: ParagraphFormat): DraftFocus | undefined {

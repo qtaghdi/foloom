@@ -8,8 +8,10 @@ import (
 
 func TestFollowingParagraphStyleUsesNativeDefaultsOnASeparateParagraph(t *testing.T) {
 	const headingProps = `<w:pPr><w:pStyle w:val="Heading"/><w:keepNext/><w:spacing w:before="480" w:after="0"/></w:pPr>`
-	_, path := withDocument(t, bodyXML(`<w:p>`+headingProps+`<w:r><w:t>Project 한글</w:t></w:r></w:p>`))
+	const lastRun = `<w:r><w:rPr><w:rStyle w:val="Accent"/><w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi" w:eastAsia="Noto Serif CJK KR" w:cs="Arabic Typesetting"/><w:i/><w:lang w:val="en-GB" w:eastAsia="ja-JP" w:bidi="ar-SA"/></w:rPr><w:t>Project 한글</w:t></w:r>`
+	_, path := withDocument(t, bodyXML(`<w:p>`+headingProps+lastRun+`</w:p>`))
 	styles := []byte(`<w:styles xmlns:w="` + wordNS + `">
+<w:style w:type="character" w:styleId="Accent"><w:rPr><w:color w:val="AA3322"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading"><w:next w:val="Body"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/><w:lang w:val="en-GB" w:eastAsia="ja-JP"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Body"><w:basedOn w:val="BodyBase"/></w:style>
 <w:style w:type="paragraph" w:styleId="BodyBase"><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="24"/><w:lang w:val="en-US" w:eastAsia="ko-KR"/></w:rPr></w:style>
@@ -28,8 +30,8 @@ func TestFollowingParagraphStyleUsesNativeDefaultsOnASeparateParagraph(t *testin
 	original := fileBytes(t, path)
 	initial := mustSnapshot(t, session)
 	paragraph := initial.Blocks[0].Paragraph
-	if !paragraph.Runs[0].ParagraphStyleOnly {
-		t.Fatal("plain paragraph-style run was not recognized")
+	if paragraph.Runs[0].ParagraphStyleOnly || !paragraph.Runs[0].Italic || paragraph.Runs[0].CharacterStyleID != "Accent" {
+		t.Fatal("heading fixture did not use direct and character styles")
 	}
 	for _, style := range initial.Styles {
 		switch style.ID {
@@ -46,7 +48,7 @@ func TestFollowingParagraphStyleUsesNativeDefaultsOnASeparateParagraph(t *testin
 		}
 	}
 	styleID := "Body"
-	run := RunContent{SourceID: paragraph.Runs[0].ID, Text: "Body 본문", Style: &InlineStyle{ProofingLang: "de-DE"}}
+	run := RunContent{SourceID: paragraph.Runs[0].ID, Text: "Body 본문", UseParagraphDefaults: true, Style: &InlineStyle{ProofingLang: "de-DE"}}
 	next := ParagraphContent{
 		SourceID: paragraph.ID, StyleDefaults: true,
 		Format: &ParagraphFormat{StyleID: &styleID}, Runs: []RunContent{run},
@@ -67,11 +69,13 @@ func TestFollowingParagraphStyleUsesNativeDefaultsOnASeparateParagraph(t *testin
 	leftAfter, right := snapshot.Blocks[0].Paragraph, snapshot.Blocks[1].Paragraph
 	if leftAfter.StyleID != "Heading" || leftAfter.OutlineLevel == nil || !leftAfter.Runs[0].Bold ||
 		right.StyleID != "Body" || right.OutlineLevel != nil || right.Layout.Align != "center" ||
-		right.Runs[0].SizeHalfPoints != 24 || right.Runs[0].Bold || right.Runs[0].Text != run.Text ||
+		right.Runs[0].SizeHalfPoints != 24 || right.Runs[0].Bold || right.Runs[0].Italic ||
+		right.Runs[0].CharacterStyleID != "" || right.Runs[0].Text != run.Text ||
 		right.Runs[0].ProofingLang != "de-DE" || right.Runs[0].EastAsiaLang != "ko-KR" {
 		t.Fatalf("new paragraph did not use its native style: left=%+v right=%+v", leftAfter, right)
 	}
-	if bytes.Count(session.pkg.document, []byte(`w:before="480"`)) != 1 ||
+	if bytes.Count(session.pkg.document, []byte(lastRun[len("<w:r>"):])) != 1 || bytes.Count(session.pkg.document, []byte(`w:bidi="ar-SA"`)) != 1 ||
+		bytes.Count(session.pkg.document, []byte(`w:before="480"`)) != 1 ||
 		bytes.Count(session.pkg.document, []byte(`<w:keepNext/>`)) != 1 ||
 		!bytes.Equal(styles, session.pkg.partData("word/styles.xml", nil)) {
 		t.Fatal("heading direct properties or style definitions were copied or changed")

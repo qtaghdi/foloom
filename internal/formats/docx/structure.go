@@ -238,16 +238,21 @@ func paragraphReplacement(data []byte, targets map[string]target, op Operation, 
 			if err := validateInlineStyle(run.Style); err != nil {
 				return fail(err.Error())
 			}
+			formatSource := target
+			if run.UseParagraphDefaults {
+				formatSource.run = nil
+				formatSource.paragraph = source.node
+			}
 			var inheritedLang *node
-			if run.Style != nil && (run.Style.ProofingLang != "" || run.Style.EastAsiaLang != "") && target.run.child("rPr").child("lang") == nil {
+			if run.Style != nil && (run.Style.ProofingLang != "" || run.Style.EastAsiaLang != "") && formatSource.run.child("rPr").child("lang") == nil {
 				var paragraphStyleID *string
-				if paragraph.StyleDefaults {
+				if paragraph.StyleDefaults || run.UseParagraphDefaults && paragraph.Format != nil {
 					paragraphStyleID = paragraph.Format.StyleID
 				}
-				inheritedLang = styles.inheritedProofingLanguages(target, paragraphStyleID, run.Style.StyleID)
+				inheritedLang = styles.inheritedProofingLanguages(formatSource, paragraphStyleID, run.Style.StyleID)
 			}
 			var runXML string
-			if target.run == nil {
+			if formatSource.run == nil {
 				props, err := inlineProperties(nil, data, run.Style, inheritedLang)
 				if err != nil {
 					return fail(err.Error())
@@ -258,7 +263,7 @@ func paragraphReplacement(data []byte, targets map[string]target, op Operation, 
 				runXML = opening + string(data[target.run.inner:target.run.endStart]) + closing
 			} else {
 				opening, closing := scopedOpening(target.run, data, false)
-				props, err := inlineProperties(target.run.child("rPr"), data, run.Style, inheritedLang)
+				props, err := inlineProperties(formatSource.run.child("rPr"), data, run.Style, inheritedLang)
 				if err != nil {
 					return fail(err.Error())
 				}
