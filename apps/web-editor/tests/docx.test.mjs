@@ -317,3 +317,39 @@ test('DOCX focuses the empty leading paragraph only after the table operation co
   assert.equal(focus.start, 0);
   assert.equal(focus.end, 0);
 });
+
+test('DOCX Enter at a heading end uses the imported following style in draft and save', () => {
+  const {StructureDraft} = loadModule(resolve(root, 'src/docx/structure-draft.ts'), {});
+  const run = {id:'r1', text:'Project 한글', editable:true, bold:true, italic:false, sizeHalfPoints:28, paragraphStyleOnly:true};
+  const heading = {id:'p1', styleId:'Heading', outlineLevel:0, structureEditable:true, layout:{before:480}, runs:[run]};
+  const following = {id:'Body', layout:{after:200}, run:{id:'', text:'', editable:true, bold:false, italic:false, sizeHalfPoints:24}};
+  const file = {...snapshot, styles:[{id:'Heading', following}], blocks:[{id:'p1', type:'paragraph', paragraph:heading}]};
+  const end = {runId:run.id, offset:run.text.length};
+  const selection = {anchor:end, focus:end};
+  const draft = new StructureDraft(file);
+  const focus = draft.replace(selection, '\n', false, undefined, true);
+  assert.ok(focus);
+  draft.edit(focus.runId, 'New body 한글');
+  const [left, right] = draft.snapshot().blocks.map(block => block.paragraph);
+  assert.equal(left.styleId, 'Heading');
+  assert.equal(right.styleId, 'Body');
+  assert.equal(right.outlineLevel, undefined);
+  assert.equal(right.runs[0].sizeHalfPoints, 24);
+  assert.equal(right.runs[0].bold, false);
+  assert.equal(right.runs[0].text, 'New body 한글');
+  assert.equal(right.layout.before, undefined);
+  assert.equal(right.layout.after, 200);
+  const saved = draft.operations()[0].paragraphs[1];
+  assert.equal(saved.styleDefaults, true);
+  assert.equal(saved.newIdentity, true);
+  assert.equal(saved.format.styleId, 'Body');
+  assert.equal(saved.runs[0].sourceId, 'r1');
+
+  const middle = {runId:run.id, offset:3};
+  for (const [selected, paragraphBreak] of [[selection, false], [{anchor:middle, focus:middle}, true]]) {
+    const draft = new StructureDraft(file);
+    draft.replace(selected, '\n', false, undefined, paragraphBreak);
+    assert.equal(draft.snapshot().blocks[1].paragraph.styleId, 'Heading');
+    assert.equal(draft.operations()[0].paragraphs[1].styleDefaults, undefined);
+  }
+});

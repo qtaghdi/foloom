@@ -76,7 +76,7 @@ const runSchema = z.object({
   picture:z.object({widthEmu:z.number().int().min(1).max(18288000),heightEmu:z.number().int().min(1).max(18288000),alt:z.string().max(1024),preview:z.boolean(),placement:picturePlacementSchema.optional(),horizontalOffsetEmu:z.number().int().min(0).max(31_750_000).optional(),offsetLimitEmu:z.number().int().min(0).max(31_750_000).optional(),verticalOffsetEmu:z.number().int().min(0).max(635_000).optional(),verticalOffsetLimitEmu:z.number().int().min(0).max(635_000).optional(),squareWrap:z.boolean().optional(),importedAnchor:z.boolean().optional(),align:pictureAlignmentSchema.optional(),rotation:pictureRotationSchema.optional(),rotationEditable:z.boolean().optional(),caption:z.string().max(1024).optional(),captionEditable:z.boolean().optional(),deleteProtected:z.boolean().optional(),captionReference:z.boolean().optional(),moveCaptionUp:z.boolean().optional(),moveCaptionDown:z.boolean().optional(),cropEditable:z.boolean().optional(),crop:cropSchema.optional()}).optional(),
   characterStyleId:z.string().max(120).optional(),baseStyle:baseStyleSchema.optional(),underline:z.boolean().optional(),strike:z.boolean().optional(),highlight:z.string().max(40).optional(),vertical:z.string().max(20).optional(),
   splitNoteParagraph:z.boolean().optional(),splitSectionParagraph:z.boolean().optional(),mergeSectionParagraph:z.boolean().optional(),splitLayoutParagraph:z.boolean().optional(),breakTrackable:z.boolean().optional(),
-  id: z.string(), text: z.string(), editable: z.boolean(), trackable:z.boolean().optional(), boldTrackable:z.boolean().optional(), bold: z.boolean(), italic: z.boolean(),
+  id: z.string(), text: z.string(), editable: z.boolean(), trackable:z.boolean().optional(), boldTrackable:z.boolean().optional(), bold: z.boolean(), italic: z.boolean(), paragraphStyleOnly:z.boolean().optional(),
   eastAsiaFont: z.string().max(120).regex(/^[^"\\\u0000-\u001f\u007f]+$/u).optional(),
   sizeHalfPoints: z.number().int().min(8).max(288).optional(),
   color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
@@ -136,7 +136,8 @@ const sectionSchema=z.object({gutter:sectionGutter,gutterAtTop:z.boolean().optio
 export type SectionFormat=z.infer<typeof sectionFormatSchema>;
 export type SectionInfo=z.infer<typeof sectionSchema>;
 export type SectionOperation={type:'update_section';sectionId:string;section:SectionFormat};
-const styleInfoSchema=z.object({outlineLevel,id:z.string().max(120),name:z.string().max(256),kind:z.enum(['paragraph','character']),basedOn:z.string().optional(),editable:z.boolean(),run:baseStyleSchema.extend({reset:z.boolean().optional()}).optional(),paragraph:paragraphFormatSchema.optional()});
+const followingStyleSchema=z.object({id:z.string().max(120),layout:paragraphFormatSchema.optional(),outlineLevel,run:runSchema});
+const styleInfoSchema=z.object({outlineLevel,id:z.string().max(120),name:z.string().max(256),kind:z.enum(['paragraph','character']),basedOn:z.string().optional(),editable:z.boolean(),run:baseStyleSchema.extend({reset:z.boolean().optional()}).optional(),paragraph:paragraphFormatSchema.optional(),following:followingStyleSchema.optional()});
 export const snapshotSchema = z.object({
   protection:z.enum(['readOnly','comments','trackedChanges','forms']).optional(),
   lists:z.array(listInfoSchema).max(500).optional(),
@@ -177,7 +178,7 @@ export type InlineStyle = {proofingLanguage?:string; eastAsiaProofingLanguage?:s
 export type ParagraphFormat = z.infer<typeof paragraphFormatSchema>;
 export type ParagraphOperation = {
  type: 'replace_paragraphs'; targetId: string; endTargetId: string; expectedText: string; text: '';
- paragraphs: Array<{ sourceId: string; newIdentity?: true; format?: ParagraphFormat; runs: Array<{ sourceId: string; text: string; style?: InlineStyle }> }>;
+ paragraphs: Array<{ sourceId: string; newIdentity?: true; styleDefaults?: true; format?: ParagraphFormat; runs: Array<{ sourceId: string; text: string; style?: InlineStyle }> }>;
 };
 export type StyleOperation={type:'define_style';styleDefinition:StyleDefinition};
 export type ListSetup =

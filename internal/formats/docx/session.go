@@ -1386,7 +1386,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			if usedIDs == nil {
 				usedIDs = usedParagraphIDs(root)
 			}
-			edit, err := paragraphReplacement(s.pkg.document, targets, op, s.pkg.styles, usedIDs)
+			edit, err := paragraphReplacement(s.pkg.document, targets, op, styles, usedIDs)
 			if err != nil {
 				return nil, err
 			}
