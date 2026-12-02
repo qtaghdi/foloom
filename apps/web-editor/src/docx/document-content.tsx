@@ -112,7 +112,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
         <For each={p.runs}>{(run) => <Show when={run.editable} fallback={<Show when={run.picture?.preview} fallback={<Show when={run.link} fallback={<Show when={run.object} fallback={<span data-docx-text class="whitespace-pre-wrap" style={runStyle(run)} title={t('readOnlyPreservingTheOriginalStructure')}>{run.text || t('unrenderedStructure')}</span>}>{object=>
           object().kind==='tracked_format'
             ? <span data-docx-text class="whitespace-pre-wrap" style={runStyle(run)} title="검토할 서식 변경">{run.text}</span>
-            : <ObjectPreview object={object()}/>
+            : <ObjectPreview object={object()} runID={run.id}/>
         }</Show>}>{link=>{
           const pendingPageReference=()=>{
             const current=link();

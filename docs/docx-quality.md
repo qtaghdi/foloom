@@ -61,6 +61,12 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 저장한 사본에서 잠금, ID와 값을 비교하고, Writer가 같은 서식의 여러 텍스트
 구간으로 나눈 드롭다운을 Foloom에서 다시 편집합니다. [#301](https://github.com/qtaghdi/foloom/issues/301)
 
+내장 개체는 저장된 PNG·JPEG, 원래 유형과 내장 Office 사본을 각각 검사합니다.
+브라우저와 MCP에서 명시적인 다운로드 전에는 별도 파일을 만들지 않고,
+인접 본문을 저장해도 개체·관계·그림 부분을 비교합니다. Writer가 EMF 미리보기를
+만든 파일에서 Foloom이 지원 패키지 사본을 계속 제공하는지 확인합니다.
+[#300](https://github.com/qtaghdi/foloom/issues/300)
+
 ## native 검증 절차
 
 1. 공개 또는 저장소 소유 자료만 사용하고 생성 앱·버전·날짜·사용 권한·기능·

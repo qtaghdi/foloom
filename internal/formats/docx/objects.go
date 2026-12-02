@@ -44,6 +44,7 @@ type ObjectInfo struct {
 	Text                    string            `json:"text,omitempty"`
 	Editable                bool              `json:"editable"`
 	Fraction                *MathFraction     `json:"fraction,omitempty"`
+	Embedded                *EmbeddedPreview  `json:"embedded,omitempty"`
 	SmartArt                *SmartArtPreview  `json:"smartArt,omitempty"`
 	TextBoxSize             *TextBoxSizeEdit  `json:"textBoxSize,omitempty"`
 	ChartFrame              *ChartFrame       `json:"chartFrame,omitempty"`

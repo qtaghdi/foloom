@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"time"
@@ -211,6 +212,27 @@ func (s *Server) docxRoutes() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "private, no-store")
 		_, _ = w.Write(raw)
+	})))
+	s.mux.Handle("GET /api/docx/embedded", s.requireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		session, release, err := s.acquireDOCX()
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer release()
+		file, err := session.EmbeddedDocument(r.Context(), r.URL.Query().Get("id"))
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", file.MIME)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": file.Name}))
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Length", strconv.Itoa(len(file.Data)))
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(file.Data)
+		}
 	})))
 	s.mux.Handle("POST /api/docx/operations", s.requireSession(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer r.Body.Close()
