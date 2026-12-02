@@ -216,3 +216,87 @@ func TestRefreshNativePivotAfterSourceChangeAndRejectEditedReport(t *testing.T) 
 		t.Fatal("rejected refresh changed source bytes or revision", err)
 	}
 }
+
+func TestRefreshNativePivotClearsReintroducedDependentCache(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	for _, name := range []string{"Summary", "Witness"} {
+		if _, err := book.NewSheet(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "Refresh with old cache.xlsx")
+	header, row := []any{"Team", "Region", "Units"}, []any{"A", "East", 12}
+	for _, err := range []error{book.SetSheetRow("Sheet1", "A1", &header), book.SetSheetRow("Sheet1", "A2", &row),
+		book.SetCellFormula("Witness", "A1", "Summary!B3"), book.SaveAs(file)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = session.Apply(1, "human", []Operation{{Type: "create_pivot", Sheet: "Sheet1", Range: "A1:C2",
+		Pivot: &PivotSpec{OutputSheet: "Summary", Rows: 1, Columns: 2, Values: 3, Aggregate: "sum"}}})
+	session.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Model a value-only producer writing newer source data without recalculating the pivot or its dependents.
+	content, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, sourcePath, _, err := conditionalPackageParts(content, "Sheet1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, witnessPath, _, err := conditionalPackageParts(content, "Witness")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := readWorksheetForValidation(parts[sourcePath])
+	if err != nil || bytes.Count(source, []byte("<v>12</v>")) != 1 {
+		t.Fatal("source fixture did not contain its original numeric value", err)
+	}
+	witness, err := readWorksheetForValidation(parts[witnessPath])
+	if err != nil || bytes.Count(witness, []byte("</f></c>")) != 1 {
+		t.Fatal("witness fixture did not contain its uncached formula", err)
+	}
+	content, err = replaceZIPParts(content, map[string][]byte{
+		sourcePath:  bytes.Replace(source, []byte("<v>12</v>"), []byte("<v>30</v>"), 1),
+		witnessPath: bytes.Replace(witness, []byte("</f></c>"), []byte("</f><v>12</v></c>"), 1),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, content, 0600); err != nil {
+		t.Fatal(err)
+	}
+	session, err = Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	old, err := session.ReadRange("Witness", "A1")
+	if err != nil || old.Rows[0][0].Value != "12" {
+		t.Fatalf("stale cache fixture could not be read: %+v %v", old, err)
+	}
+	if _, err := session.Apply(1, "human", []Operation{{Type: "refresh_pivot", Sheet: "Summary"}}); err != nil {
+		t.Fatal(err)
+	}
+	newReport, err := session.ReadRange("Summary", "B3")
+	if err != nil || newReport.Rows[0][0].Value != "30" {
+		t.Fatalf("refresh did not pick up changed source data: %+v %v", newReport, err)
+	}
+	current, err := session.ReadRange("Witness", "A1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cell := current.Rows[0][0]
+	if cell.FormulaValueStatus != "unavailable" || cell.Value != "" || cell.Formula != "Summary!B3" {
+		t.Fatal("refresh did not clear the stale dependent cache or changed the formula", cell)
+	}
+}
