@@ -226,3 +226,26 @@ func TestHeaderDistanceCreatesCompletePageMarginWhenMissing(t *testing.T) {
 		}
 	}
 }
+
+func TestSimpleSectionPageFlowRequiresKnownPaperProperties(t *testing.T) {
+	for _, tc := range []struct {
+		name, properties string
+		want             bool
+	}{
+		{"ordinary continuous", `<w:type w:val="continuous"/><w:pgSz w:w="12240" w:h="15840"/><w:cols w:num="1"/>`, true},
+		{"Writer defaults", `<w:formProt w:val="false"/><w:textDirection w:val="lrTb"/><w:docGrid w:type="default" w:linePitch="100"/>`, true},
+		{"unequal columns", `<w:cols w:num="1" w:equalWidth="0"/>`, false},
+		{"custom grid", `<w:docGrid w:type="lines"/>`, false},
+		{"line numbering", `<w:lnNumType w:countBy="1"/>`, false},
+		{"negative margin", `<w:pgMar w:top="-200"/>`, false},
+		{"chapter page numbering", `<w:pgNumType w:chapStyle="1"/>`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, _ := withDocument(t, bodyXML(`<w:p/><w:sectPr>`+tc.properties+`</w:sectPr>`))
+			got := mustSnapshot(t, session).Sections[0].SimplePageFlow
+			if got != tc.want {
+				t.Fatalf("simple page flow capability = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

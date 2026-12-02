@@ -128,3 +128,51 @@ func TestTrackBoldOffWithEmptyAndExplicitPropertySets(t *testing.T) {
 		}
 	}
 }
+
+func TestTrackRunFormatStoresTogglesAndRestoresNativePriorProperties(t *testing.T) {
+	const input = `<w:p><w:r><w:rPr><w:b/><w:strike/><w:color w:val="AABBCC"/></w:rPr><w:t>Review text</w:t></w:r><w:r><w:t>Neighbor</w:t></w:r></w:p>`
+	ctx := context.Background()
+	for _, action := range []string{"accept_revision", "reject_revision"} {
+		t.Run(action, func(t *testing.T) {
+			s, filename := withDocument(t, bodyXML(input))
+			original := fileBytes(t, filename)
+			initial := mustSnapshot(t, s)
+			run := initial.Blocks[0].Paragraph.Runs[0]
+			on, off := true, false
+			op := Operation{Type: "track_run_format", TargetID: run.ID, ExpectedText: run.Text,
+				TrackedRunFormat: &TrackedRunFormat{Italic: &on, Underline: &on, Strike: &off}}
+			request := ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{op}}
+			saved, err := s.Apply(ctx, request, "ai")
+			if err != nil {
+				t.Fatal(err)
+			}
+			revised := saved.Blocks[0].Paragraph.Runs[0]
+			if !revised.Bold || !revised.Italic || !revised.Underline || revised.Strike ||
+				revised.Color != run.Color || revised.Text != run.Text || revised.Object == nil || revised.Object.Kind != "tracked_format" ||
+				revised.Object.Author != "AI" || revised.Object.Date == "" || !revised.Object.Editable {
+				t.Fatalf("unexpected tracked format: %#v", revised)
+			}
+			accepted := fileBytes(t, filename)
+			if _, err := s.Apply(ctx, request, "ai"); err == nil || !bytes.Equal(accepted, fileBytes(t, filename)) {
+				t.Fatal("stale request changed the package")
+			}
+			reviewed, err := s.Apply(ctx, ApplyInput{SessionID: saved.ID, BaseRevision: saved.Revision,
+				Operations: []Operation{{Type: action, TargetID: revised.ID}}}, "human")
+			if err != nil {
+				t.Fatal(err)
+			}
+			after := reviewed.Blocks[0].Paragraph.Runs[0]
+			keep := action == "accept_revision"
+			if after.Object != nil || !after.Bold || after.Italic != keep || after.Underline != keep ||
+				after.Strike == keep || after.Color != run.Color || after.Text != run.Text ||
+				reviewed.Blocks[0].Paragraph.Runs[1].Text != "Neighbor" {
+				t.Fatalf("incorrect reviewed run formatting: %#v", after)
+			}
+			historyRestore(t, s, "undo")
+			historyRestore(t, s, "undo")
+			if !bytes.Equal(original, fileBytes(t, filename)) {
+				t.Fatal("undo did not restore original bytes")
+			}
+		})
+	}
+}

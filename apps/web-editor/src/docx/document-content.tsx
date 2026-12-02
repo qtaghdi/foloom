@@ -1,51 +1,70 @@
 import { runFont, splitRunFonts } from './run-fonts';
 import { TabText, layoutTabCharacters } from './tab-layout';
 import { resolveHeaderText } from './document-header-footer';
-import { defaultHeaderFooterDistance, previewPageLayout, sectionPaper, topBindingSpace, type PreviewPageLayout } from './sections';
+import { defaultHeaderFooterDistance, previewPageLayout, sectionPaper, singleColumnSectionBreak, topBindingSpace, type PreviewPageLayout } from './sections';
 import { t, localizeMessage, source } from '../i18n';
 import { For, Show, createEffect, onMount, onCleanup, createMemo, createSignal } from 'solid-js';
 import type { PasteMode, ClipboardParagraph } from './clipboard';
 import { continuousInput } from './continuous-input';
 import type { TextSelection } from './selection';
 import { validateRunText } from './validation';
-import type { ActivityEntry } from '../ui/activity';
+import type { VisibleDocumentChange } from './paragraphs';
 import { printPaperFor } from './print-layout';
 import { ObjectPreview } from './document-objects';
 import { scopedDocumentURL } from '../transport/document-scope';
 import type { Snapshot, Run, Paragraph, TextOperation, StructureAction, SectionInfo } from './contracts';
 
-type PageGroup = { blocks: Array<{block:Snapshot['blocks'][number];index:number}>; sectionId?:string };
+type PageGroup = {
+  blocks: Array<{block:Snapshot['blocks'][number];index:number;continuousSectionStart?:boolean}>;
+  sectionId?:string;
+  knownSectionStart?:boolean;
+};
 
 export function previewPages(blocks:Snapshot['blocks'], sections?:SectionInfo[]): PageGroup[] {
   let page:PageGroup = {blocks:[]};
   const pages = [page];
-  const columnsBySection = new Map(sections?.map(section=>[section.id,section.columns]));
+  const byId = new Map(sections?.map(section=>[section.id,section]));
+  let previousSectionId:string|undefined;
   let nextPage = false;
   let usedColumns = 1;
   blocks.forEach((block,index)=>{
     const paragraph = block.type==='paragraph' ? block.paragraph : undefined;
     const sectionId = block.type==='table' ? block.rows[0]?.cells[0]?.paragraphs[0]?.sectionId : paragraph?.sectionId;
-    if ((nextPage || paragraph?.pageBreakBefore || sectionId !== page.sectionId) && page.blocks.length) {
-      page = {blocks:[],sectionId};
+    const incoming = sectionId===undefined ? undefined : byId.get(sectionId);
+    const changedSection = sectionId !== previousSectionId;
+    const explicitPage = nextPage || Boolean(paragraph?.pageBreakBefore);
+    const transition = changedSection && previousSectionId!==undefined
+      ? singleColumnSectionBreak(byId.get(previousSectionId),incoming)
+      : undefined;
+    const continuesHere = page.blocks.length>0 && transition==='continuous' && !explicitPage;
+    if (page.blocks.length && (explicitPage || changedSection && !continuesHere)) {
+      // A compatible continuous section may already have begun on the prior
+      // paper, even when that paper's header uses an earlier section.
+      const knownSectionStart = changedSection
+        ? transition==='continuous' || transition==='nextColumn' && !explicitPage
+        : sectionId!==page.sectionId;
+      page = {blocks:[],sectionId,knownSectionStart};
       pages.push(page);
       usedColumns = 1;
     } else if (!page.blocks.length) {
       page.sectionId = sectionId;
     }
-    page.blocks.push({block,index});
-    const columns = sectionId === undefined ? 1 : columnsBySection.get(sectionId) ?? 1;
+    page.blocks.push({block,index,continuousSectionStart:continuesHere});
+    const columns = incoming?.columns ?? 1;
     if (paragraph?.columnBreakAfter) usedColumns++;
     nextPage = Boolean(paragraph?.pageBreakAfter || usedColumns > columns);
+    previousSectionId = sectionId;
   });
   return pages;
 }
 
 export function layoutPreviewPages(pages:PageGroup[], sections:SectionInfo[]|undefined, evenAndOddHeaders?:boolean): PreviewPageLayout[] {
   const byId = new Map(sections?.map(section=>[section.id,section]));
-  return previewPageLayout(pages.map(page=>page.sectionId===undefined?undefined:byId.get(page.sectionId)),evenAndOddHeaders);
+  return previewPageLayout(pages.map(page=>page.sectionId===undefined?undefined:byId.get(page.sectionId)),
+    evenAndOddHeaders,pages.map(page=>page.knownSectionStart));
 }
 
-export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, ActivityEntry>; selected?: ActivityEntry; onChangeSelect: (entry: ActivityEntry) => void; onFocusRun: (run: Run) => void }) {
+export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
   let editor!: HTMLDivElement;
   const inputLocked = () => props.saving || Boolean(props.readOnly);
   const [notice, setNotice] = createSignal('');
@@ -145,13 +164,13 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     </div>
     <Show when={p.columnBreakAfter}><span contentEditable={false} data-docx-print-hide data-docx-column-break
       class="my-1 block select-none border-t border-dashed border-slate-300 pt-1 text-xs text-slate-600">단 나눔</span></Show>
-    <Show when={props.changes.get(key)}>{(entry) => <button contentEditable={false} type="button" class="editor-action change-marker" aria-label={t('viewAI', { location: localizeMessage(entry().location ?? '') })} aria-expanded={props.selected?.documentChange?.key === key}
+    <Show when={props.changes.get(key)}>{(entry) => <button contentEditable={false} type="button" class="editor-action change-marker" aria-label={t('viewAI', { location: localizeMessage(entry().location ?? '') })} aria-expanded={props.selected?.key === key}
       onClick={() => props.onChangeSelect(entry())}>AI</button>}</Show>
-    <Show when={props.selected?.documentChange?.key === key ? props.selected : undefined}>{(entry) =>
+    <Show when={props.selected?.key === key ? props.selected : undefined}>{(entry) =>
       <div contentEditable={false} data-docx-print-hide class="mt-3 space-y-2 rounded-md border border-teal-200 bg-teal-50 p-3 text-sm leading-6 text-stone-800" role="region" aria-label={t('aiChangesBeforeAndAfter')}>
         <p class="font-semibold text-teal-900">{t('aiRevision', { revision: entry().revision! })}</p>
-        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('before')}</span><del>{entry().documentChange?.before || t('emptyText')}</del></p>
-        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('after')}</span>{entry().documentChange?.after || t('emptyText')}</p>
+        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('before')}</span><del>{entry().before || t('emptyText')}</del></p>
+        <p class="break-words whitespace-pre-wrap"><span class="mr-2 font-medium">{t('after')}</span>{entry().after || t('emptyText')}</p>
       </div>}
     </Show>
   </section>;
@@ -181,12 +200,18 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     <Show when={page.blocks.length} fallback={<p>{t('noBodyTextCanBeDisplayedTheOriginal')}</p>}>
     <Show when={section()}>{section=><p contentEditable={false} data-docx-print-hide class="mb-3 select-none text-xs text-stone-500">구역 {(props.snapshot.sections?.findIndex(s=>s.id===section().id)??0)+1} · {section().orientation==='landscape'?'가로 용지':'세로 용지'} · {section().columns}단</p>}</Show>
     <div style={{'column-count':section()?.columns,'column-gap':section()?`${section()!.columnSpace/20}pt`:undefined}}>
-    <For each={page.blocks}>{({ block, index }) => block.type === 'paragraph' ? paragraph(block.paragraph, 'replace_run_text', `${index}`) :
+    <For each={page.blocks}>{({ block, index, continuousSectionStart }) => <>
+      <Show when={continuousSectionStart}>
+        <p contentEditable={false} data-docx-print-hide data-docx-continuous-section
+          class="my-1 select-none border-t border-dashed border-slate-300 pt-1 text-xs text-slate-600">연속 구역</p>
+      </Show>
+      {block.type === 'paragraph' ? paragraph(block.paragraph, 'replace_run_text', `${index}`) :
       <div class="docx-table overflow-x-auto" tabindex={0} aria-label={t('documentTableScrollHorizontallyOnNarrowScreens')}>
         <table class="w-full border-collapse text-left"><tbody><For each={block.rows}>{(row, rowIndex) => <tr style={{height:row.height ? `${row.height/20}pt` : undefined}}><For each={row.cells}>{(cell, cellIndex) =>
           <td class="min-w-24 border border-slate-300 px-2 py-1 align-top"><For each={cell.paragraphs}>{(p, pIndex) => paragraph(p, 'replace_cell_text', `${index}-${rowIndex()}-${cellIndex()}-${pIndex()}`)}</For></td>
         }</For></tr>}</For></tbody></table>
-      </div>
+      </div>}
+      </>
     }</For>
     </div>
     </Show>

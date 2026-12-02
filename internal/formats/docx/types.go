@@ -120,6 +120,7 @@ type ListLevelInfo struct {
 	Restart *int   `json:"restart,omitempty"`
 }
 type Paragraph struct {
+	RepeatInsertable   bool                 `json:"repeatSectionInsertable,omitempty"`
 	CompoundRestart    *CompoundRestartInfo `json:"compoundRestart,omitempty"`
 	BreakRevision      *ObjectInfo          `json:"breakRevision,omitempty"`
 	MergeTrackable     bool                 `json:"mergeTrackable,omitempty"`
@@ -263,7 +264,14 @@ type StyleInfo struct {
 	Run          *InlineStyle     `json:"run,omitempty"`
 	Paragraph    *ParagraphFormat `json:"paragraph,omitempty"`
 }
+type TrackedRunFormat struct {
+	Italic    *bool `json:"italic,omitempty"`
+	Underline *bool `json:"underline,omitempty"`
+	Strike    *bool `json:"strike,omitempty"`
+}
+
 type Operation struct {
+	RepeatInsert      *RepeatSectionInsert  `json:"repeatSectionInsert,omitempty" jsonschema:"Title and 1 to 32 nonempty plain text items for insert_repeat_section"`
 	SmartArtItem      *int                  `json:"smartArtItem,omitempty" jsonschema:"One-based editable Basic Process item for update_smartart_text"`
 	RepeatSection     *RepeatSectionEdit    `json:"repeatSection,omitempty" jsonschema:"Item action for edit_repeat_section"`
 	ControlDateFormat string                `json:"controlDateFormat,omitempty" jsonschema:"Display format for insert_control_date: yyyy-MM-dd (default), yyyy.MM.dd, or MM/dd/yyyy"`
@@ -272,6 +280,7 @@ type Operation struct {
 	ChartInsert       *ChartInsert          `json:"chartInsert,omitempty" jsonschema:"Title and literal points for insert_chart"`
 	ChartValue        *ChartValueEdit       `json:"chartValue,omitempty"`
 	Alignment         string                `json:"alignment,omitempty" jsonschema:"Set paragraph alignment with track_paragraph_alignment: start, center, end, or justify"`
+	TrackedRunFormat  *TrackedRunFormat     `json:"trackedRunFormat,omitempty" jsonschema:"Direct italic, underline, or strikethrough toggles for track_run_format"`
 	Bold              *bool                 `json:"bold,omitempty" jsonschema:"Set bold for track_run_bold"`
 	ListDefinition    *ListDefinition       `json:"listDefinition,omitempty"`
 	Table             *TableEdit            `json:"table,omitempty"`
@@ -287,7 +296,7 @@ type Operation struct {
 	StyleDefinition   *StyleDefinition      `json:"styleDefinition,omitempty"`
 	EndTargetID       string                `json:"endTargetId,omitempty" jsonschema:"Last contiguous paragraph ID for replace_paragraphs"`
 	Paragraphs        []ParagraphContent    `json:"paragraphs,omitempty" jsonschema:"Ordered replacement paragraphs with source paragraph and run formatting IDs"`
-	Type              string                `json:"type" jsonschema:"replace_run_text, replace_cell_text, replace_paragraphs, define_style, update_section, update_header_parity, update_default_tab_stop, update_boundary, update_image, update_embedded_package, update_reference, add_comment, resolve_comment, reopen_comment, update_math, define_list, restart_compound_sublevel, update_table, move_bookmark_up, move_bookmark_down, move_note_up, move_note_down, split_note_paragraph, split_section_paragraph, split_layout_paragraph, accept_revision, reject_revision, track_run_text, track_run_bold, track_paragraph_break, track_paragraph_merge, track_paragraph_alignment, insert_control_text, insert_control_date, insert_control_choice, update_control_text, update_control_date, update_control_choice, edit_repeat_section, update_smartart_text, unwrap_control, update_textbox_text, insert_textbox, resize_textbox, delete_textbox, reply_comment, insert_picture_caption, move_hyperlink_up, move_hyperlink_down, insert_chart, update_chart_title, resize_chart, update_chart_value, delete_chart, move_chart_up, move_chart_down, move_shape_up, move_shape_down, update_shape_anchor, insert_rectangle, insert_line, resize_line, delete_line, update_rectangle_colors, delete_rectangle, resize_rectangle, or edit_picture_caption, move_picture_caption_up, move_picture_caption_down"`
+	Type              string                `json:"type" jsonschema:"replace_run_text, replace_cell_text, replace_paragraphs, define_style, update_section, update_header_parity, update_default_tab_stop, update_boundary, update_image, update_embedded_package, update_reference, add_comment, resolve_comment, reopen_comment, update_math, define_list, restart_compound_sublevel, update_table, move_bookmark_up, move_bookmark_down, move_note_up, move_note_down, split_note_paragraph, split_section_paragraph, split_layout_paragraph, accept_revision, reject_revision, track_run_text, track_run_bold, track_run_format, track_paragraph_break, track_paragraph_merge, track_paragraph_alignment, insert_control_text, insert_control_date, insert_control_choice, update_control_text, update_control_date, update_control_choice, edit_repeat_section, insert_repeat_section, update_smartart_text, unwrap_control, update_textbox_text, insert_textbox, resize_textbox, delete_textbox, reply_comment, insert_picture_caption, move_hyperlink_up, move_hyperlink_down, insert_chart, update_chart_title, resize_chart, update_chart_value, delete_chart, move_chart_up, move_chart_down, move_shape_up, move_shape_down, update_shape_anchor, insert_rectangle, insert_line, resize_line, delete_line, update_rectangle_colors, delete_rectangle, resize_rectangle, or edit_picture_caption, move_picture_caption_up, move_picture_caption_down"`
 	TargetID          string                `json:"targetId,omitempty" jsonschema:"Editable run or paragraph ID from the current get_docx snapshot"`
 	ExpectedText      string                `json:"expectedText,omitempty" jsonschema:"Exact current text, including whitespace"`
 	Text              string                `json:"text,omitempty" jsonschema:"Replacement text without tabs. LF is an inline Word line break. For split_note_paragraph, split_section_paragraph, split_layout_paragraph and track_paragraph_break, send the exact text before the split"`

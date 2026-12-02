@@ -107,6 +107,7 @@ func TestCompoundRestartProtectsLaterChildrenAndUnsupportedDefinitions(t *testin
 		{"subdescendant", numberedRestartParagraph(2, "Descendant"), compoundRestartNumbering},
 		{"continued after text", "<w:p/>" + numberedRestartParagraph(1, "Later child"), compoundRestartNumbering},
 		{"ancestor override", "", strings.Replace(compoundRestartNumbering, "</w:num>", `<w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num>`, 1)},
+		{"indirect style link", "", strings.Replace(compoundRestartNumbering, "<w:lvl ", `<w:numStyleLink w:val="ExternalList"/><w:lvl `, 1)},
 		{"zero parent start", "", strings.Replace(compoundRestartNumbering, `<w:start w:val="3"/>`, `<w:start w:val="0"/>`, 1)},
 		{"missing explicit parent start", "", strings.Replace(compoundRestartNumbering, `<w:start w:val="3"/>`, "", 1)},
 	} {
