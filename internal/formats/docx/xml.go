@@ -168,6 +168,7 @@ type target struct {
 	squareWrap              bool
 	splitNoteParagraph      bool
 	splitSectionParagraph   bool
+	splitLayoutParagraph    bool
 	picturePlacement        string
 	tableCaptionInsertable  bool
 	refreshableBookmarkRef  bool
@@ -608,6 +609,15 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 		} else if allowed && p.parent == body && (out.PageBreakAfter || out.ColumnBreakAfter) {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_trailing_boundary"}
+			if splitRun := layoutEndingSplitRun(p, trailingBreak, root.source); splitRun != nil && out.List == nil {
+				for index := range out.Runs {
+					run := &out.Runs[index]
+					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
+						run.SplitLayoutParagraph, t.splitLayoutParagraph = true, true
+						targets[run.ID] = t
+					}
+				}
+			}
 		}
 		return out
 	}
