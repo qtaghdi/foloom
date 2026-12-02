@@ -63,6 +63,9 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 
 ## 직접 환경 증거
 
+[Calc·Impress의 반복 검사와 Excel·PowerPoint·호스트 직접 검증 절차](office-native-qa.md)를
+사용합니다.
+
 | 구분 | 필요한 환경과 기록 |
 | --- | --- |
 | Microsoft Office | 활성화된 Word·Excel·PowerPoint에서 해당 기능을 편집하고 별도 사본으로 저장·재열기합니다. 복구 여부와 파일·시각 차이를 기록합니다. [Word #304](https://github.com/qtaghdi/foloom/issues/304) · [Excel #343](https://github.com/qtaghdi/foloom/issues/343) · [PowerPoint #347](https://github.com/qtaghdi/foloom/issues/347) |
