@@ -61,7 +61,7 @@ func TestSplitSectionEndingParagraphRetainsExactSettings(t *testing.T) {
 
 func TestSplitSectionEndingParagraphProtectsComplexRuns(t *testing.T) {
 	for _, extra := range []string{
-		`<w:r><w:t>other run</w:t></w:r>`,
+		`<w:r><w:fldChar w:fldCharType="begin"/></w:r>`,
 		`<w:bookmarkStart w:id="1" w:name="section"/><w:bookmarkEnd w:id="1"/>`,
 		`<w:r><w:br w:type="page"/></w:r>`,
 	} {
@@ -75,6 +75,89 @@ func TestSplitSectionEndingParagraphProtectsComplexRuns(t *testing.T) {
 		}, "human")
 		if run.SplitSectionParagraph || err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
 			t.Fatalf("unsupported split changed the file, extra XML %s", extra)
+		}
+	}
+}
+
+func TestSplitMixedSectionEndingParagraphPreservesUnselectedRuns(t *testing.T) {
+	ctx := context.Background()
+	const anchor = "10000001"
+	const firstRun = `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Bold </w:t></w:r>`
+	const middleRun = `<w:r><w:rPr><w:i/></w:rPr><w:t>Italic tail</w:t></w:r>`
+	const lastRun = `<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t xml:space="preserve"> after</w:t></w:r>`
+	const closing = `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgNumType w:start="8"/></w:sectPr>`
+	const opening = `<w:p xmlns:w14="` + word2010NS + `" w14:paraId="` + anchor + `">`
+	const next = `<w:p><w:r><w:t>Following section</w:t></w:r></w:p>`
+	const final = `<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr>`
+	source := opening + `<w:pPr><w:keepLines/>` + closing + `</w:pPr>` + firstRun + middleRun + lastRun + `</w:p>` + next + final
+	s, filename := withDocument(t, bodyXML(source))
+	original := fileBytes(t, filename)
+	beforePackage := s.pkg
+	initial := mustSnapshot(t, s)
+	paragraph := initial.Blocks[0].Paragraph
+	for _, run := range paragraph.Runs {
+		if !run.SplitSectionParagraph || paragraph.StructureEditable {
+			t.Fatal("expected each simple run to expose only the targeted split")
+		}
+	}
+	op := Operation{Type: "split_section_paragraph", TargetID: paragraph.Runs[1].ID, ExpectedText: "Italic tail", Text: "Italic "}
+	input := ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{op}}
+	after, err := s.Apply(ctx, input, "ai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, right := after.Blocks[0].Paragraph, after.Blocks[1].Paragraph
+	if left.Anchor != anchor || right.Anchor == "" || right.Anchor == anchor || len(left.Runs) != 2 || len(right.Runs) != 2 ||
+		left.Runs[0].Text != "Bold " || !left.Runs[0].Bold ||
+		left.Runs[1].Text != "Italic " || !left.Runs[1].Italic ||
+		right.Runs[0].Text != "tail" || !right.Runs[0].Italic ||
+		right.Runs[1].Text != " after" || !right.Runs[1].Underline ||
+		after.Sections[0].EndBlock != 1 || after.Sections[1].StartBlock != 2 {
+		t.Fatalf("mixed split edited surrounding runs or section ownership: %#v %#v", left, right)
+	}
+	root, err := parseXML(s.pkg.document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := root.child("body").children
+	leftXML, rightXML := string(s.pkg.document[blocks[0].start:blocks[0].end]), string(s.pkg.document[blocks[1].start:blocks[1].end])
+	if !strings.Contains(leftXML, firstRun) || strings.Contains(leftXML, lastRun) || strings.Contains(leftXML, closing) ||
+		strings.Contains(rightXML, firstRun) || !strings.Contains(rightXML, lastRun) || !strings.Contains(rightXML, closing) ||
+		!strings.Contains(string(s.pkg.document), next+final) {
+		t.Fatal("unaffected OOXML was duplicated, moved, or rewritten")
+	}
+	for _, part := range beforePackage.parts {
+		if part.header.Name != "word/document.xml" && !bytes.Equal(part.data, s.pkg.partData(part.header.Name, nil)) {
+			t.Fatal("split changed unrelated package part", part.header.Name)
+		}
+	}
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore source bytes")
+	}
+}
+
+func TestSplitSectionRejectsInheritedPageBreakAndNumbering(t *testing.T) {
+	for _, prop := range []string{`<w:pageBreakBefore/>`, `<w:numPr><w:numId w:val="8"/></w:numPr>`} {
+		s, filename := withDocument(t, bodyXML(`<w:p><w:pPr><w:pStyle w:val="TestBoundary"/><w:sectPr/></w:pPr><w:r><w:t>Split here</w:t></w:r></w:p><w:p/>`))
+		style := `<w:styles xmlns:w="` + wordNS + `"><w:style w:type="paragraph" w:styleId="TestBoundary"><w:pPr>` + prop + `</w:pPr></w:style></w:styles>`
+		rewritePackage(t, filename, func(_ string, raw []byte) []byte { return raw }, map[string][]byte{
+			"word/layout-style.xml": []byte(style),
+			documentRelationships:   []byte(`<Relationships xmlns="` + packageRelNS + `"><Relationship Id="style" Type="` + officeRelNS + `/styles" Target="layout-style.xml"/></Relationships>`),
+		})
+		var err error
+		s, err = Open(context.Background(), filename)
+		if err != nil {
+			t.Fatal(err)
+		}
+		initial := mustSnapshot(t, s)
+		target := initial.Blocks[0].Paragraph.Runs[0]
+		original := fileBytes(t, filename)
+		_, err = s.Apply(context.Background(), ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{
+			{Type: "split_section_paragraph", TargetID: target.ID, ExpectedText: target.Text, Text: "Split "},
+		}}, "human")
+		if target.SplitSectionParagraph || err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
+			t.Fatal("inherited layout bypassed the section split guard", prop)
 		}
 	}
 }

@@ -635,10 +635,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 		} else if allowed && p.parent == body && props.child("sectPr") != nil {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_section_boundary"}
-			if splitRun := sectionEndingSplitRun(p, root.source); splitRun != nil {
+			if out.List == nil && sectionEndingSplitAllowed(p, root.source) {
 				for index := range out.Runs {
 					run := &out.Runs[index]
-					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
+					if t := targets[run.ID]; t.kind == "replace_run_text" && splittableTextRun(t.run) {
 						run.SplitSectionParagraph, t.splitSectionParagraph = true, true
 						targets[run.ID] = t
 					}
