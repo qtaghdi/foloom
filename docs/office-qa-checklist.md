@@ -66,6 +66,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 판본 비교 | 저장된 원본·개정판을 읽어 별도 추적 변경 사본을 만들고 두 파일의 해시, 삭제·삽입 및 자동 대응이 모호한 범위를 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 메일 머지 | 로컬 CLI에서 CSV와 이름 있는 XLSX 시트의 대응을 미리 보고, 중복·누락을 거절한 뒤 100행·64열 범위에서 본문 및 표의 지원 필드 사본을 생성하여 Writer에서 다시 저장 | [DOCX 편집](docx-editing.md) |
 | XLSX 표 계산과 출력 | 셀·수식·격자, 잠긴 셀, 규칙과 표시, 외부 데이터, 실행 취소와 계산 캐시, 인쇄 영역·반복 제목·배율 | [XLSX 체크리스트](xlsx-release-checklist.md) |
+| XLSX 셀 텍스트 | Chrome·MCP에서 OOXML 표기로 보이는 값의 직접 입력·붙여넣기·다운로드·다시 열기, 기존 이스케이프, 실행 취소와 관련 없는 부분 보존, Calc 재저장의 대소문자·연속 표기 및 밑줄 공유 경계 | [네이티브 검증 기록](office-native-qa.md) |
 | XLSX 유효성과 조건부 서식 | 기존 범위와 겹치는 규칙, 같은 시트 원본 또는 다른 시트의 통합 문서 이름과 대상의 동시 수정, 지원 목록·정수·소수 위반과 가져온 절대 셀 비교값의 배치 최종값, 한 셀 거절 뒤 같은 화면에서 수정·저장 및 실제 충돌 후 복구, 숫자 비교·RGB 채우기·순위·실행 취소, Calc 재저장 후 범위·조건·색과 순위 비교 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | XLSX 차트 | 실제 참조와 값 캐시 저장, 같은 시트의 기존 그림·차트 보존, 브라우저·MCP 계열 재지정, 실행 취소와 Calc 재열기 | [형식별 지원표](format-support.md) |
 | XLSX 그림 | 기준 셀과 PNG·JPEG 크기, 같은 시트의 기존 그림·차트 보존, 중복 기준 셀과 공유 드로잉 쓰기 거절, 다른 시트의 그림·차트 원본과 실행 취소, Calc 재저장 | [형식별 지원표](format-support.md) |
