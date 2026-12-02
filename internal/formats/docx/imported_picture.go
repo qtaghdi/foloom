@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"bytes"
 	"fmt"
 	"strconv"
 	"strings"
@@ -8,24 +9,50 @@ import (
 
 // Editing coordinates can retain a native Writer-style anchor even when its
 // metadata makes conversion to our inline/floating presets unsafe.
-func importedPictureOffset(t target, data []byte, layout ParagraphLayout) (*node, int) {
+func importedPictureOffset(frame *node, data []byte) (*node, int) {
+	if frame == nil || !emptyDrawingProperties(uniqueChildNS(frame, drawingWordNS, "wrapTopAndBottom"), nil) {
+		return nil, 0
+	}
+	return drawingAnchorOffsetNode(frame, data, "positionH", "column", 50000*635)
+}
+
+func importedPictureSquareAlignment(frame *node, data []byte) (*node, string) {
+	if frame == nil || attribute(frame, "", "distT") != "0" {
+		return nil, ""
+	}
+	h := uniqueChildNS(frame, drawingWordNS, "positionH")
+	align := singlePayload(h)
+	if align == nil || !sameDrawingName(align, "align") || !drawingFields(h, map[string]string{"relativeFrom": "column"}) ||
+		len(align.children) != 0 || !onlyNamespaceAttributes(align) {
+		return nil, ""
+	}
+	side := align.text.String()
+	wrapSide := squareWrapTextSide(side)
+	if wrapSide == "" || !bytes.Equal(data[align.inner:align.endStart], []byte(side)) ||
+		!emptyDrawingProperties(uniqueChildNS(frame, drawingWordNS, "wrapSquare"), map[string]string{"wrapText": wrapSide}) {
+		return nil, ""
+	}
+	return align, "square_" + side
+}
+
+func importedPictureFrame(t target, data []byte, layout ParagraphLayout) *node {
 	if !dedicatedDrawingParagraph(t, data) || !plainImportedPictureParagraph(t.paragraph) ||
 		layout.Bidi || layout.TextDirection != "" || layout.Left != nil || layout.Right != nil ||
 		layout.FirstLine != nil || layout.Hanging != nil || t.paragraph.child("pPr").child("ind") != nil {
-		return nil, 0
+		return nil
 	}
 	frame := t.run.child("drawing").children[0]
 	if !sameDrawingName(frame, "anchor") || strings.TrimSpace(frame.text.String()) != "" ||
 		!plainImportedPictureFrame(frame) || !plainImportedPictureGraphic(frame) {
-		return nil, 0
+		return nil
 	}
 	vertical, y := drawingAnchorOffsetNode(frame, data, "positionV", "paragraph", maxPictureVerticalOffset)
 	reserved := previewNumber(attribute(frame, "", "distT"), 0, maxPictureVerticalOffset)
 	// Writer rounds the reserved top distance by at most one twip.
 	if vertical == nil || reserved == nil || y < *reserved || y-*reserved > 635 {
-		return nil, 0
+		return nil
 	}
-	return drawingAnchorOffsetNode(frame, data, "positionH", "column", 50000*635)
+	return frame
 }
 
 func plainImportedPictureParagraph(p *node) bool {
@@ -95,13 +122,42 @@ func plainImportedPictureFrame(frame *node) bool {
 		}
 		tail = tail[1:]
 	}
-	if (len(tail) != 3 && len(tail) != 4) || !sameDrawingName(tail[0], "wrapTopAndBottom") ||
-		!emptyDrawingProperties(tail[0], nil) || !sameDrawingName(tail[1], "docPr") ||
+	if (len(tail) != 3 && len(tail) != 4) ||
+		(!sameDrawingName(tail[0], "wrapTopAndBottom") && !sameDrawingName(tail[0], "wrapSquare")) ||
+		!sameDrawingName(tail[1], "docPr") ||
 		len(tail) == 4 && !sameDrawingName(tail[2], "cNvGraphicFramePr") {
 		return false
 	}
 	last := tail[len(tail)-1]
 	return last.name.Space == drawingNS && last.name.Local == "graphic"
+}
+
+func (p *documentPackage) flipImportedSquarePicture(t target, placement string) (replacement, error) {
+	side := strings.TrimPrefix(placement, "square_")
+	wrapSide := squareWrapTextSide(side)
+	if !strings.HasPrefix(placement, "square_") || wrapSide == "" || placement == t.picturePlacement {
+		return replacement{}, fmt.Errorf("unsupported DOCX imported square picture placement or unchanged layout")
+	}
+	align := t.importedPictureAlign
+	frame := align.parent.parent
+	_, relationship := pictureFrameInfo(frame)
+	if _, _, err := imageConfig(p.partData(p.picturePartMap()[relationship], nil), maxImageReadBytes); err != nil {
+		return replacement{}, err
+	}
+	wrap := uniqueChildNS(frame, drawingWordNS, "wrapSquare")
+	original := string(p.document[wrap.start:wrap.inner])
+	opening, err := patchOpeningAttributes(original, "", map[string]string{"wrapText": wrapSide}, nil)
+	if err != nil {
+		return replacement{}, err
+	}
+	if strings.HasSuffix(original, "/>") {
+		opening = strings.TrimSuffix(opening, ">") + "/>"
+	}
+	var updated strings.Builder
+	updated.WriteString(side)
+	updated.Write(p.document[align.endStart:wrap.start])
+	updated.WriteString(opening)
+	return replacement{align.inner, wrap.inner, []byte(updated.String())}, nil
 }
 
 func emptyDrawingProperties(n *node, fields map[string]string) bool {
