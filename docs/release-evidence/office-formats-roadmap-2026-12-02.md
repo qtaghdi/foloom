@@ -370,6 +370,14 @@ Calc 26.8.3.1에서 세 사본을 다시 저장해 행·열·값의 배치와 �
 | [인접 표 셀의 그림과 캡션 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1280·1024·390px와 MCP에서 Writer 문서의 그림과 복합 SEQ 캡션을 같은 행의 빈 같은 폭 셀로 함께 옮겼습니다. 다른 10개 part는 일치했습니다. Writer 재저장 뒤 PDF에서 캡션과 REF 목적지가 120pt 이동했고 원래 링크 영역은 유지됐습니다. Foloom에 남아 있는 복합 필드 경계 표시는 [#95](https://github.com/qtaghdi/foloom/issues/95)에서 추적합니다. |
 | [콘텐츠 컨트롤 ID 확인 #301](https://github.com/qtaghdi/foloom/issues/301) | Writer가 만든 문서의 머리글과 본문에 같은 ID를 가진 합성 충돌을 넣었습니다. Chrome 1440·390px와 MCP에서 충돌한 날짜의 쓰기를 막고 정상 날짜·드롭다운·확인란의 저장·재열기와 정확한 실행 취소를 확인했습니다. Writer 재저장 뒤 정상 ID와 값이 유지됐습니다. Writer는 가져온 중복을 수정하지 않고 머리글 변형에 복제했습니다. Word의 실제 저장은 남습니다. |
 
+## 문단 스타일과 가져온 목록·그림 번호
+
+| 이슈 | 재현 결과 |
+| --- | --- |
+| [다음 문단 스타일 #87](https://github.com/qtaghdi/foloom/issues/87) | 직접 서식과 글자 스타일이 있는 제목 끝에서 Enter를 눌러 다음 14pt 가운데 본문 스타일을 적용했습니다. Chrome 1440·390px와 MCP에서 저장·실행 취소와 원래 문자권별 서식 보존을 확인했습니다. Writer 재저장본에서 제목과 새 본문, `w:next`가 유지됐습니다. |
+| [목록 들여쓰기 표시 #89](https://github.com/qtaghdi/foloom/issues/89) | Writer가 작성한 목록의 36pt·내어쓰기 18pt를 Chrome 1440·390px 문단 서식에 표시했습니다. 첫 항목만 54pt로 저장했고 둘째 항목과 번호 정의는 유지됐습니다. Writer PDF에서 첫 항목 문구만 18pt 움직였습니다. |
+| [Writer 분할 SEQ 그림 번호 #95](https://github.com/qtaghdi/foloom/issues/95) | Chrome 1280·1024·390px에서 본문과 표의 그림 번호와 설명을 표시했습니다. 지원 REF에서 캡션으로 이동하고, 잠긴 필드는 기존 보호 표시를 유지합니다. MCP는 저장된 번호의 직접 변경을 거절했고 Writer 재저장 뒤 OOXML 필드 및 PDF 링크 위치가 유지됐습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
