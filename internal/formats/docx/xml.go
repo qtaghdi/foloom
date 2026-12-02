@@ -159,7 +159,7 @@ func escapeText(s string) string {
 }
 
 type target struct {
-	repeatSectionInsertable    bool
+	bodyControlInsertable      bool
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
 	importedPictureOffset      *node
@@ -396,6 +396,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 						}
 						run.Object.Text, run.Object.Editable = value, !bound
 						targets[run.ID] = target{node: r, text: value, paragraph: p, kind: kind, textStories: [][]*node{texts}}
+					} else if check := checkboxControlNodes(r, root.source); check != nil {
+						targets[run.ID] = target{node: r, paragraph: p, kind: "update_control_checkbox"}
 					} else if date, _ := dateControlNodes(r, root.source); date != nil {
 						targets[run.ID] = target{node: r, text: strings.TrimSuffix(date.attr("fullDate"), controlDateSuffix), paragraph: p, kind: "update_control_date"}
 					} else if choice := choiceControlNodes(r, root.source); choice != nil {
@@ -690,9 +692,9 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			p := paragraph(child, true, false, "replace_run_text")
 			if !protected[child] && p.StructureEditable && canEditBlockControl(child) {
 				target := targets[p.ID]
-				target.repeatSectionInsertable = true
+				target.bodyControlInsertable = true
 				targets[p.ID] = target
-				p.RepeatInsertable = true
+				p.RepeatInsertable, p.CheckboxInsertable = true, true
 			}
 			blocks = append(blocks, Block{ID: p.ID, Type: "paragraph", Paragraph: &p})
 			bodyParagraphs[child] = &p

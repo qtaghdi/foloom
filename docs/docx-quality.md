@@ -54,6 +54,17 @@ Writer가 별도 사본에 보존한 연결도 Foloom에서 다시 편집합니�
 반복 표식을 제거했습니다. Foloom에서 재저장본을 다시 열었습니다. 활성화된
 Word에서의 직접 편집과 재저장은 [#301](https://github.com/qtaghdi/foloom/issues/301)에 남아 있습니다.
 
+### DOCX 확인란 검증
+
+Chrome 1440px·390px와 MCP에서 기본 Word 확인란을 삽입하거나 상태를 바꾸고,
+실행 취소 후 원본 바이트 복원을 확인했습니다. 기존 확인란의 상태 변경은
+`word/document.xml`만 바꾸었고 원래 SDT ID를 보존했습니다. 오래된 상태와
+내용 잠금, 사용자 지정 기호, 값과 표시가 다른 확인란의 쓰기를 거절했습니다.
+LibreOfficeDev Writer 26.8.0.0.alpha0가 PDF에 선택·미선택 기호를 표시하고
+DOCX 재저장본에 기호, 선택 상태와 컨트롤 이름·ID를 유지했습니다. 재저장한
+확인란도 Foloom에서 다시 편집했습니다. Word 직접 편집 및 재저장은
+[#301](https://github.com/qtaghdi/foloom/issues/301)에 남아 있습니다.
+
 ### Writer 부동 그림의 세로 위치 검증
 
 Writer가 다시 저장한 위아래 감싸기 그림의 세로 위치를 Chrome 1024px·390px와

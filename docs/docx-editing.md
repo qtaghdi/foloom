@@ -1811,6 +1811,22 @@ HTTP·MCP는 본문 문단 ID에 `insert_control_date`, ISO 날짜 `text`와 선
 `choiceOptions: [{ label, value }]`를 받습니다. 항목은 2~32개, 각 표시값과
 저장값은 고유하며 최대 UTF-8 256바이트입니다.
 
+삽입 메뉴의 `콘텐츠 컨트롤 편집`에서 확인란 이름과 초기 선택 여부를
+지정해 현재의 지원 본문 문단에 Word 확인란을 넣을 수 있습니다. 이름은
+선택 사항이며 UTF-8 160바이트까지 입력할 수 있습니다. 기존 확인란을 선택한
+뒤 `확인란 상태 적용`을 누르면 Word 선택 상태와 표시 기호를 함께 저장합니다.
+네이티브 컨트롤 ID와 서식을 보존하고 기본 기호(☐, ☒)를 지원합니다.
+값 잠금·문서 보호·참조 범위·데이터 바인딩, 사용자 지정 기호 및 저장값이
+표시와 다른 확인란은 보호합니다.
+
+HTTP·MCP는 `checkboxInsertable`이 표시된 문단 ID를 대상으로
+`insert_control_checkbox`와 `checkbox: {checked, label}`을 받습니다.
+편집은 `object.checkbox`가 있는 run ID에 `update_control_checkbox`와
+`checkbox: {expected, checked}` 한 건을 보냅니다. 두 상태는 참·거짓입니다.
+작성에는 Word 호환 모드 14 또는 15가 필요합니다. 설정 part가 없는 문서는
+새 설정에 모드 15를 기록합니다.
+[Word 확인란 상태와 기호](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/d4682d85-ae4d-48a7-8376-ec2448ae7e35).
+
 지원되는 날짜와 드롭다운에서 삭제 잠금(`sdtLocked`)은 **콘텐츠 컨트롤 편집**에
 표시되며 기존 잠금과 ID를 유지하면서 값을 바꿀 수 있습니다. 값 잠금
 (`contentLocked`, `sdtContentLocked`)은 읽기 전용으로 표시됩니다. 날짜·드롭다운 바인딩 및 알 수 없는 잠금 표현은 보호합니다. [Word 콘텐츠 컨트롤 잠금 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.lock).
