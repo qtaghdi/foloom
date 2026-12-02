@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js';
-import type { TableFilterOperation, TableInfo, WorkbookRange } from '../contracts';
+import type { TableFilterOperation, TableManagementOperation, TableInfo, WorkbookRange } from '../contracts';
 import { t } from '../i18n';
 import { buttonClass, quietButtonClass } from './editor-chrome';
 import { ruleField, ruleProblem } from './workbook-rule-fields';
@@ -7,7 +7,7 @@ import { ruleField, ruleProblem } from './workbook-rule-fields';
 export interface TableFilterActions {
   target(): { sheets: string[]; sheet: string; range: string };
   read(sheet: string, range: string): Promise<WorkbookRange>;
-  write(operation: TableFilterOperation): Promise<void>;
+  write(operation: TableFilterOperation | TableManagementOperation): Promise<void>;
 }
 
 export function WorkbookTableFilter(props: { actions: TableFilterActions; disabled: boolean }) {
@@ -19,6 +19,8 @@ export function WorkbookTableFilter(props: { actions: TableFilterActions; disabl
   const [tableName, setTableName] = createSignal('');
   const [tableData, setTableData] = createSignal<WorkbookRange>();
   const [column, setColumn] = createSignal(1);
+  const [newRange, setNewRange] = createSignal('');
+  const [descending, setDescending] = createSignal(false);
   const [checked, setChecked] = createSignal<string[]>([]);
   const [busy, setBusy] = createSignal(false);
   const [status, setStatus] = createSignal('');
@@ -76,6 +78,7 @@ export function WorkbookTableFilter(props: { actions: TableFilterActions; disabl
     setColumn(current.filter?.column ?? 1);
     setChecked(current.filter?.values.map(value => value.toUpperCase()) ?? []);
     setTableData(read);
+    setNewRange(current.range);
   };
 
   const load = () => run(async () => {
@@ -100,6 +103,21 @@ export function WorkbookTableFilter(props: { actions: TableFilterActions; disabl
     } : candidate));
     if (clear) setChecked([]);
     setStatus(t(clear ? 'workbookTableFilterCleared' : 'workbookTableFilterSaved'));
+  });
+
+  const manage = (action: 'sort_table' | 'resize_table') => run(async () => {
+    const table = selectedTable();
+    if (!table) return;
+    const base = { sheet: sheet(), tableName: table.name };
+    const range = newRange().trim();
+    if (action === 'resize_table') {
+      await props.actions.write({ type: action, ...base, range });
+      setTables(existing => existing.map(candidate => candidate.name === table.name ? { ...candidate, range } : candidate));
+    } else {
+      await props.actions.write({ type: action, ...base, tableSort: { column: column(), descending: descending() } });
+    }
+    await selectTable(table.name);
+    setStatus(t('workbookTableChanged'));
   });
 
   return <>
@@ -131,6 +149,20 @@ export function WorkbookTableFilter(props: { actions: TableFilterActions; disabl
                 <For each={tableData()?.rows[0]}>{(cell, index) => <option value={index() + 1}>{cell.value || cell.address}</option>}</For>
               </select>
             </label>
+            <fieldset class="grid gap-2 rounded border border-slate-200 p-3 sm:grid-cols-2" disabled={Boolean(selectedTable()?.filter)}>
+              <label class="grid gap-1 text-sm">{t('workbookTableSortOrder')}
+                <select class={ruleField} value={descending() ? 'descending' : 'ascending'} onChange={event => setDescending(event.currentTarget.value === 'descending')}>
+                  <option value="ascending">{t('workbookTableSortAscending')}</option>
+                  <option value="descending">{t('workbookTableSortDescending')}</option>
+                </select>
+              </label>
+              <button type="button" class={`${buttonClass} self-end`} onClick={() => void manage('sort_table')}>{t('workbookTableSort')}</button>
+              <label class="grid gap-1 text-sm">{t('workbookTableResizeRange')}
+                <input class={ruleField} value={newRange()} onInput={event => setNewRange(event.currentTarget.value)}/>
+              </label>
+              <button type="button" class={`${buttonClass} self-end`} disabled={!newRange().trim() || newRange().trim() === selectedTable()?.range}
+                onClick={() => void manage('resize_table')}>{t('workbookTableResize')}</button>
+            </fieldset>
             <fieldset class="max-h-36 overflow-auto rounded border border-slate-200 px-3">
               <legend class="text-sm">{t('workbookTableFilterValues')}</legend>
               <For each={choices()}>{value => {

@@ -18,6 +18,7 @@ import type {
   AddWorkbookImageOperation,
   CreateTableOperation,
   TableFilterOperation,
+  TableManagementOperation,
 } from '../contracts';
 import type { SpreadsheetEngine } from '../spreadsheet-engine';
 import { historyContentChanges } from '../spreadsheet/history-content';
@@ -148,7 +149,7 @@ export class WorkbookController {
     return data;
   }
 
-  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | AddWorkbookImageOperation): Promise<void> {
+  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | TableManagementOperation | AddWorkbookImageOperation): Promise<void> {
     if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
       this.fileActionBusy || !this.snapshot || !this.engine) throw new Error(source('finishRuleWork'));
     await this.engine.finishEditing?.();

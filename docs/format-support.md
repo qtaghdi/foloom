@@ -140,6 +140,15 @@ MCP `apply_operations`의 `create_table`은 `sheet`, `range`, `tableName`과
 
 **표 필터**에서 범위의 표를 찾고 저장된 텍스트 열의 값을 선택합니다.
 선택한 값과 일치하는 행이 보이며 필터를 지우거나 실행 취소할 수 있습니다.
+같은 화면에서 한 열의 일반 텍스트나 숫자를 기준으로 표를 정렬할 수 있습니다.
+행에 있는 셀 서식은 함께 이동하고 표 밖 셀은 유지됩니다. 범위 변경은
+현재 머리글과 열을 유지하면서 끝 행을 바꿉니다. 열린 텍스트 필터는 먼저
+해제합니다. 정렬을 할 때 수식·이름이 있는 통합 문서와 숨김·병합 등을
+포함하는 범위는 원본과 리비전을 보존하며 거절합니다.
+
+MCP의 `sort_table`은 `sheet`, `tableName`, `tableSort: {column, descending}`을
+받습니다. `resize_table`은 `sheet`, `tableName`, 새 `range`를 받습니다.
+
 MCP의 `set_table_filter`는 `sheet`, `tableName`과
 `tableFilter: {column, values}`를 받습니다. 열 번호는 표 안에서 1부터
 시작합니다. `clear_table_filter`는 이름을 지정하고 필터 단추를 유지합니다.

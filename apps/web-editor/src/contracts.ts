@@ -204,6 +204,9 @@ export interface TableInfo {
   filterable?: boolean;
   filter?: TableFilter;
 }
+export type TableManagementOperation =
+  | { type: "resize_table"; sheet: string; tableName: string; range: string }
+  | { type: "sort_table"; sheet: string; tableName: string; tableSort: { column: number; descending: boolean } };
 export type TableFilterOperation =
   | { type: 'set_table_filter'; sheet: string; tableName: string; tableFilter: TableFilter }
   | { type: 'clear_table_filter'; sheet: string; tableName: string };
@@ -218,6 +221,7 @@ export type WorkbookOperation =
   | CreateTableOperation
   | AddWorkbookImageOperation
   | TableFilterOperation
+  | TableManagementOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })
   | (CellOperation & { type: 'set_formula'; formula: string })
   | (RangeOperation & { type: 'paste_range'; cells: CellInput[][] })
