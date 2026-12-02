@@ -93,7 +93,7 @@ func fixedNamedValidationSource(expression string) (validationSource, bool) {
 		return validationSource{}, false
 	}
 	rect, err := validationRef(ref)
-	if err != nil || !strings.EqualFold(absoluteRuleRange(rect), ref) || rect.c1 != rect.c2 || rect.r2-rect.r1 >= 100 {
+	if err != nil || !strings.EqualFold(absoluteRuleRange(rect), ref) || rect.dropdownSourceLength() == 0 {
 		return validationSource{}, false
 	}
 	return validationSource{sheet, absoluteRuleRange(rect), rect}, true
@@ -103,7 +103,7 @@ func resolveRuleSource(sheet string, rule ValidationRule, names map[string]named
 	if rule.SourceName != "" {
 		source, found := names[strings.ToLower(rule.SourceName)]
 		if !found {
-			return validationSource{}, fmt.Errorf("dropdown name must refer to one workbook-scoped absolute local column of up to 100 cells")
+			return validationSource{}, fmt.Errorf("dropdown name must refer to one workbook-scoped absolute local row or column of up to 100 cells")
 		}
 		return source.source, nil
 	}
