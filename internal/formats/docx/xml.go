@@ -683,7 +683,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		return controlRangesValid && !controlRanges[child]
 	}
-	var tocBookmarks *bookmarkIndex
+	var tocBookmarks map[string]tocBookmarkRange
 	for index, child := range body.children {
 		tocCache := writerTOCCache(child)
 		paginatedTOC := linkedPaginatedTOC(child)
@@ -772,7 +772,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if editable {
 					if tocBookmarks == nil {
 						index := readBookmarks(root)
-						tocBookmarks = &index
+						tocBookmarks = paginatedTOCBookmarks(&index)
 					}
 					_, err := paginatedTOC.updates(tocBookmarks)
 					editable = err == nil

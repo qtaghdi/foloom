@@ -188,8 +188,10 @@ func (toc *paginatedTOC) text() string {
 	return strings.Join(labels, "\n")
 }
 
-func (toc *paginatedTOC) updates(bookmarks *bookmarkIndex) ([]replacement, error) {
-	starts := make(map[string]*node)
+type tocBookmarkRange struct{ start, end *node }
+
+func paginatedTOCBookmarks(bookmarks *bookmarkIndex) map[string]tocBookmarkRange {
+	ranges := make(map[string]tocBookmarkRange)
 	for id, matches := range bookmarks.starts {
 		ends := bookmarks.ends[id]
 		if id == "" || len(matches) != 1 || len(ends) != 1 {
@@ -199,16 +201,20 @@ func (toc *paginatedTOC) updates(bookmarks *bookmarkIndex) ([]replacement, error
 		name := strings.ToLower(start.attr("name"))
 		if bookmarks.names[name] == 1 && start.parent.is("p") && start.parent.parent.is("body") &&
 			start.parent == ends[0].parent && start.start < ends[0].start {
-			starts[name] = start
+			ranges[name] = tocBookmarkRange{start, ends[0]}
 		}
 	}
+	return ranges
+}
+
+func (toc *paginatedTOC) updates(ranges map[string]tocBookmarkRange) ([]replacement, error) {
 	var edits []replacement
 	for _, entry := range toc.entries {
-		start := starts[strings.ToLower(entry.anchor)]
-		if start == nil {
+		target, ok := ranges[strings.ToLower(entry.anchor)]
+		if !ok {
 			return nil, fmt.Errorf("DOCX table of contents entry requires a unique body bookmark")
 		}
-		text := strings.Join(strings.Fields(plainBookmarkRangeText(start, bookmarks.ends[start.attr("id")][0])), " ")
+		text := strings.Join(strings.Fields(plainBookmarkRangeText(target.start, target.end)), " ")
 		if text == "" || !validInlineText(text) {
 			return nil, fmt.Errorf("DOCX table of contents entry requires a plain text bookmark")
 		}
