@@ -516,6 +516,20 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.ChartWidthEMU != nil && op.Type != "resize_chart" {
 			return nil, fmt.Errorf("unexpected DOCX chart width")
 		}
+		if op.SmartArtItem != nil && op.Type != "update_smartart_text" {
+			return nil, fmt.Errorf("unexpected DOCX SmartArt item")
+		}
+		if op.Type == "update_smartart_text" {
+			if len(input.Operations) != 1 || op.Image != nil || op.Reference != nil || op.Math != nil ||
+				op.Comment != nil || op.Table != nil || op.Section != nil || op.SectionID != "" ||
+				op.Paragraphs != nil || op.EndTargetID != "" || op.ChartValue != nil {
+				return nil, fmt.Errorf("invalid DOCX SmartArt operation")
+			}
+			if err := s.pkg.updateSmartArtText(targets[op.TargetID], op, parts); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if op.ChartValue != nil && op.Type != "update_chart_value" {
 			return nil, fmt.Errorf("unexpected DOCX chart value")
 		}

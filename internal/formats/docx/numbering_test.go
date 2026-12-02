@@ -293,3 +293,83 @@ func TestCompoundOptionRejectsBulletAndRestartDefinitions(t *testing.T) {
 		}
 	}
 }
+
+func TestImportedStyleNumberingMergesPartialParagraphReferences(t *testing.T) {
+	ctx := context.Background()
+	paragraph := func(style, direct, text string) string {
+		return `<w:p><w:pPr><w:pStyle w:val="` + style + `"/>` + direct + `</w:pPr><w:r><w:t>` + text + `</w:t></w:r></w:p>`
+	}
+	_, filename := withDocument(t, bodyXML(
+		paragraph("Base", "", "Parent")+
+			paragraph("Derived", `<w:numPr><w:ilvl w:val="1"/></w:numPr>`, "Direct level only")+
+			paragraph("Child", `<w:numPr><w:numId w:val="1"/></w:numPr>`, "Direct instance only")+
+			paragraph("Child", `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>`, "Explicit level zero")+
+			paragraph("Child", `<w:numPr><w:numId w:val="0"/></w:numPr>`, "Cancelled")+
+			paragraph("Unnumbered", `<w:numPr><w:ilvl w:val="1"/></w:numPr>`, "No numbering instance")+
+			paragraph("Child", "", "Child restarts")))
+	styles := []byte(`<w:styles xmlns:w="` + wordNS + `">
+<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Base"/></w:style>
+<w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Derived"/><w:pPr><w:numPr><w:ilvl w:val="1"/></w:numPr></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Unnumbered"><w:name w:val="Unnumbered"/></w:style>
+</w:styles>`)
+	numbering := []byte(`<w:numbering xmlns:w="` + wordNS + `"><w:abstractNum w:abstractNumId="0">
+<w:multiLevelType w:val="multilevel"/>
+<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Base"/><w:lvlText w:val="%1."/></w:lvl>
+<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Child"/><w:lvlText w:val="%1.%2."/></w:lvl>
+</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`)
+	rels := []byte(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="numbering" Type="` + numberingRelationship + `" Target="numbering.xml"/>
+<Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`)
+	rewritePackage(t, filename, func(_ string, data []byte) []byte { return data }, map[string][]byte{
+		"word/styles.xml": styles, "word/numbering.xml": numbering, "word/_rels/document.xml.rels": rels,
+	})
+	session, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := fileBytes(t, filename)
+	original := session.pkg
+	assertLabels := func(s Snapshot) {
+		t.Helper()
+		for i, label := range []string{"1.", "1.1.", "1.2.", "2.", "", "", "2.1."} {
+			p := s.Blocks[i].Paragraph
+			if p.ListLabel != label {
+				t.Fatalf("paragraph %d label = %q, want %q", i, p.ListLabel, label)
+			}
+		}
+		if cancelled, unnumbered := s.Blocks[4].Paragraph, s.Blocks[5].Paragraph; cancelled.List == nil ||
+			cancelled.List.ID != 0 || cancelled.List.Level != 0 || unnumbered.List != nil {
+			t.Fatal("partial reference overrode explicit cancellation or invented a list")
+		}
+	}
+	current := mustSnapshot(t, session)
+	assertLabels(current)
+	target := current.Blocks[1].Paragraph.Runs[0]
+	saved, err := session.Apply(ctx, ApplyInput{SessionID: current.ID, BaseRevision: current.Revision,
+		Operations: []Operation{{Type: "replace_run_text", TargetID: target.ID, Text: "Edited child", ExpectedText: target.Text}},
+	}, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertLabels(saved)
+	for _, part := range original.parts {
+		if name := part.header.Name; name != "word/document.xml" && !bytes.Equal(part.data, session.pkg.partData(name, nil)) {
+			t.Fatalf("text edit changed part %s", name)
+		}
+	}
+	doc := session.pkg.document
+	if !strings.Contains(string(doc), `<w:numPr><w:ilvl w:val="1"/></w:numPr>`) {
+		t.Fatal("text edit flattened the partial numbering reference")
+	}
+	reopened, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertLabels(mustSnapshot(t, reopened))
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore original imported list bytes")
+	}
+}

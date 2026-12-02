@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 
 	"github.com/qtaghdi/foloom/internal/localoffice"
@@ -61,6 +62,29 @@ func TestWriterPrintPDFWithLibreOffice(t *testing.T) {
 	}
 	if err := ExportPrintPDF(ctx, source, output); err == nil {
 		t.Fatal("an existing destination should not be overwritten")
+	}
+	if !bytes.Equal(fileBytes(t, source), before) {
+		t.Fatal("DOCX source changed during export")
+	}
+}
+
+func TestWriterPrintPDFKeepsParityBlankPage(t *testing.T) {
+	if os.Getenv("FOLOOM_TEST_LIBREOFFICE") != "1" {
+		t.Skip("set FOLOOM_TEST_LIBREOFFICE=1 to run Writer")
+	}
+	const paper = `<w:pgSz w:w="12240" w:h="15840"/>`
+	_, source := withDocument(t, bodyXML(
+		`<w:p><w:pPr><w:sectPr>`+paper+`</w:sectPr></w:pPr><w:r><w:t>First section</w:t></w:r></w:p>`+
+			`<w:p><w:r><w:t>Odd section</w:t></w:r></w:p>`+
+			`<w:sectPr><w:type w:val="oddPage"/>`+paper+`<w:pgNumType w:start="8"/></w:sectPr>`))
+	before := fileBytes(t, source)
+	pdf, err := RenderPrintPDF(context.Background(), before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := regexp.MustCompile(`/Type[[:space:]]*/Page([[:space:]/>])`)
+	if got := len(pages.FindAll(pdf, -1)); got != 3 {
+		t.Fatalf("Writer rendered %d pages, want two body pages separated by one blank page", got)
 	}
 	if !bytes.Equal(fileBytes(t, source), before) {
 		t.Fatal("DOCX source changed during export")

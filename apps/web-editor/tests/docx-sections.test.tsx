@@ -2,7 +2,7 @@ import { render } from 'solid-js/web';
 import { expect,it,vi } from 'vitest';
 import { layoutPreviewPages, previewPages } from '../src/docx/document-content';
 import { DocumentSectionToolbar } from '../src/docx/document-section-toolbar';
-import { previewSection,validateSection } from '../src/docx/sections';
+import { previewPageLayout,previewSection,validateSection } from '../src/docx/sections';
 import type { SectionInfo, Snapshot } from '../src/docx/contracts';
 
 const section:SectionInfo={id:'s',startBlock:0,endBlock:0,page:{width:11906,height:16838,top:1440,right:1440,bottom:1440,left:1440},orientation:'portrait',columns:1,columnSpace:720,breakType:'nextPage',editable:true};
@@ -57,8 +57,8 @@ it('inserts only the needed blank page and carries parity into the next ordinary
  expect(describePages([first,second,third],false)).toEqual([
   ['a',1,false,'default'],['b',3,true,'first'],['b',4,false,'default'],['c',5,false,'default'],
  ]);
- expect(describePages([{...first,pageNumberStart:5},second,third]).at(-1)?.[1]).toBe(4);
- expect(describePages([first,{...second,pageNumberStart:8},third]).at(-1)?.[1]).toBe(4);
+ expect(describePages([{...first,pageNumberStart:6},second,third]).at(-1)?.[1]).toBe(5);
+ expect(describePages([first,{...second,pageNumberStart:8},third]).at(-1)?.[1]).toBe(5);
 });
 
 it('pads a requested even start after two explicit pages and counts the blank only once',()=>{
@@ -80,4 +80,17 @@ it('starts a new preview page after the last explicit column break',()=>{
  }));
  expect(previewPages(blocks,[columns]).map(page=>page.blocks.map(item=>item.index))).toEqual([[0,1],[2]]);
  expect(previewPages(blocks,[section]).map(page=>page.blocks.map(item=>item.index))).toEqual([[0],[1],[2]]);
+});
+
+
+it('keeps physical blank pages independent of explicit section number restarts',()=>{
+ const first={...section,id:'a',pageNumberStart:8};
+ const second={...section,id:'b',breakType:'evenPage',pageNumberStart:7};
+ const third={...section,id:'c'};
+ const plan=previewPageLayout([first,first,second,third],true);
+ expect(plan.map(page=>[page.number,page.blankBefore,page.variant])).toEqual([
+  [1,false,'even'],[2,false,'default'],[4,true,'default'],[5,false,'even'],
+ ]);
+ const afterContinuous={...section,id:'d',breakType:'continuous',pageNumberStart:4};
+ expect(previewPageLayout([first,afterContinuous,{...second,breakType:'oddPage'}],true).at(-1)?.blankBefore).toBe(false);
 });

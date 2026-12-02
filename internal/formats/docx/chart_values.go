@@ -146,11 +146,7 @@ func parseChartSeries(family *node, data []byte) []chartSeries {
 	return series
 }
 
-func (p *documentPackage) editableChartData(title *node, filename string, data []byte) chartData {
-	root := title
-	for root.parent != nil {
-		root = root.parent
-	}
+func (p *documentPackage) editableChartData(root *node, filename string, data []byte) chartData {
 	plot := onlyChartChild(onlyChartChild(root, "chart"), "plotArea")
 	family := chartFamily(plot)
 	series := parseChartSeries(family, data)
@@ -158,11 +154,6 @@ func (p *documentPackage) editableChartData(title *node, filename string, data [
 		return chartData{}
 	}
 	external := onlyChartChild(root, "externalData")
-	if external != nil && internalChartSeriesReferences(series, data) {
-		// Writer may retain the XLSX but replace the formulas with internal
-		// series indices. The indices cannot identify source worksheet cells.
-		return chartData{series: series, readOnlyReason: chartInternalSeriesReferences}
-	}
 	refs, valid := chartFormulaRefs(root)
 	if !valid {
 		return chartData{}
@@ -183,13 +174,27 @@ func (p *documentPackage) editableChartData(title *node, filename string, data [
 	return chartData{series: series, workbook: workbook}
 }
 
-func internalChartSeriesReferences(series []chartSeries, data []byte) bool {
-	for _, entry := range series {
-		if _, err := strconv.ParseUint(chartLeafText(entry.ref, data), 10, 32); err != nil {
-			return false
+func internalChartData(root *node, data []byte) chartData {
+	if onlyChartChild(root, "externalData") == nil {
+		return chartData{}
+	}
+	family := chartFamily(onlyChartChild(onlyChartChild(root, "chart"), "plotArea"))
+	if family == nil {
+		return chartData{}
+	}
+	for _, series := range family.children {
+		if series.name.Space != chartNS || series.name.Local != "ser" {
+			continue
+		}
+		numRef := onlyChartChild(onlyChartChild(series, "val"), "numRef")
+		ref := chartLeafText(onlyChartChild(numRef, "f"), data)
+		if _, err := strconv.ParseUint(ref, 10, 32); err == nil {
+			// Writer can retain the XLSX and replace some or all formulas
+			// with internal indices that do not identify worksheet cells.
+			return chartData{series: parseChartSeries(family, data), readOnlyReason: chartInternalSeriesReferences}
 		}
 	}
-	return true
+	return chartData{}
 }
 
 // Only simple category, series-title and value formulas can be mapped to a
@@ -233,14 +238,14 @@ func (p *documentPackage) updateChartValue(t target, counts map[string]int, edit
 	if !p.uniqueChart(relationship, counts) {
 		return fmt.Errorf("unsupported or shared DOCX chart data")
 	}
-	title, filename, data := p.chartTitle(relationship)
-	if title == nil {
-		return fmt.Errorf("unsupported DOCX chart data")
-	}
-	available := p.editableChartData(title, filename, data)
-	if available.readOnlyReason == chartInternalSeriesReferences {
+	root, filename, data := p.localChartPart(relationship)
+	if internalChartData(root, data).readOnlyReason != "" {
 		return fmt.Errorf("DOCX chart internal series references do not identify source cells")
 	}
+	if plainChartTitleNode(root, data) == nil {
+		return fmt.Errorf("unsupported DOCX chart data")
+	}
+	available := p.editableChartData(root, filename, data)
 	index := 0
 	if edit.Series != nil {
 		index = *edit.Series

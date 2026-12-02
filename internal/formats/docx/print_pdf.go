@@ -21,7 +21,9 @@ func RenderPrintPDF(ctx context.Context, content []byte) ([]byte, error) {
 	if err := validatePrintDocument(content); err != nil {
 		return nil, err
 	}
-	return localoffice.RenderPDF(ctx, content, ".docx", "writer_pdf_Export")
+	// Include the blank pages created by Writer for odd and even section starts.
+	const filter = `writer_pdf_Export:{"IsSkipEmptyPages":{"type":"boolean","value":"false"}}`
+	return localoffice.RenderPDF(ctx, content, ".docx", filter)
 }
 
 func validatePrintDocument(content []byte) error {
