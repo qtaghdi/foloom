@@ -17,17 +17,17 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// Count writes the records part. Other local links to the same physical part
-// make an otherwise valid cache unsafe to edit in place.
-type calcCountPartReference struct {
+// Other local links to the same physical part make an otherwise valid
+// Calc cache unsafe to edit in place.
+type calcPivotPartReference struct {
 	relsPart string
 	id       string
 	kind     string
 	mode     string
 }
 
-func calcCountPartReferences(parts map[string]*zip.File, targetPart string) ([]calcCountPartReference, error) {
-	var references []calcCountPartReference
+func calcPivotPartReferences(parts map[string]*zip.File, targetPart string) ([]calcPivotPartReference, error) {
+	var references []calcPivotPartReference
 	for name := range parts {
 		if path.Base(path.Dir(name)) != "_rels" || !strings.HasSuffix(name, ".rels") {
 			continue
@@ -45,14 +45,14 @@ func calcCountPartReferences(parts map[string]*zip.File, targetPart string) ([]c
 			if rel.Mode == "External" || !strings.EqualFold(resolvePackageTarget(owner, target), targetPart) {
 				continue
 			}
-			references = append(references, calcCountPartReference{name, rel.ID, rel.Type, rel.Mode})
+			references = append(references, calcPivotPartReference{name, rel.ID, rel.Type, rel.Mode})
 		}
 	}
 	return references, nil
 }
 
-func checkCountRecordsOwner(parts map[string]*zip.File, cachePath, relationshipID, recordsPath string) error {
-	references, err := calcCountPartReferences(parts, recordsPath)
+func checkCalcRecordsOwner(parts map[string]*zip.File, cachePath, relationshipID, recordsPath string) error {
+	references, err := calcPivotPartReferences(parts, recordsPath)
 	if err != nil {
 		return err
 	}
@@ -63,15 +63,15 @@ func checkCountRecordsOwner(parts map[string]*zip.File, cachePath, relationshipI
 			return nil
 		}
 	}
-	return fmt.Errorf("the imported Count refresh requires exclusively linked local cache records")
+	return fmt.Errorf("the imported pivot refresh requires exclusively linked local cache records")
 }
 
-func checkCountDefinitionOwners(parts map[string]*zip.File, existing ownedPivot) error {
-	references, err := calcCountPartReferences(parts, existing.cachePath)
+func checkCalcDefinitionOwners(parts map[string]*zip.File, existing ownedPivot) error {
+	references, err := calcPivotPartReferences(parts, existing.cachePath)
 	if err != nil {
 		return err
 	}
-	problem := fmt.Errorf("the imported Count refresh requires an exclusively linked local cache definition")
+	problem := fmt.Errorf("the imported pivot refresh requires an exclusively linked local cache definition")
 	if len(references) != 2 {
 		return problem
 	}
@@ -159,13 +159,13 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 	if slices.Equal(oldIndexes, newIndexes) {
 		return content, nil
 	}
-	nextRecords, err := patchCalcCountIndexes(records, oldIndexes, newIndexes)
+	nextRecords, err := patchCalcValueIndexes(records, oldIndexes, newIndexes)
 	if err != nil {
 		return nil, err
 	}
 	replacements := map[string][]byte{recordsPath: nextRecords}
 	if len(added) != 0 {
-		if err := checkCountDefinitionOwners(parts, existing); err != nil {
+		if err := checkCalcDefinitionOwners(parts, existing); err != nil {
 			return nil, err
 		}
 		nextCache, err := patchCalcCountDictionary(existing.cache, typedItems, added)
@@ -200,11 +200,11 @@ func calcCountWorksheetItem(kind excelize.CellType, raw string) (calcCountItem, 
 	return parseCalcCountItem("m", "")
 }
 
-var calcIndexedCountRecord = regexp.MustCompile(`<r><x v="[0-9]+"/><x v="[0-9]+"/><x v="([0-9]+)"/></r>`)
+var calcIndexedValueRecord = regexp.MustCompile(`<r><x v="[0-9]+"/><x v="[0-9]+"/><x v="([0-9]+)"/></r>`)
 
-func patchCalcCountIndexes(data []byte, old, updated []int) ([]byte, error) {
-	matches := calcIndexedCountRecord.FindAllSubmatchIndex(data, -1)
-	problem := fmt.Errorf("the imported Count cache records could not be updated in place")
+func patchCalcValueIndexes(data []byte, old, updated []int) ([]byte, error) {
+	matches := calcIndexedValueRecord.FindAllSubmatchIndex(data, -1)
+	problem := fmt.Errorf("the imported pivot cache records could not be updated in place")
 	if len(matches) != len(old) {
 		return nil, problem
 	}

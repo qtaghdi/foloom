@@ -162,58 +162,12 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 		return nil, err
 	}
 	if op.Pivot.Aggregate == "count" {
-		if err := checkCountRecordsOwner(parts, existing.cachePath, cache.RecordsID, recordsPath); err != nil {
+		if err := checkCalcRecordsOwner(parts, existing.cachePath, cache.RecordsID, recordsPath); err != nil {
 			return nil, err
 		}
 		return s.refreshCalcPivotCount(content, parts, existing, op, layout, cache, recordsPath, recordsData, indexes)
 	}
-	values := make([]float64, len(cache.Fields[2].Shared.Items))
-	for i, item := range cache.Fields[2].Shared.Items {
-		value, err := strconv.ParseFloat(item.Value, 64)
-		if item.XMLName != (xml.Name{Space: spreadsheetNamespace, Local: "n"}) || err != nil || math.IsNaN(value) || math.IsInf(value, 0) || math.Abs(value) > 1e100 {
-			return nil, problem
-		}
-		values[i] = value
-	}
-	replacements := make(map[int]float64, len(values))
-	oldValues := make([]float64, cache.Count)
-	for i, index := range indexes {
-		address, _ := excelize.CoordinatesToCellName(col+2, row+i+1)
-		value, err := s.pivotSavedNumber(op.Sheet, address)
-		if err != nil {
-			return nil, err
-		}
-		if prior, found := replacements[index]; found && prior != value {
-			return nil, problem
-		}
-		replacements[index], oldValues[i] = value, values[index]
-	}
-	unique := make(map[float64]bool, len(values))
-	newValues := make([]float64, len(values))
-	for i := range values {
-		value, ok := replacements[i]
-		if !ok || unique[value] {
-			return nil, problem
-		}
-		unique[value] = true
-		newValues[i] = value
-	}
-	changes, err := s.calcPivotReportChanges(op, layout, cache, oldValues)
-	if err != nil {
-		return nil, err
-	}
-	if slices.Equal(values, newValues) {
-		return content, nil
-	}
-	newSheet, err := patchCalcReportNumbers(existing.sheet, changes)
-	if err != nil {
-		return nil, err
-	}
-	newCache, err := patchCalcSharedNumbers(existing.cache, values, newValues)
-	if err != nil {
-		return nil, err
-	}
-	return replaceZIPParts(content, map[string][]byte{existing.sheetPath: newSheet, existing.cachePath: newCache})
+	return s.refreshCalcPivotSum(content, parts, existing, op, layout, cache, recordsPath, recordsData, indexes)
 }
 
 func (s *Session) calcPivotValueIndexes(sheet string, col, row int, records calcCacheRecords, cache calcCacheDefinition) ([]int, error) {
@@ -543,7 +497,7 @@ func calcReportCellPath(stack []xml.Name, value bool) bool {
 
 // Calc's indexed numeric field has this serialization. Validate every captured
 // value against the parsed cache before touching the original bytes.
-var calcNumericCacheItems = regexp.MustCompile(`<sharedItems containsSemiMixedTypes="0" containsString="0" containsNumber="1" containsInteger="([01])" minValue="([^"]+)" maxValue="([^"]+)" count="([0-9]+)">((?:<n v="[^"]+"/>)+)</sharedItems>`)
+var calcNumericCacheItems = regexp.MustCompile(`<sharedItems containsSemiMixedTypes="0" containsString="0" containsNumber="1"( containsInteger="[01]")? minValue="([^"]+)" maxValue="([^"]+)" count="([0-9]+)">((?:<n v="[^"]+"/>)+)</sharedItems>`)
 var calcNumericCacheItem = regexp.MustCompile(`<n v="([^"]+)"/>`)
 
 func patchCalcSharedNumbers(data []byte, old, updated []float64) ([]byte, error) {
@@ -553,31 +507,65 @@ func patchCalcSharedNumbers(data []byte, old, updated []float64) ([]byte, error)
 		return nil, problem
 	}
 	fields := match[0]
-	numericStart := fields[10]
-	items := calcNumericCacheItem.FindAllSubmatchIndex(data[numericStart:fields[11]], -1)
-	if len(old) == 0 || len(items) != len(old) || string(data[fields[8]:fields[9]]) != strconv.Itoa(len(old)) {
+	numericStart, numericEnd := fields[10], fields[11]
+	items := calcNumericCacheItem.FindAllSubmatchIndex(data[numericStart:numericEnd], -1)
+	if len(old) == 0 || len(updated) < len(old) || len(items) != len(old) || string(data[fields[8]:fields[9]]) != strconv.Itoa(len(old)) {
 		return nil, problem
 	}
-	allInts := true
-	minimum, maximum := updated[0], updated[0]
-	splices := make([]calcXMLSplice, 0, len(updated)+3)
-	for i, value := range updated {
-		item := items[i]
+	var edits []calcXMLSplice
+	oldMin, oldMax := old[0], old[0]
+	for i, item := range items {
 		start, end := numericStart+item[2], numericStart+item[3]
 		previous, err := strconv.ParseFloat(string(data[start:end]), 64)
 		if err != nil || previous != old[i] {
 			return nil, problem
 		}
-		minimum, maximum = min(minimum, value), max(maximum, value)
-		allInts = allInts && math.Trunc(value) == value
-		if previous != value {
-			splices = append(splices, calcXMLSplice{start, end, strconv.FormatFloat(value, 'g', -1, 64)})
+		oldMin, oldMax = min(oldMin, previous), max(oldMax, previous)
+		if previous != updated[i] {
+			edits = append(edits, calcXMLSplice{start, end, strconv.FormatFloat(updated[i], 'g', -1, 64)})
 		}
 	}
-	intFlag := "0"
-	if allInts {
-		intFlag = "1"
+	var appended strings.Builder
+	allInts := true
+	newMin, newMax := updated[0], updated[0]
+	for index, value := range updated {
+		allInts = allInts && math.Trunc(value) == value
+		newMin, newMax = min(newMin, value), max(newMax, value)
+		if index >= len(old) {
+			appended.WriteString(`<n v="` + strconv.FormatFloat(value, 'g', -1, 64) + `"/>`)
+		}
 	}
-	headers := []calcXMLSplice{{fields[2], fields[3], intFlag}, {fields[4], fields[5], strconv.FormatFloat(minimum, 'g', -1, 64)}, {fields[6], fields[7], strconv.FormatFloat(maximum, 'g', -1, 64)}}
-	return applyCalcSplices(data, append(headers, splices...)), nil
+
+	attributeEnd := fields[4] - len(` minValue="`)
+	attributeStart, originalFlag := attributeEnd, ""
+	if fields[2] >= 0 {
+		attributeStart, originalFlag = fields[2], string(data[fields[2]:fields[3]])
+	}
+	newFlag := originalFlag
+	if allInts {
+		newFlag = ` containsInteger="1"`
+	} else if originalFlag != "" {
+		newFlag = ` containsInteger="0"`
+	}
+	var header []calcXMLSplice
+	if originalFlag != newFlag {
+		header = append(header, calcXMLSplice{attributeStart, attributeEnd, newFlag})
+	}
+	for _, bound := range []struct {
+		start, end int
+		old, next  float64
+	}{{fields[4], fields[5], oldMin, newMin}, {fields[6], fields[7], oldMax, newMax}} {
+		previous, err := strconv.ParseFloat(string(data[bound.start:bound.end]), 64)
+		if err != nil || previous != bound.old {
+			return nil, problem
+		}
+		if previous != bound.next {
+			header = append(header, calcXMLSplice{bound.start, bound.end, strconv.FormatFloat(bound.next, 'g', -1, 64)})
+		}
+	}
+	if len(updated) > len(old) {
+		header = append(header, calcXMLSplice{fields[8], fields[9], strconv.Itoa(len(updated))})
+		edits = append(edits, calcXMLSplice{numericEnd, numericEnd, appended.String()})
+	}
+	return applyCalcSplices(data, append(header, edits...)), nil
 }
