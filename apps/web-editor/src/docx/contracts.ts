@@ -187,7 +187,7 @@ export type InlineStyle = {proofingLanguage?:string; eastAsiaProofingLanguage?:s
 export type ParagraphFormat = z.infer<typeof paragraphFormatSchema>;
 export type ParagraphOperation = {
  type: 'replace_paragraphs'; targetId: string; endTargetId: string; expectedText: string; text: '';
- paragraphs: Array<{ sourceId: string; newIdentity?: true; styleDefaults?: true; format?: ParagraphFormat; runs: Array<{ sourceId: string; text: string; style?: InlineStyle }> }>;
+ paragraphs: Array<{ sourceId: string; newIdentity?: true; styleDefaults?: true; format?: ParagraphFormat; runs: Array<{ sourceId: string; text: string; useParagraphDefaults?: true; style?: InlineStyle }> }>;
 };
 export type StyleOperation={type:'define_style';styleDefinition:StyleDefinition};
 export type ListSetup =

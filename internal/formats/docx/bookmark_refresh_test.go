@@ -157,8 +157,8 @@ func TestRefreshWriterBookmarkReferencePreservesNativeField(t *testing.T) {
 	session, filename := withDocument(t, xml)
 	before := fileBytes(t, filename)
 	snap := mustSnapshot(t, session)
-	ref := snap.Blocks[1].Paragraph.Runs[3]
-	pageref := snap.Blocks[2].Paragraph.Runs[3]
+	ref := snap.Blocks[1].Paragraph.Runs[0]
+	pageref := snap.Blocks[2].Paragraph.Runs[0]
 	if ref.Editable || ref.Link == nil || !ref.Link.RefreshNeeded || ref.Text != "새 & 값" || ref.Link.Bookmark != "Source" ||
 		pageref.Link == nil || !pageref.Link.PageReference || pageref.Link.RefreshNeeded || pageref.Text != "7" {
 		t.Fatal("Writer reference links and refresh state were not projected")
@@ -175,7 +175,7 @@ func TestRefreshWriterBookmarkReferencePreservesNativeField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := updated.Blocks[1].Paragraph.Runs[3]
+	got := updated.Blocks[1].Paragraph.Runs[0]
 	if got.Link == nil || got.Link.RefreshNeeded || got.Text != "새 & 값" {
 		t.Fatal("cached value did not update")
 	}

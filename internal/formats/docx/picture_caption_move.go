@@ -38,8 +38,8 @@ func pictureCaptionMoveBounds(root *node) *pictureCaptionMoves {
 				}
 				return
 			}
-			start, end, ok := writerFigureCaptionForMove(node, root.source)
-			if !ok || start != nil && !index.safeStart(start) {
+			field, start, end := writerFigureCaption(node, root.source)
+			if field == nil || start != nil && !index.safeStart(start) {
 				return
 			}
 			if start != nil {
@@ -60,41 +60,41 @@ func pictureCaptionMoveBounds(root *node) *pictureCaptionMoves {
 	return moves
 }
 
-func writerFigureCaptionForMove(p *node, data []byte) (start, end *node, ok bool) {
+func writerFigureCaption(p *node, data []byte) (_ *complexFieldResult, start, end *node) {
 	if pictureCaptionBody(p) == nil || bytes.Contains(data[p.start:p.end], []byte("<!--")) {
-		return nil, nil, false
+		return nil, nil, nil
 	}
 	field := localComplexFieldResult(p, data)
 	if field == nil || !supportedFigureSequence(field.instruction) {
-		return nil, nil, false
+		return nil, nil, nil
 	}
 	if number, err := strconv.ParseInt(field.text.text.String(), 10, 32); err != nil || number < 1 {
-		return nil, nil, false
+		return nil, nil, nil
 	}
 	runs := tocParagraphRuns(p)
 	switch len(runs) - len(field.runs) {
 	case 2:
 		if runs[1] != field.runs[0] || runs[len(runs)-2] != field.runs[len(field.runs)-1] {
-			return nil, nil, false
+			return nil, nil, nil
 		}
 	case 4:
 		start, end = runs[1], runs[len(runs)-2]
 		if !localFigureBookmarkPair(start, end) || runs[2] != field.runs[0] || runs[len(runs)-3] != field.runs[len(field.runs)-1] {
-			return nil, nil, false
+			return nil, nil, nil
 		}
 	default:
-		return nil, nil, false
+		return nil, nil, nil
 	}
 	prefix, label := singleFieldRun(runs[0], "t"), singleFieldRun(runs[len(runs)-1], "t")
 	if prefix == nil || label == nil || !plainTextAttributes(prefix) || !plainTextAttributes(label) ||
 		prefix.text.String() != "그림 " {
-		return nil, nil, false
+		return nil, nil, nil
 	}
 	text, hasPrefix := strings.CutPrefix(label.text.String(), ". ")
 	if !hasPrefix || strings.TrimSpace(text) == "" || len(text) > 1024 || !validText(text) {
-		return nil, nil, false
+		return nil, nil, nil
 	}
-	return start, end, true
+	return field, start, end
 }
 
 func (m *pictureCaptionMoves) allowsNativeTable(table *node) bool {

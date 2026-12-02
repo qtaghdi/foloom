@@ -370,6 +370,40 @@ Calc 26.8.3.1에서 세 사본을 다시 저장해 행·열·값의 배치와 �
 | [인접 표 셀의 그림과 캡션 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1280·1024·390px와 MCP에서 Writer 문서의 그림과 복합 SEQ 캡션을 같은 행의 빈 같은 폭 셀로 함께 옮겼습니다. 다른 10개 part는 일치했습니다. Writer 재저장 뒤 PDF에서 캡션과 REF 목적지가 120pt 이동했고 원래 링크 영역은 유지됐습니다. Foloom에 남아 있는 복합 필드 경계 표시는 [#95](https://github.com/qtaghdi/foloom/issues/95)에서 추적합니다. |
 | [콘텐츠 컨트롤 ID 확인 #301](https://github.com/qtaghdi/foloom/issues/301) | Writer가 만든 문서의 머리글과 본문에 같은 ID를 가진 합성 충돌을 넣었습니다. Chrome 1440·390px와 MCP에서 충돌한 날짜의 쓰기를 막고 정상 날짜·드롭다운·확인란의 저장·재열기와 정확한 실행 취소를 확인했습니다. Writer 재저장 뒤 정상 ID와 값이 유지됐습니다. Writer는 가져온 중복을 수정하지 않고 머리글 변형에 복제했습니다. Word의 실제 저장은 남습니다. |
 
+## 문단 스타일과 가져온 목록·그림 번호
+
+| 이슈 | 재현 결과 |
+| --- | --- |
+| [다음 문단 스타일 #87](https://github.com/qtaghdi/foloom/issues/87) | 직접 서식과 글자 스타일이 있는 제목 끝에서 Enter를 눌러 다음 14pt 가운데 본문 스타일을 적용했습니다. Chrome 1440·390px와 MCP에서 저장·실행 취소와 원래 문자권별 서식 보존을 확인했습니다. Writer 재저장본에서 제목과 새 본문, `w:next`가 유지됐습니다. |
+| [목록 들여쓰기 표시 #89](https://github.com/qtaghdi/foloom/issues/89) | Writer가 작성한 목록의 36pt·내어쓰기 18pt를 Chrome 1440·390px 문단 서식에 표시했습니다. 첫 항목만 54pt로 저장했고 둘째 항목과 번호 정의는 유지됐습니다. Writer PDF에서 첫 항목 문구만 18pt 움직였습니다. |
+| [Writer 분할 SEQ 그림 번호 #95](https://github.com/qtaghdi/foloom/issues/95) | Chrome 1280·1024·390px에서 본문과 표의 그림 번호와 설명을 표시했습니다. 지원 REF에서 캡션으로 이동하고, 잠긴 필드는 기존 보호 표시를 유지합니다. MCP는 저장된 번호의 직접 변경을 거절했고 Writer 재저장 뒤 OOXML 필드 및 PDF 링크 위치가 유지됐습니다. |
+| [Writer 북마크 REF·PAGEREF #95](https://github.com/qtaghdi/foloom/issues/95) | Chrome에서 필드 결과와 링크만 표시하고 주변 일반 텍스트는 저장할 수 있습니다. 미계산 쪽 번호와 없는 북마크의 안내, 잠긴·손상된 필드의 보호 표시를 확인했습니다. MCP의 참조 갱신과 북마크 이름 변경·삭제·실행 취소 및 Writer 재저장 뒤 PDF 링크 위치를 검증했습니다. |
+
+## Calc 피벗의 페이지 필터
+
+[로컬 피벗 #365](https://github.com/qtaghdi/foloom/issues/365)에서 기존
+패키지는 전체 및 한 항목을 선택한 Calc 보고서의 새로 고침을 거절했습니다.
+Calc 26.8.3.1은 단일 항목 인덱스를 담은 합성 파일을 열고 필터 결과를
+집계한 뒤 제외한 항목을 네이티브 캐시에 표시했습니다. Chrome 1160px·390px와
+MCP로 Active에 속한 값을 바꿔 22→26.5를 확인했습니다. 다른 항목에 속한
+행의 값은 해당 캐시만 바뀌었습니다. MCP는 전체 페이지 60→64.5와 이전
+리비전 거절, 바이트 단위 실행 취소·다시 실행을 확인했습니다. Chrome·MCP의
+사본을 Calc에서 다시 저장하고 페이지 선택, 집계값과 독립 합계 25를
+대조했습니다. 자동 회귀에서는 전체 페이지 개수 1→2를 확인했습니다.
+여러 항목의 부분 선택과 활성화된 Excel의 직접 새로 고침·저장은 남습니다.
+
+## Calc가 다른 셀 문자열을 같은 값으로 저장하는 경우
+
+[#440](https://github.com/qtaghdi/foloom/issues/440)의 합성 CSV를 Calc
+26.8.3.1에서 직접 읽었습니다. Calc가 만든 ODS에는 `_x005F_x0041_`과
+`_x0041_`이 각각 남았습니다. 동일 ODS를 Excel 2007 및 Excel 2010+
+XLSX 필터로 변환하면 두 셀이 같은 공유 문자열 `_x005F_x0041_`을
+가리켰고, Calc 재열기에서 두 값이 모두 `_x0041_`로 표시됐습니다.
+양쪽 대조 셀은 유지됐습니다. 이 실험은 Foloom이나 기존 XLSX를 거치지
+않습니다. Calc의 일반 문자열 내보내기는 이 표기를 이미 이스케이프한
+문자열로 판단해 그대로 씁니다. [LibreOffice 26.8.3.1 직렬화 코드](https://github.com/LibreOffice/core/blob/861effc5289d539f15c4c18d1ba8579ffd78728b/sax/source/tools/fastserializer.cxx#L225-L242)
+· [XLSX 내보내기 호출](https://github.com/LibreOffice/core/blob/861effc5289d539f15c4c18d1ba8579ffd78728b/sc/source/filter/excel/xestring.cxx#L386-L394)
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |

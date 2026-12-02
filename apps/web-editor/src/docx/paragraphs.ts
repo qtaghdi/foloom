@@ -200,13 +200,15 @@ export type VisibleDocumentChange = Pick<ParagraphChange, 'key' | 'before' | 'af
 export function indexParagraphs(snapshot: Snapshot | undefined) {
   type Entry = ReturnType<typeof paragraphs>[number];
   const byKey = new Map<string, Entry>();
+  const byId = new Map<string, Entry>();
   const byAnchor = new Map<string, Entry | undefined>();
   for (const entry of snapshot ? paragraphs(snapshot) : []) {
     byKey.set(entry.key, entry);
+    byId.set(entry.paragraph.id, entry);
     const anchor = entry.paragraph.anchor;
     if (anchor) byAnchor.set(anchor, byAnchor.has(anchor) ? undefined : entry);
   }
-  return { byKey, byAnchor };
+  return { byKey, byId, byAnchor };
 }
 
 export function resolveParagraphChange(snapshot: Snapshot, preview: DocumentChangePreview,

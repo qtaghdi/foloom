@@ -104,6 +104,21 @@ Writer 재저장과 PDF에서 번호는 1을 유지했고 본문의 번호 클�
 대상 북마크는 새 셀로 이동했습니다.
 [옆 셀로 이동하는 경우의 보존 검사](../internal/formats/docx/picture_caption_cell_move_test.go)
 
+Chrome과 MCP는 Writer 26.8.3.1 저장본의 본문·표 셀에서 그림 번호와 문구를
+표시하고 REF가 캡션을 가리키는지 확인했습니다. 잠긴 번호 필드는 기존 보호
+표시를 유지했고 표시 번호에 대한 쓰기는 거절됐습니다. 열기와 링크 이동은
+파일 바이트를 바꾸지 않았으며 Writer 재저장에서 번호와 링크 목적지를 다시
+확인했습니다.
+[그림 필드 표시 검사](../internal/formats/docx/figure_field_preview_test.go)
+
+### Writer REF와 PAGEREF 표시
+
+Writer 26.8.3.1 저장본의 REF 링크와 PAGEREF의 저장된 쪽 번호를 Chrome과
+MCP에서 확인했습니다. 미계산 쪽 번호와 끊긴 북마크의 안내가 유지됐습니다.
+잠겼거나 명령을 검증할 수 없는 필드는 보호됐습니다. 필드 주변 본문을 편집하면
+해당 run만 바뀌었고, Writer 재저장과 PDF에서도 번호와 링크 대상이 유지됐습니다.
+[참조 필드 표시 검사](../internal/formats/docx/bookmark_field_projection_test.go)
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,

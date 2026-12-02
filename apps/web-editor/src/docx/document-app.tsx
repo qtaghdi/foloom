@@ -24,7 +24,7 @@ import { DocumentContent, layoutPreviewPages, previewPages } from './document-co
 import { DocumentProofingToolbar } from './document-proofing-toolbar';
 import { DocumentToolbar } from './document-toolbar';
 import type { PasteMode } from './clipboard';
-import type { BoundaryMode, Run } from './contracts';
+import type { BoundaryMode, Paragraph, Run } from './contracts';
 import { DocumentBoundaryToolbar } from './document-boundary-toolbar';
 import { DocumentImageToolbar } from './document-image-toolbar';
 import { printDocument, printPaperRules } from './print-layout';
@@ -38,6 +38,7 @@ import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
 import { DocumentRepeatInsertToolbar, DocumentRepeatToolbar } from './document-repeat-toolbar';
 import { DocumentSmartArtInsertToolbar, DocumentSmartArtStructureToolbar, DocumentSmartArtToolbar } from './document-smartart-toolbar';
 import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, restoreSplitHistorySelection, type VisibleDocumentChange } from './paragraphs';
+import { listParagraphGeometry } from './lists';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
 
@@ -341,7 +342,22 @@ export function DocumentApp() {
     draftVersion();state().snapshot;const selection=formattingSelection();
     return selection ? controller.selectedRuns(selection).map(run=>({...run,underline:Boolean(run.underline),strike:Boolean(run.strike),highlight:run.highlight??'none',vertical:run.vertical??'baseline'})) : [];
   });
-  const selectedParagraphFormats=createMemo(()=>{draftVersion();state().snapshot;const selection=formattingSelection();return selection?controller.selectedParagraphs(selection).map(p=>p.layout??{}):[];});
+  const selectedParagraphFormats=createMemo(()=>{
+    draftVersion();
+    const selection=formattingSelection();
+    if(!selection)return [];
+    const snapshot=state().snapshot;
+    const index=currentParagraphs().byId;
+    return controller.selectedParagraphs(selection).map(paragraph=>{
+      const projected:Paragraph=index.get(paragraph.id)?.paragraph??paragraph;
+      const reference=projected.list;
+      const level=snapshot?.lists?.find(list=>list.id===reference?.id)?.levels.find(item=>item.level===(reference?.level??0));
+      const geometry=listParagraphGeometry(projected,projected.draftListLayout??level?.layout);
+      if(!geometry)return paragraph.layout??{};
+      const {left,hanging}=geometry;
+      return {...paragraph.layout,left,firstLine:hanging<0?-hanging:undefined,hanging:hanging>=0?hanging:undefined};
+    });
+  });
   const applyParagraphFormat=(format:import('./contracts').ParagraphFormat)=>{const selection=formattingSelection();if(selection&&controller.formatParagraph(selection,format))setDraftVersion(v=>v+1);};
   const stylesCatalog=createMemo(()=>{draftVersion();state().snapshot;return controller.styles();});
   const selectedParagraphStyleIds=createMemo(()=>{draftVersion();state().snapshot;const selection=formattingSelection();return selection?controller.selectedParagraphs(selection).map(p=>p.styleId??''):[];});
