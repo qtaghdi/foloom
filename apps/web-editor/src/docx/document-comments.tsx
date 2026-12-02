@@ -2,6 +2,7 @@ import { createSignal, For, Show } from 'solid-js';
 import { buttonClass, quietButtonClass } from '../ui/editor-chrome';
 import type { CommentOperation, CommentRange, Paragraph, RevisionReviewOperation, Snapshot, TrackTextOperation } from './contracts';
 import { utf8Length } from './validation';
+import { paragraphs } from './paragraphs';
 
 const paragraphAlignments={start:'시작',center:'가운데',end:'끝',justify:'양쪽'} as const;
 type ParagraphAlignment=keyof typeof paragraphAlignments;
@@ -11,6 +12,19 @@ const commentLocationReasons = {
   unsupported_story:'이 주석은 현재 편집기에서 이동할 수 없는 위치에 있습니다.',
   invalid_range:'저장된 주석 범위가 완전하지 않아 위치를 확인할 수 없습니다.',
 } as const;
+
+const revisionLabels = new Map([
+  ['tracked_insert', '삽입'],
+  ['tracked_delete', '삭제'],
+  ['tracked_move_from', '이동 원본'],
+  ['tracked_move_to', '이동 대상'],
+  ['tracked_format', '서식 변경'],
+]);
+const revisionReadOnlyLabels = {
+  linked_move: '이동 원본과 대상이 연결된 변경은 개별 검토할 수 없습니다.',
+  unsupported_structure: '지원하지 않는 구조나 메타데이터가 포함된 변경입니다.',
+  protected_context: '표 셀이거나 보호된 문단·범위에 걸쳐 있습니다.',
+};
 
 export function DocumentComments(props:{
   snapshot?:Snapshot;target?:Paragraph;range?:{target:Paragraph;selection:CommentRange};disabled:boolean;pending:boolean;breakReady:boolean;onTrackBreak:()=>boolean;
@@ -26,13 +40,15 @@ export function DocumentComments(props:{
   const disabled=()=>props.disabled||props.pending;
   const canComment=()=>!props.snapshot?.protection||props.snapshot.protection==='comments';
   const canTrack=()=>!props.snapshot?.protection||props.snapshot.protection==='trackedChanges';
-  const changes=()=>props.snapshot?.blocks.flatMap(block=>{
-    if(block.type!=='paragraph')return [];
-    const paragraph=block.paragraph;
-    const runs=paragraph.runs.filter(run=>run.object?.kind==='tracked_insert'||run.object?.kind==='tracked_delete'||run.object?.kind==='tracked_format');
-    const boundary=paragraph.breakRevision?[{id:paragraph.id,object:paragraph.breakRevision}]:[];
-    return [...boundary,...(paragraph.alignmentRevision?[{id:paragraph.id,object:paragraph.alignmentRevision}]:[]),...runs];
-  }).slice(0,100)??[];
+  const changes=()=>{
+    const snapshot=props.snapshot;
+    if(!snapshot)return [];
+    return paragraphs(snapshot).flatMap(({paragraph})=>{
+      const runs=paragraph.runs.filter(run=>run.object && revisionLabels.has(run.object.kind));
+      const boundary=paragraph.breakRevision?[{id:paragraph.id,object:paragraph.breakRevision}]:[];
+      return [...boundary,...(paragraph.alignmentRevision?[{id:paragraph.id,object:paragraph.alignmentRevision}]:[]),...runs];
+    }).slice(0,100);
+  };
   const [alignment,setAlignment]=createSignal<ParagraphAlignment>('center');
   const currentAlignment=()=>props.target?.layout?.align??'start';
   const [replyTo,setReplyTo]=createSignal('');
@@ -142,12 +158,18 @@ export function DocumentComments(props:{
             <ul class="space-y-2">
               <For each={changes()}>{change=><li class="rounded border border-slate-200 p-2">
                 <p class="text-xs font-semibold">
-                  {change.object?.label??(change.object?.kind==='tracked_format'?'서식 변경':change.object?.kind==='tracked_insert'?'삽입':'삭제')}
+                  {change.object?.label??revisionLabels.get(change.object?.kind??'')}
                   {change.object?.author?` · ${change.object.author}`:''}
                   <Show when={change.object?.date}>{date=><time dateTime={date()}> · {new Date(date()).toLocaleString()}</time>}</Show>
                 </p>
                 <p class="whitespace-pre-wrap break-words text-sm">{change.object?.text}</p>
-                <Show when={!props.snapshot?.protection && change.object?.editable} fallback={<p class="text-xs text-slate-600">읽기 전용</p>}>
+                <Show when={!props.snapshot?.protection && change.object?.editable} fallback={<p class="text-xs text-slate-600">
+                  읽기 전용
+                  <Show when={props.snapshot?.protection ? '문서 편집 제한이 적용되어 있습니다.' :
+                    change.object?.revisionReadOnlyReason && revisionReadOnlyLabels[change.object.revisionReadOnlyReason]}>
+                    {reason=>` · ${reason()}`}
+                  </Show>
+                </p>}>
                   <div class="mt-1 flex flex-wrap gap-2">
                     <button type="button" class={quietButtonClass} disabled={disabled()} onClick={()=>applyReview({type:'accept_revision',targetId:change.id})}>수락</button>
                     <button type="button" class={quietButtonClass} disabled={disabled()} onClick={()=>applyReview({type:'reject_revision',targetId:change.id})}>거절</button>

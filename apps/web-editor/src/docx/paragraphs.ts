@@ -78,16 +78,21 @@ function paragraphCount(snapshot: Snapshot): number {
   return count;
 }
 
+type ParagraphSplit = {
+  joined: Paragraph;
+  parts: Array<{ paragraph: Paragraph; start: number; end: number }>;
+};
+
 // Infer committed split/join boundaries from native anchors in document order.
 // Every fragment and all intervening blocks must account for the entire change,
 // including consecutive paragraphs inside the same unchanged table cell.
-export function restoreSplitHistorySelection(previous: Snapshot, next: Snapshot, selection: TextSelection): TextSelection | undefined {
+function matchParagraphSplits(previous: Snapshot, next: Snapshot) {
   if (previous.id !== next.id || next.revision !== previous.revision + 1) return;
   const paragraphDelta = paragraphCount(previous) - paragraphCount(next);
   if (!paragraphDelta) return;
-  const wasSplit = paragraphDelta > 0;
-  const longer = wasSplit ? previous : next;
-  const shorter = wasSplit ? next : previous;
+  const previousWasSplit = paragraphDelta > 0;
+  const longer = previousWasSplit ? previous : next;
+  const shorter = previousWasSplit ? next : previous;
   const longerIndex = indexParagraphs(longer);
   const shorterIndex = indexParagraphs(shorter);
   const added = new Set<string>();
@@ -98,7 +103,7 @@ export function restoreSplitHistorySelection(previous: Snapshot, next: Snapshot,
   }
   if (added.size !== Math.abs(paragraphDelta)) return;
 
-  const groups: Array<{ joined: Paragraph; parts: Array<{ paragraph: Paragraph; start: number; end: number }> }> = [];
+  const groups: ParagraphSplit[] = [];
   const editable = (p: Paragraph) => p.structureEditable && !p.pageBreakBefore && !p.pageBreakAfter && !p.columnBreakAfter &&
     p.runs.length > 0 && p.runs.every(run => run.editable);
   const paragraphBlocks = (paragraphs: Paragraph[]): BodyBlock[] => paragraphs.map(paragraph =>
@@ -150,18 +155,23 @@ export function restoreSplitHistorySelection(previous: Snapshot, next: Snapshot,
     }
     return cursor === longerBlocks.length;
   };
-  if (!matchBlocks(shorter.blocks, longer.blocks)) return;
+  if (matchBlocks(shorter.blocks, longer.blocks)) return { previousWasSplit, groups };
+}
 
+export function restoreSplitSelection(previous: Snapshot, next: Snapshot, selection: TextSelection): TextSelection | undefined {
+  const split = matchParagraphSplits(previous, next);
+  if (!split) return;
+  const { previousWasSplit, groups } = split;
   let usedJoin = false;
   const locate = (point: TextPoint) => {
     for (const { joined, parts } of groups) {
-      const fragment = wasSplit ? parts.find(({ paragraph }) => paragraph.runs.some(run => run.id === point.runId)) : undefined;
-      const paragraph = wasSplit ? fragment?.paragraph : joined;
+      const fragment = previousWasSplit ? parts.find(({ paragraph }) => paragraph.runs.some(run => run.id === point.runId)) : undefined;
+      const paragraph = previousWasSplit ? fragment?.paragraph : joined;
       const index = paragraph?.runs.findIndex(run => run.id === point.runId) ?? -1;
       if (!paragraph || index < 0) continue;
       if (!isTextBoundary(paragraph.runs[index]!.text, point.offset)) return;
       const offset = paragraph.runs.slice(0, index).reduce((total, run) => total + run.text.length, point.offset);
-      const destination = wasSplit ? undefined : parts.find(part => offset < part.end) ?? parts.at(-1)!;
+      const destination = previousWasSplit ? undefined : parts.find(part => offset < part.end) ?? parts.at(-1)!;
       const into = destination?.paragraph ?? joined;
       const position = offset + (fragment?.start ?? 0) - (destination?.start ?? 0);
       const preferStart = point.offset === 0 && (index > 0 || fragment !== undefined && fragment !== parts[0]);
@@ -186,6 +196,7 @@ const maximumRelocatableText = 8192;
 const excerpt = (value: string) => value.length > 280 ? value.slice(0, 280) + '…' : value;
 
 export type ParagraphChange = {
+  structure?: 'split' | 'merge';
   key: string;
   label: string;
   anchor?: string;
@@ -222,6 +233,30 @@ export function resolveParagraphChange(snapshot: Snapshot, preview: DocumentChan
   if (!preview.anchor || preview.resultText === undefined) return;
   const entry = index.byAnchor.get(preview.anchor);
   if (entry && paragraphText(entry.paragraph) === preview.resultText) return entry;
+}
+
+
+export function compareParagraphStructure(previous: Snapshot, next: Snapshot): ParagraphChange[] {
+  const split = matchParagraphSplits(previous, next);
+  if (!split) return [];
+  const locations = new Map(paragraphs(next).map(entry => [entry.paragraph.id, entry]));
+  const changes: ParagraphChange[] = [];
+  for (const { joined, parts } of split.groups) {
+    const previousText = split.previousWasSplit ? parts.map(({ paragraph }) => paragraphText(paragraph)).join('\n') : paragraphText(joined);
+    const destinations = split.previousWasSplit ? [joined] : parts.map(({ paragraph }) => paragraph);
+    for (const destination of destinations) {
+      const location = locations.get(destination.id);
+      if (!location) continue;
+      const text = paragraphText(destination);
+      changes.push({
+        structure: split.previousWasSplit ? 'merge' : 'split',
+        key: location.key, anchor: destination.anchor, label: location.label,
+        before: excerpt(previousText), after: excerpt(text),
+        resultText: destination.anchor && text.length <= maximumRelocatableText ? text : undefined,
+      });
+    }
+  }
+  return changes;
 }
 
 export function compareParagraphs(previous: Snapshot, next: Snapshot, textOnly = false): ParagraphChange[] {

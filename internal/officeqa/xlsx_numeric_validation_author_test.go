@@ -90,6 +90,9 @@ func TestCalcResavesAuthoredNumericValidationReferences(t *testing.T) {
 	}
 	assertRule(book, "whole", "5", "$I$2", false)
 	reject(source, book, cells("B2", 13))
+	reject(source, book, cells("B2", "7"))
+	reject(source, book, xlsx.Operation{Type: "paste_range", Sheet: sheet, Range: "B2:B3",
+		Cells: [][]xlsx.CellInput{{{Value: 7}}, {{Value: "8"}}}})
 	applyWorkbook(t, book, cells("B2", 12))
 	reject(source, book, cells("B2", 13.5), cells("I2", 14))
 	if _, err := book.Apply(book.Snapshot().Revision, "office-qa", []xlsx.Operation{cells("B2", 13), cells("I2", 14)}); err != nil {
@@ -100,12 +103,27 @@ func TestCalcResavesAuthoredNumericValidationReferences(t *testing.T) {
 	applyWorkbook(t, book, second)
 	assertRule(book, "decimal", "$H$2", "$I$2", true)
 	reject(source, book, cells("B2", 14.5))
+	reject(source, book, cells("B2", "13.75"))
 	applyWorkbook(t, book, cells("B2", 13.75))
+	applyWorkbook(t, book, cells("D4", "13.75"))
 	const filter = "xlsx:Calc MS Excel 2007 XML"
 	native := resaveWithLibreOffice(t, executable, source, filter)
 	reopened := openWorkbook(t, native)
 	assertRule(reopened, "decimal", "$H$2", "$I$2", true)
 	checkCell(t, reopened, sheet, "B2", "13.75")
+	checkCell(t, reopened, sheet, "D4", "13.75")
+	nativeFile, err := excelize.OpenFile(native)
+	if err != nil {
+		t.Fatal(err)
+	}
+	numberKind, numericErr := nativeFile.GetCellType(sheet, "B2")
+	textKind, textErr := nativeFile.GetCellType(sheet, "D4")
+	closeErr := nativeFile.Close()
+	if numericErr != nil || textErr != nil || closeErr != nil ||
+		numberKind != excelize.CellTypeNumber || textKind != excelize.CellTypeSharedString {
+		t.Fatalf("Calc must preserve the numeric and text cells distinctly: %v, %v, %v %v %v",
+			numberKind, textKind, numericErr, textErr, closeErr)
+	}
 	if cell := checkCell(t, reopened, sheet, "D3", "Outside the rule"); cell.Style == nil || !cell.Style.Bold {
 		t.Fatal("native resave lost unrelated cell style")
 	}
@@ -114,6 +132,8 @@ func TestCalcResavesAuthoredNumericValidationReferences(t *testing.T) {
 		t.Fatalf("native resave changed the neighboring list: %+v %v", neighbors.Validations, err)
 	}
 	reject(native, reopened, cells("B2", 14.5))
+	reject(native, reopened, xlsx.Operation{Type: "paste_range", Sheet: sheet, Range: "B2:B3",
+		Cells: [][]xlsx.CellInput{{{Value: "13.75"}}, {{Value: 8.25}}}})
 	saved, revision := documentBytes(t, native), reopened.Snapshot().Revision
 	applyWorkbook(t, reopened, first)
 	assertRule(reopened, "whole", "5", "$I$2", false)

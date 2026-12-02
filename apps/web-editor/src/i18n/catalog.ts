@@ -353,6 +353,18 @@ export const catalog = {
     "ja": "最近の変更",
     "zh-CN": "最近更改"
   },
+  "docxParagraphSplitActivity": {
+    "ko": "문단 나눔",
+    "en": "Paragraph split",
+    "ja": "段落の分割",
+    "zh-CN": "拆分段落"
+  },
+  "docxParagraphMergeActivity": {
+    "ko": "문단 병합",
+    "en": "Paragraph merge",
+    "ja": "段落の結合",
+    "zh-CN": "合并段落"
+  },
   "goToChangedLocation": {
     "ko": "변경 위치로 이동",
     "en": "Go to changed location",

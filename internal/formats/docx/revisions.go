@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const revisionDateUTCNamespace = "http://schemas.microsoft.com/office/word/2023/wordml/word16du"
+
 func reviewTextRevision(n *node, data []byte) *ObjectInfo {
 	if n == nil || (!n.is("ins") && !n.is("del")) || len(n.children) == 0 ||
 		strings.TrimSpace(n.text.String()) != "" || strings.Contains(string(data[n.start:n.end]), "<!--") {
@@ -52,11 +54,59 @@ func reviewTextRevision(n *node, data []byte) *ObjectInfo {
 	if text.Len() == 0 || text.Len() > maxTextBytes {
 		return nil
 	}
+	return trackedTextPreview(n, kind, text.String())
+}
+
+func trackedTextPreview(n *node, kind, text string) *ObjectInfo {
 	date := ""
-	if parsed, err := time.Parse(time.RFC3339Nano, n.attr("date")); err == nil {
-		date = parsed.UTC().Format(time.RFC3339)
+	for _, candidate := range []string{attribute(n, revisionDateUTCNamespace, "dateUtc"), n.attr("date")} {
+		if parsed, err := time.Parse(time.RFC3339Nano, candidate); err == nil {
+			date = parsed.UTC().Format(time.RFC3339)
+			break
+		}
 	}
-	return &ObjectInfo{Kind: kind, Text: reviewText(text.String(), 1024), Author: reviewText(n.attr("author"), 160), Date: date}
+	return &ObjectInfo{Kind: kind, Text: reviewText(text, 1024), Author: reviewText(n.attr("author"), 160), Date: date}
+}
+
+func protectedTextRevision(n *node) *ObjectInfo {
+	kind, reason := "tracked_insert", "unsupported_structure"
+	switch {
+	case n.is("del"):
+		kind = "tracked_delete"
+	case n.is("moveFrom"):
+		kind, reason = "tracked_move_from", "linked_move"
+	case n.is("moveTo"):
+		kind, reason = "tracked_move_to", "linked_move"
+	}
+	// Read recognized text leaves from this wrapper only. A nested revision,
+	// drawing, or field instruction does not describe the outer change.
+	var text strings.Builder
+	var visit func(*node)
+	visit = func(child *node) {
+		if text.Len() > 4096 {
+			return
+		}
+		switch {
+		case child.is("t"), child.is("delText"):
+			if len(child.children) == 0 && child.parent.is("r") {
+				text.WriteString(child.text.String())
+			}
+		case child.is("tab"), child.is("br"):
+			if child.parent.is("r") {
+				text.WriteString(textContent(child))
+			}
+		case child.is("r"), child.is("hyperlink"):
+			for _, item := range child.children {
+				visit(item)
+			}
+		}
+	}
+	for _, child := range n.children {
+		visit(child)
+	}
+	out := trackedTextPreview(n, kind, text.String())
+	out.RevisionReadOnly = reason
+	return out
 }
 
 func revisionReplacement(data []byte, t target, operation string) (replacement, error) {

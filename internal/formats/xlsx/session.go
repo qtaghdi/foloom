@@ -737,6 +737,7 @@ func (s *Session) snapshotLocked() Snapshot {
 		Name:            filepath.Base(s.path),
 		Sheets:          append([]string(nil), s.file.GetSheetList()...),
 		SheetDimensions: s.sheetDimensionsLocked(),
+		Date1904:        s.uses1904DateSystem(),
 		Warnings:        appendProtectionWarning(append([]FeatureWarning(nil), s.warnings...), s.protections),
 		CanUndo:         !s.externalDataReadOnlyLocked() && len(s.undoHistory) > 0,
 		CanRedo:         !s.externalDataReadOnlyLocked() && len(s.redoHistory) > 0,

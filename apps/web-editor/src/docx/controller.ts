@@ -9,7 +9,7 @@ import { scopedDocumentURL } from '../transport/document-scope';
 import type { ClipboardParagraph, ListClipboardTemplate } from './clipboard';
 import type { TextSelection } from './selection';
 import { StructureDraft } from './structure-draft';
-import { compareParagraphs, mergeTabStops, restoreSplitHistorySelection, type DocumentChangePreview } from './paragraphs';
+import { compareParagraphs, compareParagraphStructure, mergeTabStops, restoreSplitSelection, type DocumentChangePreview } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
 import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ProtectedParagraphMerge, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
@@ -28,7 +28,7 @@ export interface DocumentView {
   validation?(message: string): void;
   activity?(entry: ActivityEntry): void;
   paragraphChange?(entry: ActivityEntry, preview: DocumentChangePreview): void;
-  render(snapshot: Snapshot, focus?: DraftFocus, preserveRemoteSelection?: 'history' | 'unchanged-text'): void;
+  render(snapshot: Snapshot, focus?: DraftFocus, preserveRemoteSelection?: 'history' | 'structure' | 'unchanged-text'): void;
   status(message: string, state: 'pending' | 'committed' | 'failed' | 'conflicted'): void;
   error(message: string, details?: string): void;
   canSave(enabled: boolean): void;
@@ -523,13 +523,14 @@ export class DocumentController {
       const snapshot = await this.request('/api/docx');
       if (this.disposed) return;
       const remoteSelection = observed && snapshot.revision === observed.revision
-        ? (observed.historyDirection ? 'history' : 'unchanged-text') : undefined;
+        ? (observed.historyDirection ? 'history' : observed.textOnly ? 'unchanged-text' : 'structure') : undefined;
       if (observed && this.snapshot && snapshot.revision === observed.revision && observed.actor === 'ai') {
-        const changes = compareParagraphs(this.snapshot, snapshot, observed.textOnly===true).slice(0, 60);
+        const structuralChanges = observed.textOnly ? [] : compareParagraphStructure(this.snapshot, snapshot);
+        const changes = (structuralChanges.length ? structuralChanges : compareParagraphs(this.snapshot, snapshot, observed.textOnly===true)).slice(0, 60);
         for (const [index, change] of changes.entries()) {
           this.view.paragraphChange?.({
             id: index === 0 ? `event:${observed.sequence}` : `event:${observed.sequence}:${change.key}`, actor: 'ai', state: 'committed',
-            title: observed.historyDirection ? historyTitle[observed.historyDirection] : '텍스트 변경', location: change.label, revision: observed.revision,
+            title: observed.historyDirection ? historyTitle[observed.historyDirection] : change.structure === 'split' ? source('docxParagraphSplitActivity') : change.structure === 'merge' ? source('docxParagraphMergeActivity') : '텍스트 변경', location: change.label, revision: observed.revision,
           }, { ...change, session: snapshot.id, revision: observed.revision });
         }
       }
@@ -625,7 +626,7 @@ export class DocumentController {
       const previous = this.snapshot;
       const next = await this.request('/api/docx/history',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:previous.id,baseRevision:previous.revision,direction})});
       if (this.disposed) return false;
-      const restored = selection && restoreSplitHistorySelection(previous, next, selection);
+      const restored = selection && restoreSplitSelection(previous, next, selection);
       const point = restored?.focus;
       this.snapshot = next;
       this.resetDraft(next);

@@ -17,7 +17,7 @@ func TestResizeInlineChartChangesOnlyFrame(t *testing.T) {
 	original := s.pkg
 	v := mustSnapshot(t, s)
 	run := v.Blocks[0].Paragraph.Runs[0]
-	if run.Object.ChartFrame == nil || *run.Object.ChartFrame != (ChartFrame{3657600, 2438400}) {
+	if run.Object.ChartFrame == nil || *run.Object.ChartFrame != (ChartFrame{WidthEMU: 3657600, HeightEMU: 2438400}) {
 		t.Fatalf("missing original chart dimensions: %+v", run.Object)
 	}
 	width := 0
@@ -37,7 +37,7 @@ func TestResizeInlineChartChangesOnlyFrame(t *testing.T) {
 	}
 	v = mustSnapshot(t, reopened)
 	chart := v.Blocks[0].Paragraph.Runs[0].Object
-	if chart.ChartFrame == nil || *chart.ChartFrame != (ChartFrame{1828800, 1219200}) || chart.Text != "Old title" {
+	if chart.ChartFrame == nil || *chart.ChartFrame != (ChartFrame{WidthEMU: 1828800, HeightEMU: 1219200}) || chart.Text != "Old title" {
 		t.Fatalf("unexpected dimensions after resize: %+v", chart)
 	}
 	extent := regexp.MustCompile(`<wp:extent [^>]+?(?:/>|></wp:extent>)`)

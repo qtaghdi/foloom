@@ -786,6 +786,10 @@ HTTP·MCP에서 `define_list`의 `listDefinition: { key, sourceId, level, start 
 단계를 생략하면 최상위 단계인 0을 사용합니다. 새 인스턴스는 복제한
 `abstractNum`으로 다른 목록과 카운터를 분리하고 지정한 단계에만 [Word의 시작값 재정의](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.startoverridenumberingvalue)를 씁니다.
 
+`기존 목록 이어쓰기`에서 목록과 수준을 함께 선택하면 선택한 문단을 해당
+번호 인스턴스에 이어 붙입니다. HTTP·MCP 문단 변경에서는 기존 `list.id`와
+`list.level`을 지정합니다. 기존 번호 정의와 다른 목록은 그대로 유지합니다.
+
 
 ## 문단 탭 위치와 문자
 
@@ -1528,7 +1532,9 @@ Word 계열 편집기가 처리합니다. HTTP·MCP에서는 문단 ID와
 문단이 옮겨졌을 때 고유 ID와 변경 직후의 문단 텍스트가 모두 유지되면
 이전 활동에서 새 위치로 이동할 수 있습니다. 문단을 나누거나 합쳐서 그
 텍스트가 달라졌으면 기존 활동은 기록에 남고 이전 위치로 가는 버튼은
-사라집니다. 같은 문서 part에서 중복되거나 잘못된 ID는 제외합니다.
+사라집니다. AI가 일반 문단이나 같은 표 셀의 문단을 텍스트 변경 없이
+나누거나 합친 경우, 새 활동에서 나뉜 각 문단 또는 병합된 문단으로 이동할 수
+있습니다. 같은 문서 part에서 중복되거나 잘못된 ID는 제외합니다.
 [Word 문단 ID 규칙](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/a0e7d2e2-2246-44c6-96e8-1cf009823615)을 따릅니다.
 
 문단 ID가 없는 경우 서버가 텍스트만 변경했다고 알린 인접 리비전에서만
@@ -1542,6 +1548,10 @@ Word 계열 편집기가 처리합니다. HTTP·MCP에서는 문단 ID와
 같은 문단 ID와 본문이 유지된 원격 서식 변경에서는, 서식 경계가 달라져도
 문단 안의 기존 선택 위치를 복원합니다. 글자 수는 UTF-16 위치로 계산하고
 이전 커서가 서식 경계의 어느 쪽에 있었는지도 유지합니다.
+다른 탭이나 AI가 텍스트를 그대로 두고 본문 또는 같은 표 셀의 문단만 나누거나
+합친 경우에도 인접 리비전의 고유 ID와 문구가 확인되면 선택의 양끝과 방향을
+복원합니다. 미저장 초안이 있으면 원격 저장과 충돌했다고 표시하고 초안을
+보관합니다. 내용이 함께 바뀌거나 복합 경계를 넘으면 새 위치를 추정하지 않습니다.
 
 ### 주석 검토
 
@@ -1652,8 +1662,12 @@ HTTP·MCP는 검토에 표시된 앞 문단 ID로 기존 수락·거절 작업�
 검토의 변경 추적 목록에서 기존 본문 텍스트 삽입·삭제를 하나씩
 수락하거나 거절하고 저장합니다. HTTP·MCP는 현재 변경 run ID에
 `accept_revision` 또는 `reject_revision`을 적용합니다. 유지한 텍스트의
-서식과 관련 없는 변경은 보존합니다. 중첩 변경, 표, 문단 경계와 필드는
-보호합니다. [Word의 변경 추적 규칙](https://learn.microsoft.com/en-us/office/open-xml/word/how-to-accept-all-revisions-in-a-word-processing-document)을
+서식과 관련 없는 변경은 보존합니다. 표 셀과 참조·편집 제한 범위에 있는
+삽입·삭제, 중첩되거나 복합 구조인 변경, 인라인 이동 원본·대상을 검토 목록에서
+읽기 전용으로 표시합니다. 화면과 `get_docx`는 확인 가능한 문구, 작성자·시각과
+`revisionReadOnlyReason`을 제공합니다. 이동 원본과 대상을 따로 수락하거나
+거절할 수 없으며 묶음 원본 XML은 유지합니다. 헤더·푸터, 문단 전체 이동과
+표 구조 변경의 검토 범위는 별도입니다. [Word의 변경 추적 규칙](https://learn.microsoft.com/en-us/office/open-xml/word/how-to-accept-all-revisions-in-a-word-processing-document)을
 따릅니다.
 
 ### 고급 개체
@@ -1727,7 +1741,14 @@ HTTP·MCP는 `insert_chart`에 현재 문단 ID와
 차트 도형과 데이터는 Word에서 확인할 수 있습니다.
 [Word DrawingML 차트 제목](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.charts.title)을 사용합니다.
 
-삽입의 `차트 편집`에서 지원되는 본문 인라인 차트를 선택하고
+고정 폭 단순 표의 전용 문단에 있는 인라인 차트도 선택할 수 있습니다.
+표 격자와 셀 너비가 일치하고 셀의 좌우 여백을 확인할 수 있으면 제목을
+바꾸거나 그 여백 안에서 비율을 유지해 크기를 조절할 수 있습니다. HTTP·MCP의
+`chartFrame.maxWidthEmu`는 해당 셀에서 허용하는 최대 너비입니다.
+자동 너비, 병합·중첩 표, 고정 높이 행, 떠 있는 배치와 보호된 범위는
+제외됩니다. 셀 사이 이동은 제공하지 않습니다.
+
+삽입의 `차트 편집`에서 지원되는 본문·표 셀 인라인 차트를 선택하고
 `선택한 차트 제거`를 저장하면 해당 배치만 삭제됩니다. HTTP·MCP는
 `delete_chart`에 선택한 차트의 run ID를 보냅니다. 같은 차트 데이터를 공유하는
 다른 배치와 차트·내장 데이터·관계는 유지됩니다. 마지막 배치를 지워도 관련

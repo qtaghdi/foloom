@@ -20,6 +20,22 @@ func numericValidationFormula(number *float64, cell string) string {
 	return canonicalConditionalCell(cell)
 }
 
+// Use the scalar types that the cell writer actually stores as numbers.
+// Numeric-looking strings must still be stored and evaluated as text.
+func validationNumberInput(value any) (float64, bool) {
+	switch value.(type) {
+	case float32, float64, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return parseValidationNumber(fmt.Sprint(value))
+	default:
+		return 0, false
+	}
+}
+
+func parseValidationNumber(raw string) (float64, bool) {
+	number, err := strconv.ParseFloat(raw, 64)
+	return number, err == nil && !math.IsNaN(number) && !math.IsInf(number, 0)
+}
+
 // Resolve references from stored numbers and the final pending cell values.
 // Formula values and a rule pointing into its own target stay unsupported.
 func (s *Session) resolveValidationNumericBounds(sheet string, target validationRect, rule ValidationRule, changes map[string]CellChange) (ValidationRule, error) {
@@ -51,9 +67,8 @@ func (s *Session) readValidationNumericOperand(sheet string, target validationRe
 	var raw string
 	if change, changed := changes[address]; changed {
 		if change.Formula == "" {
-			switch value := change.Value.(type) {
-			case float32, float64, int, int64:
-				raw = fmt.Sprint(value)
+			if value, ok := validationNumberInput(change.Value); ok {
+				return &value, nil
 			}
 		}
 	} else {
@@ -72,8 +87,8 @@ func (s *Session) readValidationNumericOperand(sheet string, target validationRe
 			}
 		}
 	}
-	value, err := strconv.ParseFloat(raw, 64)
-	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+	value, valid := parseValidationNumber(raw)
+	if !valid {
 		return nil, fmt.Errorf("%w: numeric validation source %s!%s must contain a finite stored number", ErrDataValidation, sheet, address)
 	}
 	return &value, nil

@@ -64,10 +64,12 @@ func TestValidationRuleTransactions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: 3.5}}); !errors.Is(err, ErrDataValidation) {
-		t.Fatalf("accepted decimal for whole rule: %v", err)
+	for _, value := range []any{3.5, "3", true} {
+		if _, err = session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: value}}); !errors.Is(err, ErrDataValidation) {
+			t.Fatalf("accepted %T %v for whole rule: %v", value, value, err)
+		}
 	}
-	accepted, err := session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: 3}})
+	accepted, err := session.Apply(updated.Revision, "human", []Operation{{Type: "set_cell", Sheet: sheet, Cell: "X2", Value: uint16(3)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,6 +181,18 @@ func TestImportedNumericValidationRecognizesOnlyFixedLocalOperands(t *testing.T)
 	for _, operand := range []string{"D1", "D$1", "$D1", "'Sheet1'!$D$1", "[book.xlsx]Sheet1!$D$1", "$D$1:$D$2", "$D$1+1", "SUM($D$1)", "$XFE$1"} {
 		if rule := parseSupportedValidation("whole", "between", operand, "$D$2", false); rule != nil {
 			t.Errorf("recognized unsupported operand %q", operand)
+		}
+	}
+}
+
+func TestNativeDateValidationAcceptsLiteralSerialsOnly(t *testing.T) {
+	rule := nativeLiteralDateValidation("lessThan", "=45351.5", "0", false)
+	if rule == nil || !rule.accepts(CellChange{Value: 45351.25}) || rule.accepts(CellChange{Value: 45351.5}) {
+		t.Fatalf("fractional date bounds changed meaning: %+v", rule)
+	}
+	for _, formula := range []string{"DATE(2024,2,29)", "=$B$9", "0x1p2", "45_351", "NaN", "-Inf"} {
+		if parsed := nativeLiteralDateValidation("greaterThan", formula, "", false); parsed != nil {
+			t.Fatalf("unsupported date limit %q was treated as a literal: %+v", formula, parsed)
 		}
 	}
 }
