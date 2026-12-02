@@ -70,3 +70,51 @@ func TestInheritedBackgroundUsesRegisteredLayoutAndMaster(t *testing.T) {
 		})
 	}
 }
+
+func TestThemeBackgroundUsesMasterMappingAndKeepsOverridesBounded(t *testing.T) {
+	source, err := slideStructureCandidate(twoLayouts(t), SlideStructureEdit{Append: true, Layout: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive, slides, _, err := readPackage(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const master = "ppt/slideMasters/slideMaster1.xml"
+	const canvas = "<p:cSld>"
+	const background = `<p:bg><p:bgPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill></p:bgPr></p:bg>`
+	masterXML, err := readPart(entryByName(t, archive, master), 2<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	masterXML = bytes.Replace(masterXML, []byte(canvas), []byte(canvas+background), 1)
+	masterXML = bytes.Replace(masterXML, []byte(`bg1="lt1"`), []byte(`bg1="accent2"`), 1)
+	for _, check := range []struct {
+		name, before, after, result string
+	}{
+		{"inherited master uses mapped accent", "", "", "#0369A3"},
+		{"explicit slide scheme uses master mapping", canvas, canvas + background, "#0369A3"},
+		{"custom slide color map is unresolved", "</p:sld>", `<p:clrMapOvr><a:overrideClrMapping bg1="accent1"/></p:clrMapOvr></p:sld>`, ""},
+		{"gradient override blocks mapped master", canvas, canvas + `<p:bg><p:bgPr><a:gradFill/></p:bgPr></p:bg>`, ""},
+	} {
+		t.Run(check.name, func(t *testing.T) {
+			slideXML, err := readPart(entryByName(t, archive, slides[0].name), 2<<20)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if check.before != "" {
+				slideXML = bytes.Replace(slideXML, []byte(check.before), []byte(check.after), 1)
+			}
+			content, err := writeStructureParts(archive, structureParts{changes: map[string][]byte{
+				master: masterXML, slides[0].name: slideXML,
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, actual, _, err := readPackage(content)
+			if err != nil || actual[0].background != check.result || actual[1].background != "#A34AB8" {
+				t.Fatalf("mapped theme result: %v / %+v", err, actual)
+			}
+		})
+	}
+}

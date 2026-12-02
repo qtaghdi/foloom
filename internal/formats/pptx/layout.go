@@ -22,7 +22,8 @@ type SlideLayout struct {
 type registeredLayout struct {
 	SlideLayout
 	part       string
-	background string
+	background flatBackground
+	colors     map[string]string
 }
 
 type layoutRef struct {
@@ -91,6 +92,20 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 	}
 	seen := make(map[string]bool)
 	var layouts []registeredLayout
+	themes := make(map[string]previewTheme)
+	var themeBudget uint64 = 8 << 20
+	readTheme := func(part *zip.File) previewTheme {
+		var theme previewTheme
+		if part == nil || part.UncompressedSize64 > themeBudget {
+			return theme
+		}
+		themeBudget -= part.UncompressedSize64
+		raw, err := readPart(part, 2<<20)
+		if err != nil || xml.Unmarshal(raw, &theme) != nil {
+			return previewTheme{}
+		}
+		return theme
+	}
 	attempts := 0
 	for masterIndex, entry := range catalog.Masters {
 		master := resolve(main, entry.Relationship, "slideMaster", mainRels)
@@ -99,9 +114,10 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		}
 		seen[master] = true
 		var contents struct {
-			XMLName xml.Name        `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldMaster"`
-			Layouts []layoutRef     `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayoutIdLst>sldLayoutId"`
-			Canvas  []previewCanvas `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+			XMLName   xml.Name          `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldMaster"`
+			Layouts   []layoutRef       `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayoutIdLst>sldLayoutId"`
+			Canvas    []previewCanvas   `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+			ColorMaps []previewColorMap `xml:"http://schemas.openxmlformats.org/presentationml/2006/main clrMap"`
 		}
 		if !read(master, &contents) {
 			continue
@@ -109,6 +125,16 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		masterRels, err := readRels(partRelationshipsName(master))
 		if err != nil {
 			continue
+		}
+		var colors map[string]string
+		themePath, themeErr := uniqueStructureTarget(path.Dir(master), masterRels, "theme")
+		if themeErr == nil && overrides["/"+themePath] == themePartType {
+			theme, cached := themes[themePath]
+			if !cached {
+				theme = readTheme(parts[themePath])
+				themes[themePath] = theme
+			}
+			colors = theme.mappedColors(contents.ColorMaps)
 		}
 		for _, link := range contents.Layouts {
 			attempts++
@@ -120,9 +146,10 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 				continue
 			}
 			var layout struct {
-				XMLName xml.Name        `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayout"`
-				Type    string          `xml:"type,attr"`
-				Canvas  []previewCanvas `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+				XMLName           xml.Name                  `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayout"`
+				Type              string                    `xml:"type,attr"`
+				Canvas            []previewCanvas           `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+				ColorMapOverrides []previewColorMapOverride `xml:"http://schemas.openxmlformats.org/presentationml/2006/main clrMapOvr"`
 			}
 			if !read(target, &layout) {
 				continue
@@ -151,9 +178,13 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			if !background.defined {
 				background = previewBackground(contents.Canvas)
 			}
+			layoutColors := colors
+			if !usesMasterColors(layout.ColorMapOverrides) {
+				layoutColors = nil
+			}
 			layouts = append(layouts, registeredLayout{SlideLayout: SlideLayout{
 				ID: len(layouts) + 1, Name: name, Type: kind, Master: masterIndex + 1,
-			}, part: target, background: background.color})
+			}, part: target, background: background, colors: layoutColors})
 		}
 	}
 	return layouts
@@ -165,7 +196,7 @@ type SlideLayoutChange struct {
 	Layout   int `json:"layout" jsonschema:"ID of the new layout from the same master"`
 }
 
-func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, slide *slidePart, budget *uint64, editable, inheritBackground bool) {
+func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, slide *slidePart, budget *uint64, editable bool, background flatBackground) {
 	part := parts[partRelationshipsName(slide.name)]
 	if part == nil || part.UncompressedSize64 > *budget {
 		return
@@ -183,8 +214,13 @@ func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, sli
 		if layout.part != target {
 			continue
 		}
-		if inheritBackground {
-			slide.background = layout.background
+		selected := background
+		if !background.defined {
+			selected = layout.background
+		}
+		slide.background = selected.color
+		if slide.background == "" && background.masterMapping {
+			slide.background = layout.colors[selected.scheme]
 		}
 		if !editable {
 			return

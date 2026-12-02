@@ -98,7 +98,9 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		return nil, nil, packageMetadata{}, err
 	}
 	layouts := loadRegisteredLayouts(parts, main)
-	hasInheritedBackground := slices.ContainsFunc(layouts, func(layout registeredLayout) bool { return layout.background != "" })
+	hasInheritedBackground := slices.ContainsFunc(layouts, func(layout registeredLayout) bool {
+		return layout.background.color != "" || layout.background.scheme != "" && len(layout.colors) != 0
+	})
 	remainingLayoutRels := uint64(8 << 20)
 	slides := make([]slidePart, 0, len(names))
 	var count, textSize int
@@ -142,8 +144,10 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		background := slideBackground(data)
 		slide := slidePart{name: name, runs: runs, objects: objects, groupedObjects: groupedObjects, background: background.color}
 		editableLayout := !signed && len(layouts) > 1 && !tree.layoutBlocked
-		if editableLayout || hasInheritedBackground && !background.defined {
-			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels, editableLayout, !background.defined)
+		inheritBackground := hasInheritedBackground && !background.defined
+		resolveScheme := len(layouts) > 0 && background.scheme != "" && background.masterMapping
+		if editableLayout || inheritBackground || resolveScheme {
+			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels, editableLayout, background)
 		}
 		slides = append(slides, slide)
 	}
