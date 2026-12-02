@@ -149,7 +149,7 @@ export const snapshotSchema = z.object({
   lists:z.array(listInfoSchema).max(500).optional(),
   trackedChanges:z.boolean().optional(),
   comments:z.array(z.object({id:z.string(),author:z.string(),date:z.string().optional(),text:z.string(),paragraphId:z.string().optional(),parentId:z.string().optional(),resolved:z.boolean().optional(),resolutionEditable:z.boolean().optional()})).max(100).optional(),
-  bookmarks:z.array(z.object({figure:z.boolean().optional(),name:bookmarkName,paragraphId:z.string(),renameEditable:z.boolean().optional(),textReference:z.boolean().optional(),numberReference:z.boolean().optional()})).max(500).optional(),
+  bookmarks:z.array(z.object({figure:z.boolean().optional(),table:z.boolean().optional(),name:bookmarkName,paragraphId:z.string(),renameEditable:z.boolean().optional(),textReference:z.boolean().optional(),numberReference:z.boolean().optional()})).max(500).optional(),
   evenAndOddHeaders: z.boolean().optional(),
   defaultTabStop: z.number().int().min(1).max(32767).optional(),
  sections:z.array(sectionSchema).max(128).optional(),
@@ -158,7 +158,7 @@ export const snapshotSchema = z.object({
   history: z.object({ undo: z.number().int().min(0).max(10), redo: z.number().int().min(0).max(10), undoActor: z.enum(['human', 'ai']).optional(), redoActor: z.enum(['human', 'ai']).optional() }).optional(),
   blocks: z.array(z.discriminatedUnion('type', [
     z.object({ id: z.string(), type: z.literal('paragraph'), paragraph: paragraphSchema }),
-    z.object({ id: z.string(), type: z.literal('table'), tableEditable: z.boolean().optional(), tableFigureOrderProtected:z.boolean().optional(), tableCaptionInsertable:z.boolean().optional(), prependParagraph:z.boolean().optional(), rows: z.array(z.object({
+    z.object({ id: z.string(), type: z.literal('table'), tableEditable: z.boolean().optional(), tableFigureOrderProtected:z.boolean().optional(), tableCaptionInsertable:z.boolean().optional(), tableCaptionReference:z.string().optional(), tableCaptionReferenceProtected:z.boolean().optional(), prependParagraph:z.boolean().optional(), rows: z.array(z.object({
       height: z.number().int().min(1).max(31680).optional(),
       cells: z.array(z.object({ id: z.string(), paragraphs: z.array(paragraphSchema) })),
     })) }),
@@ -172,6 +172,7 @@ export const eventSchema = z.object({
 });
 export type DocumentEvent = z.infer<typeof eventSchema>;
 export type Snapshot = z.infer<typeof snapshotSchema>;
+export type TableBlock = Extract<Snapshot['blocks'][number],{type:'table'}>;
 export type Paragraph = z.infer<typeof paragraphSchema> & {draftListLayout?: ListLevelLayout};
 export type Run = z.infer<typeof runSchema>;
 export type TextOperation = {
@@ -201,7 +202,7 @@ export type TableOperation = {type:'update_table';targetId:string;table:TableEdi
 export type BoundaryMode = 'page_before' | 'no_page_before' | 'no_page_after' | 'column_after' | 'no_column_after' | 'section_next_page' | 'section_continuous' | 'section_even_page' | 'section_odd_page' | 'remove_section' | 'move_section_earlier' | 'move_section_later';
 export type BoundaryOperation = {type:'update_boundary'; targetId:string; boundary:BoundaryMode};
 export type ImageOperation = {type:'update_image';targetId:string;image:{action:'insert';base64:string;alt?:string;widthEmu?:number}|{action:'set_alt';alt:string}|{action:'delete'}|{action:'resize';widthEmu:number}|{action:'replace';base64:string}|{action:'crop';crop:z.infer<typeof cropSchema>}|{action:'rotate';rotation:z.infer<typeof pictureRotationSchema>}|{action:'align';align:z.infer<typeof pictureAlignmentSchema>}|{action:'set_placement';placement:Exclude<z.infer<typeof picturePlacementSchema>,'floating_offset'>}|{action:'set_placement';placement:'floating_offset';horizontalOffsetEmu:number;verticalOffsetEmu?:number}} | {type:'insert_picture_caption';targetId:string;expectedText:'';text:string} | {type:'edit_picture_caption';targetId:string;expectedText:string;text:string} | {type:'move_picture_caption_up';targetId:string} | {type:'move_picture_caption_down';targetId:string};
-export type ReferenceEdit = {action:'insert_date_field';dateFormat?:ControlDateFormat} | {action:'insert_figure_ref';figureId:string} | {action:'insert_toc'|'update_toc'|'refresh_date_field'|'refresh_bookmark_ref'|'insert_figure_list'|'insert_table_list'|'update_caption_list'} | {action:'insert_bookmark'|'insert_bookmark_ref'|'insert_bookmark_page_ref'|'insert_bookmark_number_ref';bookmark:string} | {action:'rename_bookmark';bookmark:string;newBookmark:string} | {action:'delete_bookmark';bookmark:string} | {action:'insert_footnote'|'insert_endnote'|'set_footnote_text'|'set_endnote_text';text:string} | {action:'delete_footnote'|'delete_endnote'} |
+export type ReferenceEdit = {action:'insert_date_field';dateFormat?:ControlDateFormat} | {action:'insert_figure_ref';figureId:string} | {action:'insert_table_ref';tableId:string} | {action:'insert_toc'|'update_toc'|'refresh_date_field'|'refresh_bookmark_ref'|'insert_figure_list'|'insert_table_list'|'update_caption_list'} | {action:'insert_bookmark'|'insert_bookmark_ref'|'insert_bookmark_page_ref'|'insert_bookmark_number_ref';bookmark:string} | {action:'rename_bookmark';bookmark:string;newBookmark:string} | {action:'delete_bookmark';bookmark:string} | {action:'insert_footnote'|'insert_endnote'|'set_footnote_text'|'set_endnote_text';text:string} | {action:'delete_footnote'|'delete_endnote'} |
   {action:'insert_link';text:string;url:string} | {action:'insert_link';text:string;bookmark:string} | {action:'set_link_url';url:string} | {action:'set_link_bookmark';bookmark:string} | {action:'unlink'};
 export type ReferenceOperation = {type:'update_reference';targetId:string;reference:ReferenceEdit};
 export type CommentRange = {startRunId:string;endRunId:string;startOffset:number;endOffset:number};

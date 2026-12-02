@@ -166,33 +166,35 @@ type target struct {
 	importedPictureOffset      *node
 	importedPictureAlign       *node
 
-	trackableParagraphBreak bool
-	trackableParagraphMerge bool
-	pictureCellCaption      bool
-	squareWrap              bool
-	splitNoteParagraph      bool
-	splitSectionParagraph   bool
-	splitLayoutParagraph    bool
-	mergeSectionPrevious    *node
-	leadingSplitPageBreak   bool
-	inheritedSplitPageBreak bool
-	picturePlacement        string
-	tableCaptionInsertable  bool
-	refreshableBookmarkRef  bool
-	linkAnchorEditable      bool
-	pictureAlign            string
-	alignmentTrackable      bool
-	trackable               bool
-	boldTrackable           bool
-	textStories             [][]*node
-	complexDate             *complexDateCache
-	bookmarkResult          *node
-	bookmarkReferenceKind   string
-	plainBookmarkReference  bool
-	moveUp, moveDown        *node
-	paragraph, run          *node
-	node                    *node
-	text, kind              string
+	trackableParagraphBreak        bool
+	trackableParagraphMerge        bool
+	pictureCellCaption             bool
+	squareWrap                     bool
+	splitNoteParagraph             bool
+	splitSectionParagraph          bool
+	splitLayoutParagraph           bool
+	mergeSectionPrevious           *node
+	leadingSplitPageBreak          bool
+	inheritedSplitPageBreak        bool
+	picturePlacement               string
+	tableCaptionInsertable         bool
+	tableCaptionReference          tableCaptionReference
+	tableCaptionReferenceProtected bool
+	refreshableBookmarkRef         bool
+	linkAnchorEditable             bool
+	pictureAlign                   string
+	alignmentTrackable             bool
+	trackable                      bool
+	boldTrackable                  bool
+	textStories                    [][]*node
+	complexDate                    *complexDateCache
+	bookmarkResult                 *node
+	bookmarkReferenceKind          string
+	plainBookmarkReference         bool
+	moveUp, moveDown               *node
+	paragraph, run                 *node
+	node                           *node
+	text, kind                     string
 }
 
 func inspect(data []byte, sessionID string, revision uint64) ([]Block, map[string]target, bool, error) {
@@ -709,10 +711,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	}
 	var captionRange map[*node]bool
 	var captionBookmarks map[*node]bool
+	var tableReferences map[*node]tableCaptionReference
 	captionReady, captionRangesValid := false, false
-	if body.has("tbl") && !body.has("permStart") && !body.has("permEnd") {
+	if body.has("tbl") {
 		captionBookmarks = figureBookmarkMarkers(root)
-		captionRange, captionRangesValid = bodyRangeBlocksExcept(body, captionBookmarks)
+		if captionBookmarks == nil {
+			captionBookmarks = map[*node]bool{}
+		}
+		tableReferences = tableCaptionReferences(root, captionBookmarks)
+		if !body.has("permStart") && !body.has("permEnd") {
+			captionRange, captionRangesValid = bodyRangeBlocksExcept(body, captionBookmarks)
+		}
 		if captionRangesValid {
 			_, err := documentTableCaptionFields(body)
 			captionReady = err == nil
@@ -751,7 +760,14 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				block.TableFigureOrderProtected = tableHasFigureCaptions(child)
 				block.TableCaptionInsertable = captionReady && !captionRange[child] && !protected[child] &&
 					!child.has("tblpPr") && tableCaptionBoundary(body.children, index)
-				targets[block.ID] = target{node: child, kind: "update_table", tableCaptionInsertable: block.TableCaptionInsertable}
+				caption := tableReferences[child]
+				block.TableCaptionReferenceProtected = caption.bookmark != nil
+				if !captionRangesValid || captionRange[child] || protected[child] || child.has("tblpPr") ||
+					caption.value != nil && (captionRange[caption.first.parent] || protected[caption.first.parent]) {
+					caption = tableCaptionReference{}
+				}
+				block.TableCaptionReference = caption.label
+				targets[block.ID] = target{node: child, kind: "update_table", tableCaptionInsertable: block.TableCaptionInsertable, tableCaptionReference: caption, tableCaptionReferenceProtected: block.TableCaptionReferenceProtected}
 			} else if block.PrependParagraph {
 				targets[block.ID] = target{node: child, kind: "leading_body_table"}
 			}

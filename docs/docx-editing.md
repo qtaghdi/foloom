@@ -1352,6 +1352,17 @@ Writer 26.8은 시험 파일을 다시 저장할 때 참조 명령을 합치고 
 별도 작업으로 보냅니다. 글머리표와 상위 번호 문맥을 포함하는 복합 참조는
 보호합니다. [Word REF 번호 스위치](https://support.microsoft.com/en-us/word/field-codes-ref-field)를 사용합니다.
 
+`표 번호 상호 참조 삽입`은 표 바로 위에 있고 표와 함께 배치되는 지원
+`SEQ Table` 캡션의 번호를 현재 본문 문단 끝에 넣습니다. Foloom의 단순
+필드와 Writer의 한 문단 복합 필드를 읽으며 번호 필드와 표 내용은 유지합니다.
+같은 캡션의 참조는 하나의 북마크를 공유합니다. 선택한 번호를 누르면
+캡션으로 이동합니다. HTTP·MCP에서는 본문 문단 ID에
+`update_reference`와 `reference: {action: "insert_table_ref", tableId}`를
+보냅니다. `tableId`는 현재 스냅샷에서 `tableCaptionReference`가 있는 표 ID입니다.
+단순 필드의 번호를 바꾸는 새 캡션을 앞에 삽입할 때는 그 번호를 가리키는
+지원 REF의 저장된 값도 갱신합니다. 안전하게 갱신할 수 없는 참조와 연결된
+표 삭제는 보호합니다.
+
 삽입의 `자동 목차 삽입`을 적용하면 선택한 본문 문단 앞에 제목 수준 1~3을 모아
 Word TOC 필드를 추가합니다. HTTP·MCP는 문단 ID에
 `reference: { action: "insert_toc" }`를 별도 작업으로 보냅니다.

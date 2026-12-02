@@ -10,7 +10,7 @@ it('describes cached page numbers for each list update action', () => {
   const [referenceLists, setReferenceLists] = createSignal<Run[]>([]);
   const onApply = vi.fn(() => true);
   const dispose = render(() => <DocumentReferenceToolbar
-    figures={[]} links={[]} notes={[]} referenceLists={referenceLists()}
+    figures={[]} tables={[]} links={[]} notes={[]} referenceLists={referenceLists()}
     dateFields={[]} pendingReferences={[]} bookmarks={[]} pending={false}
     disabled={false} onApply={onApply}
   />, host);

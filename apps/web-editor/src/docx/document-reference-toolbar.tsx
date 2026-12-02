@@ -1,6 +1,6 @@
 import { createSignal, createUniqueId, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
-import type { ControlDateFormat, Paragraph, Run, ReferenceEdit, ReferenceOperation, Snapshot } from './contracts';
+import type { ControlDateFormat, Paragraph, Run, ReferenceEdit, ReferenceOperation, Snapshot, TableBlock } from './contracts';
 
 function safeWebAddress(address:string):boolean {
   try {
@@ -12,17 +12,19 @@ function safeWebAddress(address:string):boolean {
 }
 
 export function DocumentReferenceToolbar(props:{
-  target?:Paragraph;figures:Run[];links:Run[];notes:Run[];referenceLists:Run[];dateFields:Run[];pendingReferences:Run[];bookmarks:NonNullable<Snapshot['bookmarks']>;pending:boolean;disabled:boolean;
+  target?:Paragraph;figures:Run[];tables:TableBlock[];links:Run[];notes:Run[];referenceLists:Run[];dateFields:Run[];pendingReferences:Run[];bookmarks:NonNullable<Snapshot['bookmarks']>;pending:boolean;disabled:boolean;
   onApply:(operation:ReferenceOperation)=>boolean;
 }) {
   const pageNumberHelpId=createUniqueId();
-  const [mode,setMode]=createSignal<'bookmark'|'url'|'anchor'|'reference'|'pageReference'|'numberReference'|'figureReference'|'contents'|'figureList'|'tableList'|'dateField'|'footnote'|'endnote'>('bookmark');
+  const [mode,setMode]=createSignal<'bookmark'|'url'|'anchor'|'reference'|'pageReference'|'numberReference'|'figureReference'|'tableReference'|'contents'|'figureList'|'tableList'|'dateField'|'footnote'|'endnote'>('bookmark');
   const [bookmark,setBookmark]=createSignal(''),[text,setText]=createSignal(''),[url,setURL]=createSignal(''),[anchor,setAnchor]=createSignal('');
   const crossReference=()=>mode()==='reference'||mode()==='pageReference'||mode()==='numberReference';
-  const regularBookmarks=()=>props.bookmarks.filter(item=>!item.figure);
+  const regularBookmarks=()=>props.bookmarks.filter(item=>!item.figure&&!item.table);
   const bookmarkChoices=()=>crossReference()?regularBookmarks().filter(item=>mode()==='numberReference'?item.numberReference:item.textReference):regularBookmarks();
   const [figureId,setFigureId]=createSignal('');
   const figureTarget=()=>props.figures.find(figure=>figure.id===figureId())??props.figures[0];
+  const [tableId,setTableId]=createSignal('');
+  const tableTarget=()=>props.tables.find(table=>table.id===tableId())??props.tables[0];
   const targetBookmark=()=>bookmarkChoices().find(item=>item.name===anchor())?.name??bookmarkChoices()[0]?.name;
   const [linkId,setLinkId]=createSignal('');
   const selectedLink = () => props.links.find(link=>link.id===linkId());
@@ -58,6 +60,10 @@ export function DocumentReferenceToolbar(props:{
       const figure=figureTarget();
       if(!figure){setError('번호 캡션이 있는 그림을 선택하세요.');return;}
       reference={action:'insert_figure_ref',figureId:figure.id};
+    }else if(mode()==='tableReference'){
+      const table=tableTarget();
+      if(!table){setError('번호 캡션이 있는 표를 선택하세요.');return;}
+      reference={action:'insert_table_ref',tableId:table.id};
     }else if(crossReference()){
       const name=targetBookmark();
       if(!name){setError('평문 북마크를 선택하세요.');return;}
@@ -86,10 +92,10 @@ export function DocumentReferenceToolbar(props:{
     <div class="flex max-h-[35dvh] min-w-0 flex-wrap items-center gap-2 overflow-y-auto pb-2">
       <select aria-label="참조 작업" class="editor-select min-h-11" disabled={disabled()} value={mode()}
         onChange={event=>{setMode(event.currentTarget.value as ReturnType<typeof mode>);setError('');}}>
-        <option value="bookmark">북마크 추가</option><option value="url">웹 링크 삽입</option><option value="anchor">북마크 링크 삽입</option><option value="reference">텍스트 상호 참조 삽입</option><option value="pageReference">쪽 번호 상호 참조 삽입</option><option value="numberReference">목록 번호 상호 참조 삽입</option><option value="figureReference">그림 번호 상호 참조 삽입</option><option value="contents">자동 목차 삽입</option><option value="figureList">그림 목록 삽입</option><option value="tableList">표 목록 삽입</option><option value="dateField">날짜 필드 삽입</option><option value="footnote">각주 삽입</option><option value="endnote">미주 삽입</option>
+        <option value="bookmark">북마크 추가</option><option value="url">웹 링크 삽입</option><option value="anchor">북마크 링크 삽입</option><option value="reference">텍스트 상호 참조 삽입</option><option value="pageReference">쪽 번호 상호 참조 삽입</option><option value="numberReference">목록 번호 상호 참조 삽입</option><option value="figureReference">그림 번호 상호 참조 삽입</option><option value="tableReference">표 번호 상호 참조 삽입</option><option value="contents">자동 목차 삽입</option><option value="figureList">그림 목록 삽입</option><option value="tableList">표 목록 삽입</option><option value="dateField">날짜 필드 삽입</option><option value="footnote">각주 삽입</option><option value="endnote">미주 삽입</option>
       </select>
-      <Show when={mode()!=='contents'&&mode()!=='figureList'&&mode()!=='tableList'&&mode()!=='dateField'&&mode()!=='figureReference'} fallback={<span class="text-slate-600">
-        {mode()==='contents'?'선택한 문단 앞에 제목 1~3 수준의 목차를 넣습니다.':mode()==='dateField'?'선택한 문단 끝에 UTC 기준 날짜를 넣습니다.':mode()==='figureReference'?'선택한 문단 끝에 그림 번호를 넣습니다.':'선택한 문단 앞에 본문의 번호 캡션을 모읍니다.'}
+      <Show when={mode()!=='contents'&&mode()!=='figureList'&&mode()!=='tableList'&&mode()!=='dateField'&&mode()!=='figureReference'&&mode()!=='tableReference'} fallback={<span class="text-slate-600">
+        {mode()==='contents'?'선택한 문단 앞에 제목 1~3 수준의 목차를 넣습니다.':mode()==='dateField'?'선택한 문단 끝에 UTC 기준 날짜를 넣습니다.':mode()==='figureReference'?'선택한 문단 끝에 그림 번호를 넣습니다.':mode()==='tableReference'?'선택한 문단 끝에 표 번호를 넣습니다.':'선택한 문단 앞에 본문의 번호 캡션을 모읍니다.'}
       </span>}>
       <Show when={addingNote()} fallback={<Show when={mode()==='bookmark'} fallback={<>
         <Show when={!crossReference()}><input type="text" maxlength="256" aria-label="링크 표시 텍스트" placeholder="표시 텍스트" class="min-h-11 rounded border border-slate-300 px-2"
@@ -130,7 +136,16 @@ export function DocumentReferenceToolbar(props:{
           </select>
         </label>
       </Show>
-      <button type="button" class={buttonClass} disabled={disabled()||!props.target?.structureEditable||mode()==='figureReference'&&!figureTarget()} onClick={apply}>참조 적용</button>
+      <Show when={mode()==='tableReference'}>
+        <label class="flex min-w-0 flex-col gap-1">참조할 표 캡션
+          <select class="editor-select min-h-11 max-w-64" disabled={disabled()} value={tableTarget()?.id??''}
+            onChange={event=>{setTableId(event.currentTarget.value);setError('');}}>
+            <Show when={!props.tables.length}><option value="">지원되는 표 캡션 없음</option></Show>
+            <For each={props.tables}>{table=><option value={table.id}>{table.tableCaptionReference?.slice(0,64)}</option>}</For>
+          </select>
+        </label>
+      </Show>
+      <button type="button" class={buttonClass} disabled={disabled()||!props.target?.structureEditable||mode()==='figureReference'&&!figureTarget()||mode()==='tableReference'&&!tableTarget()} onClick={apply}>참조 적용</button>
       <p class="basis-full text-slate-600">{props.pending?'저장하거나 실행 취소하세요.':props.target?.structureEditable
         ? `대상 문단: ${props.target.runs.map(run=>run.text).join('').trim().slice(0,80)||'빈 문단'}`
         : '편집 가능한 본문 문단에 커서를 놓으세요.'}</p>

@@ -1094,6 +1094,12 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			if op.Reference.Action == "insert_figure_ref" && len(input.Operations) != 1 {
 				return nil, fmt.Errorf("DOCX figure reference must stand alone")
 			}
+			if op.Reference.Action != "insert_table_ref" && op.Reference.TableID != "" {
+				return nil, fmt.Errorf("unexpected DOCX table reference target")
+			}
+			if op.Reference.Action == "insert_table_ref" && len(input.Operations) != 1 {
+				return nil, fmt.Errorf("DOCX table reference must stand alone")
+			}
 			if (op.Reference.Action == "rename_bookmark" || op.Reference.Action == "delete_bookmark") && len(input.Operations) != 1 {
 				return nil, fmt.Errorf("DOCX bookmark edit must stand alone")
 			}
@@ -1111,9 +1117,12 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 				bookmarks = &index
 			}
 			var replacements []replacement
-			if op.Reference.Action == "insert_figure_ref" {
+			switch op.Reference.Action {
+			case "insert_figure_ref":
 				replacements, err = s.pkg.insertFigureReference(t, targets[op.Reference.FigureID], *op.Reference, bookmarks)
-			} else {
+			case "insert_table_ref":
+				replacements, err = s.pkg.insertTableReference(t, targets[op.Reference.TableID], *op.Reference, bookmarks)
+			default:
 				replacements, err = s.pkg.referenceEdits(s.pkg.document, t, *op.Reference, bookmarks, parts)
 			}
 			if err != nil {
