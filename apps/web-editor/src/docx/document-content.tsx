@@ -64,7 +64,7 @@ export function layoutPreviewPages(pages:PageGroup[], sections:SectionInfo[]|und
     evenAndOddHeaders,pages.map(page=>page.knownSectionStart));
 }
 
-export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
+export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPageLayout[]; onListLevel?: (selection:TextSelection,delta:number)=>boolean; onHistory: (direction: 'undo' | 'redo') => void; pasteMode: PasteMode; onPasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean; richSelection: (selection: TextSelection) => ClipboardParagraph[] | undefined; snapshot: Snapshot; saving: boolean; readOnly?: boolean; onRange: (selection: TextSelection, text: string, inline?: boolean) => boolean; onDelete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean; onComposition: (active: boolean) => void; onRefresh: (selection: TextSelection) => void; selectionText: (selection: TextSelection) => string | undefined; onEdit: (operation: TextOperation, selection?: TextSelection) => void; onMergeProtectedSectionParagraph: (run:Run) => boolean; onSplitProtectedParagraph: (run:Run, offset:number) => boolean; onStructure: (action: StructureAction, runId: string, start: number, end: number, insertion?: string) => boolean; changes: ReadonlyMap<string, VisibleDocumentChange>; selected?: VisibleDocumentChange; onChangeSelect: (entry: VisibleDocumentChange) => void; onFocusRun: (run: Run) => void }) {
   let editor!: HTMLDivElement;
   const inputLocked = () => props.saving || Boolean(props.readOnly);
   const [notice, setNotice] = createSignal('');
@@ -160,6 +160,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
           <Show when={p.structureEditable} fallback={<><span aria-hidden="true" data-docx-print-text class="hidden whitespace-pre-wrap break-words" style={runStyle(run)}>{run.text}</span><RunField run={run} fullWidth={p.runs.length === 1} align={p.layout?.align}
             label={t('runLabel', { kind: kind === 'replace_cell_text' ? t('table') : t('body'), count: positions().get(run.id)! })} saving={inputLocked()}
             onFocus={() => props.onFocusRun(run)} onComposition={props.onComposition} onHistory={props.onHistory}
+            onMergeProtectedSectionParagraph={run.mergeSectionParagraph && !props.readOnly ? () => props.onMergeProtectedSectionParagraph(run) : undefined}
             onSplitProtectedParagraph={(run.splitNoteParagraph || run.splitSectionParagraph || run.splitLayoutParagraph) && !props.readOnly ? offset => props.onSplitProtectedParagraph(run,offset) : undefined}
             onStructure={p.structureEditable ? (action, start, end, insertion) => props.onStructure(action, run.id, start, end, insertion) : undefined}
             onEdit={(text) => props.onEdit({ type: kind, targetId: run.id, expectedText: run.text, text })}/></> }>
@@ -296,7 +297,7 @@ function runStyle(run: Run) {
   };
 }
 
-function RunField(props: { onComposition: (active: boolean) => void; onHistory: (direction: 'undo' | 'redo') => void; run: Run; fullWidth: boolean; align?: 'start' | 'center' | 'end' | 'justify'; label: string; saving: boolean; onFocus: () => void; onSplitProtectedParagraph?: (offset:number) => boolean; onStructure?: (action: StructureAction, start: number, end: number, insertion?: string) => boolean; onEdit: (text: string) => void }) {
+function RunField(props: { onComposition: (active: boolean) => void; onHistory: (direction: 'undo' | 'redo') => void; run: Run; fullWidth: boolean; align?: 'start' | 'center' | 'end' | 'justify'; label: string; saving: boolean; onFocus: () => void; onMergeProtectedSectionParagraph?: () => boolean; onSplitProtectedParagraph?: (offset:number) => boolean; onStructure?: (action: StructureAction, start: number, end: number, insertion?: string) => boolean; onEdit: (text: string) => void }) {
   const [error, setError] = createSignal('');
   const [hint, setHint] = createSignal('');
   const [composing, setComposing] = createSignal(false);
@@ -310,10 +311,16 @@ function RunField(props: { onComposition: (active: boolean) => void; onHistory: 
     if (props.onSplitProtectedParagraph?.(start)) setHint('');
     else setHint('현재 초안을 저장하거나 실행 취소한 뒤 다시 나누세요.');
   };
+  const mergeAtStart = (field:HTMLTextAreaElement) => {
+    if (field.selectionStart !== 0 || field.selectionEnd !== 0 || !props.onMergeProtectedSectionParagraph) return false;
+    if (props.onMergeProtectedSectionParagraph()) setHint('');
+    else setHint('현재 초안을 저장하거나 실행 취소한 뒤 다시 합치세요.');
+    return true;
+  };
   const descriptionId = `input-error-${props.run.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
   return <>
     <textarea value={props.run.text} rows={Math.max(1, Math.ceil(props.run.text.length / 72))} readOnly={props.saving}
-      title={props.onSplitProtectedParagraph ? '글자 사이에서 Enter를 눌러 나누고 저장하세요.' : props.onStructure ? undefined : t('paragraphStructureUnavailable')} placeholder={props.run.text ? undefined : t('typeHere')} name={props.run.id} autocomplete="off" aria-label={props.label} aria-invalid={Boolean(error())} aria-describedby={error() || hint() ? descriptionId : undefined}
+      title={props.onMergeProtectedSectionParagraph ? '문단 시작에서 Backspace를 눌러 앞 문단과 합치거나, 글자 사이에서 Enter를 눌러 나눈 뒤 저장하세요.' : props.onSplitProtectedParagraph ? '글자 사이에서 Enter를 눌러 나누고 저장하세요.' : props.onStructure ? undefined : t('paragraphStructureUnavailable')} placeholder={props.run.text ? undefined : t('typeHere')} name={props.run.id} autocomplete="off" aria-label={props.label} aria-invalid={Boolean(error())} aria-describedby={error() || hint() ? descriptionId : undefined}
       class="docx-run cursor-text min-w-0 resize-none bg-transparent leading-[inherit]"
       style={{ ...runStyle(props.run), 'text-align': props.align }}
       classList={{ 'docx-run-wide': props.fullWidth }}
@@ -327,6 +334,7 @@ function RunField(props: { onComposition: (active: boolean) => void; onHistory: 
           ? (event.key === 'ArrowUp' ? 'moveUp' : event.key === 'ArrowDown' ? 'moveDown' : undefined)
           : !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey
             ? event.key === 'Enter' ? 'split' : event.key === 'Backspace' ? 'mergeBackward' : event.key === 'Delete' ? 'mergeForward' : undefined : undefined;
+        if (action==='mergeBackward' && mergeAtStart(field)) { event.preventDefault(); return; }
         if (action==='split' && props.onSplitProtectedParagraph) { event.preventDefault(); splitProtectedParagraph(field); return; }
         if (action && props.onStructure?.(action, field.selectionStart, field.selectionEnd)) { event.preventDefault(); return; }
         if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); setHint(source('paragraphStructureUnavailable')); return; }
@@ -345,6 +353,7 @@ function RunField(props: { onComposition: (active: boolean) => void; onHistory: 
       onBeforeInput={(event) => {
         if (composing() || event.isComposing || props.saving || !event.cancelable) return;
         if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') { event.preventDefault(); props.onHistory(event.inputType === 'historyUndo' ? 'undo' : 'redo'); return; }
+        if (event.inputType==='deleteContentBackward' && mergeAtStart(event.currentTarget)) { event.preventDefault(); return; }
         const lineBreak = event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak' && !softBreak;
         softBreak = false;
         if (!lineBreak) return;

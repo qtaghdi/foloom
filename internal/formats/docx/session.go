@@ -687,7 +687,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, updated...)
 			continue
 		}
-		if op.Type == "split_note_paragraph" || op.Type == "split_section_paragraph" || op.Type == "split_layout_paragraph" {
+		if op.Type == "split_note_paragraph" || op.Type == "split_section_paragraph" || op.Type == "split_layout_paragraph" || op.Type == "merge_section_paragraph" {
 			if len(input.Operations) != 1 || op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil {
@@ -702,13 +702,15 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 					return nil, inspectErr
 				}
 				edit, err = splitNoteParagraph(s.pkg.document, noteTargets[op.TargetID], op, usedParagraphIDs(root))
-			case "split_section_paragraph", "split_layout_paragraph":
+			case "split_section_paragraph", "split_layout_paragraph", "merge_section_paragraph":
 				_, styledTargets, _, inspectErr := inspectDocument(root, s.id, s.revision, s.pkg.styles)
 				if inspectErr != nil {
 					return nil, inspectErr
 				}
 				if op.Type == "split_section_paragraph" {
 					edit, err = splitSectionEndingParagraph(s.pkg.document, styledTargets[op.TargetID], op, usedParagraphIDs(root))
+				} else if op.Type == "merge_section_paragraph" {
+					edit, err = mergeSectionParagraph(s.pkg.document, styledTargets[op.TargetID], op)
 				} else {
 					edit, err = splitLayoutParagraph(s.pkg.document, styledTargets[op.TargetID], op, usedParagraphIDs(root))
 				}

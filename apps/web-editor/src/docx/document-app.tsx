@@ -112,7 +112,7 @@ export function DocumentApp() {
       if (current) document.getElementById(`docx-paragraph-${current.key}`)?.focus();
     });
   };
-  const paragraphSplitPending = () => { state().snapshot; draftVersion(); return controller.pendingParagraphSplit(); };
+  const paragraphSplitPending = () => { state().snapshot; draftVersion(); return controller.pendingProtectedParagraphEdit(); };
   const standalonePending = () => { state().snapshot; draftVersion(); return controller.pendingStandalone(); };
   const documentLinks = createMemo(() => {
     const snapshot = state().snapshot;
@@ -563,6 +563,11 @@ export function DocumentApp() {
           onRange={(selection, text, inline) => { const changed = controller.replaceSelection(selection, text, inline); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onDelete={(selection, direction, word) => { const changed = controller.deleteSelection(selection, direction, word); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onComposition={active => controller.composition(active)} onRefresh={selection => controller.refreshSelection(selection)} selectionText={selection => controller.selectionText(selection)}
+          onMergeProtectedSectionParagraph={run => {
+            const staged = controller.mergeProtectedSectionParagraph(run);
+            if (staged) setDraftVersion(v => v + 1);
+            return staged;
+          }}
           onSplitProtectedParagraph={(run, offset) => {
             const staged = controller.splitProtectedParagraph(run, offset);
             if (staged) setDraftVersion(v => v + 1);

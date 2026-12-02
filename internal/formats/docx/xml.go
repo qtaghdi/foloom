@@ -171,6 +171,7 @@ type target struct {
 	splitNoteParagraph      bool
 	splitSectionParagraph   bool
 	splitLayoutParagraph    bool
+	mergeSectionPrevious    *node
 	leadingSplitPageBreak   bool
 	inheritedSplitPageBreak bool
 	picturePlacement        string
@@ -800,6 +801,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			return nil, nil, false, fmt.Errorf("DOCX inspection structure limit exceeded")
 		}
 	}
+	markSectionParagraphMerges(root, bodyParagraphs, targets)
 	markTrackableParagraphBreaks(root, bodyParagraphs, targets)
 	markParagraphBreakRevisions(root, bodyParagraphs, protected, targets)
 	markBookmarkParagraphs(root, bodyParagraphs, protected, targets)

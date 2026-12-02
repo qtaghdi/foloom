@@ -942,6 +942,13 @@ HTTP·MCP에서는 경계 문단 ID로 `update_boundary`의 `remove_section`을 
 HTTP·MCP의 `split_section_paragraph`에는 읽은 텍스트 구간 ID와 원문
 `expectedText`, 분리점 앞까지의 원문 `text`를 한 작업으로 보냅니다.
 
+같은 구역의 바로 앞 문단과 문단 서식이 맞으면, 구역 끝 문단의 첫 텍스트
+구간 처음에서 Backspace를 누른 뒤 저장해 두 문단을 합칠 수 있습니다.
+왼쪽 문단 ID, 전체 run과 구역 속성을 보존하며 저장 후 커서가 접합 위치로
+돌아갑니다. HTTP·MCP의 `merge_section_paragraph`에는 오른쪽 문단의 첫
+run ID와 현재 구간의 `expectedText`를 보냅니다. 앞 문단의 서식, 쪽 나눔,
+목록이나 참조가 합치기를 막으면 기존 문서는 그대로 유지됩니다.
+
 ### 쪽·단 나눔이 있는 문단 나누기
 
 단순한 본문에서 한 텍스트 구간 뒤에 별도 run의 쪽 또는 단 나눔이 있으면
