@@ -197,10 +197,9 @@ export type ConditionalOperation =
   | { type: 'delete_conditional_format'; sheet: string; range: string; rulePriority: number };
 export type RefreshPivotOperation = { type: 'refresh_pivot'; sheet: string };
 export type PivotFields = { rows: number; columns: number; values: number; filter?: number; aggregate: 'sum' | 'count' };
-export type PivotReport = { id: string; revision: number; sourceSheet: string; sourceRange: string; fields: string[]; pivot: PivotFields & { outputSheet: string } };
+export type PivotReport = { id: string; revision: number; sourceSheet: string; sourceRange: string; sourceTable?: string; fields: string[]; pivot: PivotFields & { outputSheet: string } };
 export type ConfigurePivotOperation = { type: 'configure_pivot'; sheet: string; pivot: PivotFields };
-export type CreatePivotOperation = { type: 'create_pivot'; sheet: string; range: string;
-  pivot: PivotFields & { outputSheet: string } };
+export type CreatePivotOperation = { type: 'create_pivot'; sheet: string; pivot: PivotFields & { outputSheet: string } } & ({ range: string } | { tableName: string });
 export type ChartSource = { nameCell?: string; categoryRange: string; valueRange: string };
 export type WorkbookChartOperation =
   | { type: 'add_chart'; sheet: string; cell: string; title?: string; chart: { kind: 'col' | 'line' | 'pie'; series: ChartSource[] } }

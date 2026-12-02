@@ -26,6 +26,7 @@ type SlideStructureEdit struct {
 	Delete           int                     `json:"delete,omitempty"`
 	Layout           int                     `json:"layout,omitempty" jsonschema:"Optional layout ID from the existing document revision when appending"`
 	ThemeAccent      *ThemeAccentChange      `json:"themeAccent,omitempty" jsonschema:"Change a direct accent color for an exclusively registered theme"`
+	MasterText       *MasterTextChange       `json:"masterText,omitempty" jsonschema:"Change a registered master common text box run"`
 	MasterTitleFont  *MasterTitleFontChange  `json:"masterTitleFont,omitempty" jsonschema:"Change a registered master default Latin title family"`
 	MasterBackground *MasterBackgroundChange `json:"masterBackground,omitempty" jsonschema:"Change an eligible slide master background shared by its inheriting slides"`
 	ChangeLayout     *SlideLayoutChange      `json:"changeLayout,omitempty" jsonschema:"Apply another registered layout from the same master to a supported slide"`
@@ -78,6 +79,13 @@ type structureReference struct {
 }
 
 func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, error) {
+	if edit.MasterText != nil {
+		if edit.Append || edit.Delete != 0 || edit.Layout != 0 || edit.ChangeLayout != nil || edit.MasterBackground != nil ||
+			edit.ThemeAccent != nil || edit.MasterTitleFont != nil {
+			return nil, fmt.Errorf("마스터 공통 텍스트 변경을 독립적으로 지정하세요")
+		}
+		return applyMasterText(data, *edit.MasterText)
+	}
 	if edit.MasterTitleFont != nil {
 		if edit.Append || edit.Delete != 0 || edit.Layout != 0 || edit.ChangeLayout != nil || edit.MasterBackground != nil || edit.ThemeAccent != nil {
 			return nil, fmt.Errorf("마스터 제목 글꼴 변경을 독립적으로 지정하세요")
@@ -253,11 +261,13 @@ func (s *slideStructure) planAppend(choice int) (structureParts, error) {
 		return structureParts{}, fmt.Errorf("PPTX 슬라이드 개수 한도에 도달했습니다")
 	}
 	var layout string
+	var placeholders []slidePlaceholder
 	if choice > 0 {
 		if choice > len(s.layouts) {
 			return structureParts{}, fmt.Errorf("현재 프레젠테이션의 레이아웃을 선택하세요")
 		}
-		layout = s.layouts[choice-1].part
+		selected := s.layouts[choice-1]
+		layout, placeholders = selected.part, selected.placeholders
 		if err := validateStructureRoot(s.parts[layout], "sldLayout"); err != nil {
 			return structureParts{}, err
 		}
@@ -280,6 +290,9 @@ func (s *slideStructure) planAppend(choice int) (structureParts, error) {
 	body, err := starterSlideXML(s.presentation)
 	if err != nil {
 		return structureParts{}, err
+	}
+	if len(placeholders) > 0 {
+		body = slideWithNativePlaceholders(placeholders)
 	}
 	presentationAt := s.slideIDs[len(s.slideIDs)-1].end
 	relElement := fmt.Sprintf(`<Relationship xmlns="%s" Id="%s" Type="%s/slide" Target="%s"/>`,

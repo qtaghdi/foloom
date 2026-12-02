@@ -27,7 +27,7 @@ func (s *Session) validateOperation(op Operation) error {
 	if op.TableSort != nil && op.Type != "sort_table" {
 		return fmt.Errorf("sort payload does not match operation")
 	}
-	if (op.TableName != "" || op.TableAutoFilter != nil || op.TableFilter != nil) && op.Type != "create_table" && !isTableFilterOperation(op.Type) && !isTableManagementOperation(op.Type) {
+	if (op.TableName != "" || op.TableAutoFilter != nil || op.TableFilter != nil) && op.Type != "create_table" && op.Type != "create_pivot" && !isTableFilterOperation(op.Type) && !isTableManagementOperation(op.Type) {
 		return fmt.Errorf("table payload does not match operation")
 	}
 	if isWorksheetOperation(op.Type) {
@@ -55,6 +55,12 @@ func (s *Session) validateOperation(op Operation) error {
 		return validateConditionalOperation(op)
 	}
 	if op.Type == "create_pivot" {
+		if op.TableAutoFilter != nil || op.TableFilter != nil || (op.Range != "") == (op.TableName != "") {
+			return fmt.Errorf("choose either one fixed source range or one native table")
+		}
+		if op.TableName != "" {
+			return s.validatePivotTarget(op)
+		}
 		return s.validatePivot(op)
 	}
 	if op.Type == "configure_pivot" {

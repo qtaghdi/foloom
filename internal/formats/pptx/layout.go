@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -27,8 +28,10 @@ type registeredLayout struct {
 	masterPart        string
 	masterColor       string
 	masterTitleFamily string
+	masterTexts       []masterTextRecord
 	themePart         string
 	themeAccents      map[string]themeAccentValue
+	placeholders      []slidePlaceholder
 }
 
 type layoutRef struct {
@@ -137,6 +140,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		}
 		masterColor, _ := masterBackgroundValue(masterXML)
 		masterTitleFamily, _ := readMasterTitleFont(masterXML)
+		masterTexts := readMasterTexts(masterXML, masterIndex+1)
 		masterRels, err := readRels(partRelationshipsName(master))
 		if err != nil {
 			continue
@@ -176,7 +180,8 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 				Canvas            []previewCanvas           `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
 				ColorMapOverrides []previewColorMapOverride `xml:"http://schemas.openxmlformats.org/presentationml/2006/main clrMapOvr"`
 			}
-			if read(target, &layout) == nil {
+			layoutXML := read(target, &layout)
+			if layoutXML == nil {
 				continue
 			}
 			relations, err := readRels(partRelationshipsName(target))
@@ -207,9 +212,13 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			if !usesMasterColors(layout.ColorMapOverrides) {
 				layoutColors = nil
 			}
+			placeholders, placeholdersOK := readSlidePlaceholders(layoutXML, "sldLayout")
+			if !placeholdersOK {
+				placeholders = nil
+			}
 			layouts = append(layouts, registeredLayout{SlideLayout: SlideLayout{
 				ID: len(layouts) + 1, Name: name, Type: kind, Master: masterIndex + 1,
-			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor, masterTitleFamily: masterTitleFamily, themePart: themePath, themeAccents: editableAccents})
+			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor, masterTitleFamily: masterTitleFamily, masterTexts: masterTexts, themePart: themePath, themeAccents: editableAccents, placeholders: placeholders})
 		}
 	}
 	return layouts
@@ -221,7 +230,7 @@ type SlideLayoutChange struct {
 	Layout   int `json:"layout" jsonschema:"ID of the new layout from the same master"`
 }
 
-func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, slide *slidePart, budget *uint64, editable bool, background flatBackground) {
+func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, slide *slidePart, budget *uint64, editable bool, background flatBackground, placeholders []slidePlaceholder) {
 	part := parts[partRelationshipsName(slide.name)]
 	if part == nil || part.UncompressedSize64 > *budget {
 		return
@@ -247,16 +256,16 @@ func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, sli
 		if slide.background == "" && background.masterMapping {
 			slide.background = layout.colors[selected.scheme]
 		}
-		if !editable {
+		if !editable || !matchesSlidePlaceholders(layout, placeholders) {
 			return
 		}
 		slide.layoutID = layout.ID
 		for _, next := range layouts {
-			if next.Master == layout.Master && next.ID != layout.ID {
-				slide.canChangeLayout = true
-				break
+			if next.Master == layout.Master && next.ID != layout.ID && matchesSlidePlaceholders(next, placeholders) {
+				slide.compatibleLayouts = append(slide.compatibleLayouts, next.ID)
 			}
 		}
+		slide.canChangeLayout = len(slide.compatibleLayouts) > 0
 		return
 	}
 }
@@ -277,9 +286,9 @@ func slideLayoutCandidate(data []byte, change SlideLayoutChange) ([]byte, error)
 	if change.Layout == slide.layoutID {
 		return nil, nil
 	}
-	next, old := metadata.layouts[change.Layout-1], metadata.layouts[slide.layoutID-1]
-	if next.Master != old.Master {
-		return nil, fmt.Errorf("같은 마스터의 레이아웃만 선택할 수 있습니다")
+	next := metadata.layouts[change.Layout-1]
+	if !slices.Contains(slide.compatibleLayouts, next.ID) {
+		return nil, fmt.Errorf("현재 자리 표시자와 호환되는 같은 마스터의 레이아웃을 선택하세요")
 	}
 	relsName := partRelationshipsName(slide.name)
 	parts := make(map[string]*zip.File, len(archive.File))

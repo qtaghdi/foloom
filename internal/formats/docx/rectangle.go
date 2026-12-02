@@ -54,6 +54,10 @@ func inspectInlineRectangle(inline, graphic *node) *inlineRectangleInfo {
 	if inline == nil || inline.name.Local != "inline" {
 		return nil
 	}
+	return inspectBasicRectangle(inline, graphic)
+}
+
+func inspectBasicRectangle(inline, graphic *node) *inlineRectangleInfo {
 	shape := singlePayload(graphic)
 	if shape == nil || shape.name.Space != shapeWordNS || shape.name.Local != "wsp" || len(shape.children) != 3 {
 		return nil

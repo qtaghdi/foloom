@@ -17,6 +17,8 @@ import './presentation-desk.css';
 const rgb = z.string().regex(/^#[0-9A-F]{6}$/);
 const literalTitleFamily = z.string().refine(value =>
   [...value].length <= 64 && value.trim() === value && /^[\p{L}\p{Nd} -]+$/u.test(value));
+const masterTextValue = z.string().refine(value => [...value].length <= 256 &&
+  ![...value].some(ch => ch !== '\t' && (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) === 0xFFFE || ch.charCodeAt(0) === 0xFFFF)));
 const titleFamily = z.union([literalTitleFamily, z.enum(['+mj-lt', '+mn-lt'])]);
 const themeSlot = z.enum(['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6']);
 const snapshotSchema = z.object({
@@ -30,12 +32,14 @@ const snapshotSchema = z.object({
     type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
   masterBackgrounds: z.array(z.object({ master: z.number().int().positive(), color: rgb })).max(24).default([]),
   masterTitleFonts: z.array(z.object({ master: z.number().int().positive(), family: titleFamily })).max(24).default([]),
+  masterTexts: z.array(z.object({ master: z.number().int().positive(), id: z.number().int().positive(),
+    name: z.string().optional(), text: masterTextValue })).max(576).default([]),
   themeAccents: z.array(z.object({ theme: z.number().int().positive(), slot: themeSlot, color: rgb })).max(144).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
   slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), groupedObjects: z.array(objectSchema).optional(),
     notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional(),
     background: rgb.optional(),
-    layout: z.number().int().positive().optional(), canChangeLayout: z.boolean().optional() })),
+    layout: z.number().int().positive().optional(), canChangeLayout: z.boolean().optional(), compatibleLayouts: z.array(z.number().int().positive()).max(127).default([]) })),
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
@@ -46,6 +50,7 @@ type StructureEdit = { structure: { append: true; layout?: number } | { delete: 
   { changeLayout: { slide: number; expected: number; layout: number } } |
   { masterBackground: { master: number; expected: string; color: string } } |
   { masterTitleFont: { master: number; expected: string; family: string } } |
+  { masterText: { master: number; id: number; expectedText: string; text: string } } |
   { themeAccent: { theme: number; slot: z.infer<typeof themeSlot>; expected: string; color: string } } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
@@ -262,7 +267,7 @@ function PresentationEditor() {
   const changeCurrentLayout = async (layout: number) => {
     const base = snapshot(), selected = slide();
     if (!base || !selected?.canChangeLayout || !selected.layout || !Number.isInteger(layout) ||
-      layout === selected.layout || base.readOnly || busy() || dirty()) return;
+      !selected.compatibleLayouts.includes(layout) || base.readOnly || busy() || dirty()) return;
     await commit(base, { operations: [{ structure: {
       changeLayout: { slide: selected.number, expected: selected.layout, layout },
     } }] }, selected.number);
@@ -287,6 +292,19 @@ function PresentationEditor() {
     }
     await commit(base, { operations: [{ structure: {
       masterTitleFont: { master, expected: title.family, family },
+    } }] }, currentSlide());
+  };
+
+  const changeMasterText = async (master: number, id: number, text: string) => {
+    const base = snapshot();
+    const entry = base?.masterTexts.find(item => item.master === master && item.id === id);
+    if (!base || !entry || base.readOnly || busy() || dirty() || entry.text === text) return;
+    if (!masterTextValue.safeParse(text).success) {
+      setError(t('slideMasterTextInvalid'));
+      return;
+    }
+    await commit(base, { operations: [{ structure: {
+      masterText: { master, id, expectedText: entry.text, text },
     } }] }, currentSlide());
   };
 
@@ -372,7 +390,7 @@ function PresentationEditor() {
                 <button type="button" class={button} disabled={busy() || !slideOrder().length || dirty()} onClick={() => void changeStructure('append')}>{t('slideAdd')}</button>
               </Show>
             </div>
-            <Show when={!deck().readOnly && deck().layouts.length > 1}>
+            <Show when={!deck().readOnly && deck().layouts.length > 0}>
               <label class="mb-2 grid gap-1 text-xs">{t('slideAddLayout')}
                 <select aria-label={t('slideAddLayout')} class="min-h-9 min-w-0 rounded-md border border-slate-300 bg-white px-2"
                   disabled={busy() || dirty()}
@@ -426,7 +444,7 @@ function PresentationEditor() {
                   <label class="grid gap-1 text-sm">{t('slideCurrentLayout')}
                     <select name="layout" class="min-h-9 max-w-full rounded-md border border-slate-300 bg-white px-2"
                       disabled={busy() || dirty()} value={eligible.layout}>
-                      <For each={deck().layouts.filter(layout => layout.master === deck().layouts.find(item => item.id === eligible.layout)?.master)}>{layout =>
+                      <For each={deck().layouts.filter(layout => layout.id === eligible.layout || eligible.compatibleLayouts.includes(layout.id))}>{layout =>
                         <option value={layout.id}>{layout.name || layout.type || t('slideAddLayoutUnnamed', { number: layout.id })}</option>
                       }</For>
                     </select>
@@ -470,6 +488,27 @@ function PresentationEditor() {
                           value={item().family} disabled={busy() || dirty()} required/>
                       </label>
                       <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideMasterTitleFontApply')}</button>
+                    </form>
+                  )}</Index>
+                </details>
+              </Show>
+              <Show when={!deck().readOnly && deck().masterTexts.length > 0}>
+                <details class="mt-3 rounded-md border border-slate-200 p-3 text-sm">
+                  <summary class="cursor-pointer font-medium">{t('slideMasterText')}</summary>
+                  <p class="my-2 text-slate-600">{t('slideMasterTextHint')}</p>
+                  <Index each={deck().masterTexts}>{item => (
+                    <form class="mt-2 flex flex-wrap items-end gap-2" onSubmit={event => {
+                      event.preventDefault();
+                      const text = new FormData(event.currentTarget).get('text');
+                      if (typeof text === 'string') void changeMasterText(item().master, item().id, text);
+                    }}>
+                      <label class="grid min-w-0 flex-1 gap-1">
+                        {t('slideMasterTextBox', { master: item().master, id: item().id })}
+                        <Show when={item().name}><span class="truncate text-xs text-slate-600">{item().name}</span></Show>
+                        <input type="text" name="text" class="min-h-9 w-full rounded-md border border-slate-300 bg-white px-2"
+                          value={item().text} disabled={busy() || dirty()}/>
+                      </label>
+                      <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideMasterTextApply')}</button>
                     </form>
                   )}</Index>
                 </details>

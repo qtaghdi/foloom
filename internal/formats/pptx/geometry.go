@@ -48,6 +48,10 @@ type objectScan struct {
 }
 
 func scanSlideObjects(data []byte) ([]objectPart, error) {
+	return scanCanvasObjects(data, objectTreePath)
+}
+
+func scanCanvasObjects(data []byte, treePath [3]xml.Name) ([]objectPart, error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	var stack []xml.Name
 	var objects []objectPart
@@ -68,7 +72,7 @@ func scanSlideObjects(data []byte) ([]objectPart, error) {
 				return nil, fmt.Errorf("슬라이드 개체 구조가 너무 깊습니다")
 			}
 			stack = append(stack, item.Name)
-			if len(stack) == 4 && slices.Equal(stack[:3], objectTreePath[:]) && item.Name.Space == presentationNS {
+			if len(stack) == 4 && slices.Equal(stack[:3], treePath[:]) && item.Name.Space == presentationNS {
 				switch item.Name.Local {
 				case "sp":
 					current = &objectScan{properties: "nvSpPr"}

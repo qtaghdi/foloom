@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/qtaghdi/foloom/internal/formats/docx"
 	"github.com/qtaghdi/foloom/internal/formats/pptx"
 	"github.com/qtaghdi/foloom/internal/formats/xlsx"
 	"github.com/qtaghdi/foloom/internal/localoffice"
@@ -33,10 +34,15 @@ func (s *Server) printOfficePDF(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
-	presentation := r.URL.Path == "/api/pptx/print-pdf"
 	wantKind := "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-	if presentation {
+	render := xlsx.RenderPrintPDF
+	switch r.URL.Path {
+	case "/api/pptx/print-pdf":
 		wantKind = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+		render = pptx.RenderPrintPDF
+	case "/api/docx/print-pdf":
+		wantKind = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+		render = docx.RenderPrintPDF
 	}
 	if kind != wantKind {
 		writeError(w, http.StatusBadRequest, errors.New("select a document of the requested format"))
@@ -54,12 +60,7 @@ func (s *Server) printOfficePDF(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, plan)
 		return
 	}
-	var result []byte
-	if presentation {
-		result, err = pptx.RenderPrintPDF(r.Context(), content)
-	} else {
-		result, err = xlsx.RenderPrintPDF(r.Context(), content)
-	}
+	result, err := render(r.Context(), content)
 	switch {
 	case errors.Is(err, xlsx.ErrPrintUnsupported), errors.Is(err, localoffice.ErrUnsafe):
 		writeError(w, http.StatusUnprocessableEntity, err)
