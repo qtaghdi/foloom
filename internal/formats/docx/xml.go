@@ -683,9 +683,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		return out
 	}
 	var captionRange map[*node]bool
+	var captionBookmarks map[*node]bool
 	captionReady, captionRangesValid := false, false
 	if body.has("tbl") && !body.has("permStart") && !body.has("permEnd") {
-		captionRange, captionRangesValid = bodyRangeBlocks(body)
+		captionBookmarks = figureBookmarkMarkers(root)
+		captionRange, captionRangesValid = bodyRangeBlocksExcept(body, captionBookmarks)
 		if captionRangesValid {
 			_, err := documentTableCaptionFields(body)
 			captionReady = err == nil
@@ -751,7 +753,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			if !allowed {
 				unsupported = true
 			}
-			cellCaptions := allowed && block.TableEditable && captionRangesValid && !captionRange[child] && !child.has("tblpPr")
+			captionGrid := block.TableEditable
+			if !captionGrid && len(captionBookmarks) != 0 {
+				_, captionGrid = simpleTableExceptCaptionBookmarks(child, captionBookmarks)
+			}
+			cellCaptions := allowed && captionGrid && captionRangesValid && !captionRange[child] && !child.has("tblpPr")
 			for _, row := range child.children {
 				if !row.is("tr") {
 					continue

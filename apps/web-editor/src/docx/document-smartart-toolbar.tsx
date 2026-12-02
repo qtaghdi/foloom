@@ -101,7 +101,7 @@ export function DocumentSmartArtStructureToolbar(props: {
       const process = run.object?.smartArt;
       const deleteEditable = run.object?.deleteEditable;
       return process&&(process.processEdit||deleteEditable)
-        ? [{id:run.id, items:process.items, actions:process.processEdit, deleteEditable}] : [];
+        ? [{id:run.id, items:process.items, actions:process.processEdit, deleteEditable, moveUp:run.object?.moveSmartArtUp, moveDown:run.object?.moveSmartArtDown}] : [];
     }) : []) ?? [];
   const selected = () => processes().find(process=>process.id===selectedID());
   const submit = (action:'append'|'delete_last', label?:string) => {
@@ -114,6 +114,13 @@ export function DocumentSmartArtStructureToolbar(props: {
     if(action==='delete_last'&&!target.actions?.deleteLast) return;
     const accepted=props.onApply({type:'update_smartart_structure',targetId:target.id,smartArtStructure:{action,expectedLast,label}});
     setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+  };
+  const movePlacement = (direction:'up'|'down') => {
+    const target = selected();
+    if (props.disabled || !target || !(direction==='up'?target.moveUp:target.moveDown)) return;
+    const type = direction==='up'?'move_smartart_up':'move_smartart_down';
+    const accepted = props.onApply({type, targetId:target.id});
+    setError(accepted ? '' : '다른 초안을 먼저 저장하거나 실행 취소하세요.');
   };
   const deletePlacement = () => {
     const target = selected();
@@ -149,6 +156,10 @@ export function DocumentSmartArtStructureToolbar(props: {
             </Show>
             <button type="button" class={buttonClass} disabled={props.disabled||!process.actions?.deleteLast}
               onClick={()=>submit('delete_last')}>마지막 단계 삭제</button>
+            <Show when={process.moveUp || process.moveDown}>
+              <button type="button" class={buttonClass} disabled={props.disabled||!process.moveUp} onClick={()=>movePlacement('up')}>SmartArt 위로 이동</button>
+              <button type="button" class={buttonClass} disabled={props.disabled||!process.moveDown} onClick={()=>movePlacement('down')}>SmartArt 아래로 이동</button>
+            </Show>
             <Show when={process.deleteEditable}>
               <button type="button" class={buttonClass} disabled={props.disabled} onClick={deletePlacement}>SmartArt 개체 삭제</button>
             </Show>

@@ -365,6 +365,7 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 		return bookmarks
 	}
 	index := readBookmarks(root)
+	captionMarkers, cellFigureNumbers := projectedCellFigureBookmarks(&index, p.document)
 	names := map[string]string{}
 	referenceTexts := map[string]string{}
 	numberTexts := map[string]string{}
@@ -376,6 +377,34 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 		block := &blocks[blockIndex]
 		blockIndex++
 		if block.Paragraph == nil {
+			if len(cellFigureNumbers) == 0 {
+				continue
+			}
+			if grid, ok := simpleTableExceptCaptionBookmarks(child, captionMarkers); ok {
+				for rowIndex, row := range grid.cells {
+					for cellIndex, cell := range row {
+						paragraphIndex := 0
+						for _, paragraph := range cell.children {
+							if !paragraph.is("p") {
+								continue
+							}
+							view := block.Rows[rowIndex].Cells[cellIndex].Paragraphs[paragraphIndex]
+							paragraphIndex++
+							for _, marker := range paragraph.children {
+								number := cellFigureNumbers[marker]
+								if number == nil || len(bookmarks) >= 500 {
+									continue
+								}
+								name := marker.attr("name")
+								key := strings.ToLower(name)
+								names[key] = name
+								referenceTexts[key] = number.text.String()
+								bookmarks = append(bookmarks, BookmarkInfo{Name: name, ParagraphID: view.ID, Figure: true})
+							}
+						}
+					}
+				}
+			}
 			continue
 		}
 		for _, marker := range child.children {

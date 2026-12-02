@@ -1003,7 +1003,7 @@ func TestTableCellPictureCaptionKeepsFigureOrderAndNeighbors(t *testing.T) {
 	firstCell := v.Blocks[0].Rows[0].Cells[0]
 	if len(firstCell.Paragraphs) != 2 || firstCell.Paragraphs[1].Runs[1].Text != "1" ||
 		v.Blocks[2].Paragraph.Runs[1].Text != "2" || v.Blocks[3].Paragraph.Runs[1].Text != "2" ||
-		picture.Picture.Caption != "Cell figure" || picture.Picture.CaptionEditable || picture.Picture.CaptionReference ||
+		picture.Picture.Caption != "Cell figure" || picture.Picture.CaptionEditable || !picture.Picture.CaptionReference ||
 		!picture.Picture.DeleteProtected || !v.Blocks[0].TableFigureOrderProtected ||
 		!bytes.Contains(s.pkg.document, []byte(cellNeighbor)) {
 		t.Fatal("saved figure order, neighboring cell or capability changed", picture)

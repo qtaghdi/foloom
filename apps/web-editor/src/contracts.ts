@@ -64,6 +64,7 @@ export interface WorkbookRange {
 }
 
 export interface DataValidation {
+  rangeList?: { sheet: string; range: string; options: string[] };
   namedList?: { name: string; sheet: string; range: string; options: string[] };
   range: string;
   type: string;

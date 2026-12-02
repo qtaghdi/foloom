@@ -21,8 +21,8 @@ var ErrDataValidation = errors.New("data validation rejected")
 
 type ValidationRule struct {
 	Type        string   `json:"type" jsonschema:"list, whole, or decimal"`
-	SourceName  string   `json:"sourceName,omitempty" jsonschema:"Existing workbook-scoped name referring to one local absolute column"`
-	SourceRange string   `json:"sourceRange,omitempty" jsonschema:"Same-sheet absolute single-column source for a dropdown"`
+	SourceName  string   `json:"sourceName,omitempty" jsonschema:"Existing workbook-scoped name referring to one absolute local row or column"`
+	SourceRange string   `json:"sourceRange,omitempty" jsonschema:"Same-sheet absolute row or column source for a dropdown"`
 	Options     []string `json:"options,omitempty" jsonschema:"Literal allowed values for a dropdown"`
 	Operator    string   `json:"operator,omitempty" jsonschema:"between, notBetween, equal, notEqual, greaterThan, greaterThanOrEqual, lessThan, or lessThanOrEqual"`
 	Minimum     *float64 `json:"minimum,omitempty" jsonschema:"First numeric operand; required for numeric rules"`
@@ -70,8 +70,8 @@ func (r ValidationRule) validate() error {
 		}
 		if r.SourceRange != "" {
 			source, err := validationRef(r.SourceRange)
-			if err != nil || !simpleRuleRange.MatchString(r.SourceRange) || source.c1 != source.c2 || source.r2-source.r1 >= 100 {
-				return fmt.Errorf("%w: dropdown source must be one column of up to 100 local cells", ErrDataValidation)
+			if err != nil || !simpleRuleRange.MatchString(r.SourceRange) || source.dropdownSourceLength() == 0 {
+				return fmt.Errorf("%w: dropdown source must be one row or column of up to 100 local cells", ErrDataValidation)
 			}
 			return nil
 		}
@@ -131,6 +131,14 @@ func canonicalValidationRef(rect validationRect) string {
 
 func (r validationRect) intersects(other validationRect) bool {
 	return r.c1 <= other.c2 && r.c2 >= other.c1 && r.r1 <= other.r2 && r.r2 >= other.r1
+}
+
+func (r validationRect) dropdownSourceLength() int {
+	columns, rows := r.c2-r.c1+1, r.r2-r.r1+1
+	if columns > 1 && rows > 1 || columns*rows > 100 {
+		return 0
+	}
+	return columns * rows
 }
 
 func (s *Session) replaceValidationRule(content []byte, op Operation) ([]byte, error) {
@@ -685,9 +693,14 @@ func (s *Session) activeValidationRules(sheet string, names map[string]namedVali
 var errRangeListCellUnsupported = errors.New("dropdown source cell is unsupported")
 
 func (s *Session) readRuleSource(sheet string, source validationRect, changes map[string]CellChange) ([]string, error) {
-	values := make([]string, 0, source.r2-source.r1+1)
-	for row := source.r1; row <= source.r2; row++ {
-		cell, _ := excelize.CoordinatesToCellName(source.c1, row)
+	length := source.dropdownSourceLength()
+	if length == 0 {
+		return nil, errRangeListCellUnsupported
+	}
+	width := source.c2 - source.c1 + 1
+	values := make([]string, 0, length)
+	for offset := range length {
+		cell, _ := excelize.CoordinatesToCellName(source.c1+offset%width, source.r1+offset/width)
 		var value string
 		if change, changed := changes[cell]; changed {
 			if change.Formula != "" {

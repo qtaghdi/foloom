@@ -310,7 +310,11 @@ func (p *documentPackage) projectSmartArt(blocks []Block, targets map[string]tar
 				}
 				sort.Ints(copy.EditableItems)
 				if process := model.processWithLabels(labels); process != nil {
-					run.Object.DeleteEditable = p.deletableSmartArtPlacement(targets[run.ID], process)
+					target := targets[run.ID]
+					run.Object.DeleteEditable = p.deletableSmartArtPlacement(target, process)
+					if run.Object.DeleteEditable {
+						run.Object.MoveSmartArtUp, run.Object.MoveSmartArtDown = target.moveUp != nil, target.moveDown != nil
+					}
 					count := len(process.steps)
 					appendStep, deleteLast := process.canResize(count+1), process.canResize(count-1)
 					if appendStep || deleteLast {

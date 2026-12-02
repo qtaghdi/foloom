@@ -9,13 +9,20 @@ import (
 const figureBookmarkPrefix = "FoloomFigure"
 
 func isFigureBookmarkPair(start, end *node) bool {
+	return localFigureBookmarkPair(start, end) && start.attr("name") == figureBookmarkPrefix+start.attr("id")
+}
+
+func localFigureBookmarkPair(start, end *node) bool {
 	if !start.is("bookmarkStart") || !end.is("bookmarkEnd") || len(start.children) != 0 || len(end.children) != 0 ||
 		strings.TrimSpace(start.text.String()) != "" || strings.TrimSpace(end.text.String()) != "" {
 		return false
 	}
 	id := start.attr("id")
-	number, err := strconv.ParseInt(id, 10, 32)
-	if err != nil || number < 1 || end.attr("id") != id || start.attr("name") != figureBookmarkPrefix+id {
+	idNumber, err := strconv.ParseInt(id, 10, 32)
+	suffix, named := strings.CutPrefix(start.attr("name"), figureBookmarkPrefix)
+	number, nameErr := strconv.ParseInt(suffix, 10, 32)
+	if err != nil || idNumber < 0 || end.attr("id") != id || !named || nameErr != nil ||
+		number < 1 || strconv.FormatInt(number, 10) != suffix {
 		return false
 	}
 	for _, marker := range []*node{start, end} {
@@ -29,9 +36,70 @@ func isFigureBookmarkPair(start, end *node) bool {
 	return true
 }
 
-func bookmarkedFigureNumber(index *bookmarkIndex, marker *node, data []byte) *node {
-	if marker == nil || !marker.parent.is("p") || !marker.parent.parent.is("body") || !index.safeStart(marker) {
+// Writer may expand SEQ into separate runs and assign new marker IDs. Its
+// cached number remains available for navigation without editing the field.
+func writerCellFigureNumber(marker *node, data []byte) *node {
+	p := marker.parent
+	runs := tocParagraphRuns(p)
+	if len(runs) != 9 || runs[1] != marker || !localFigureBookmarkPair(marker, runs[7]) ||
+		strings.Contains(string(data[p.start:p.end]), "<!--") {
 		return nil
+	}
+	prefix, code := singleFieldRun(runs[0], "t"), singleFieldRun(runs[3], "instrText")
+	value, label := singleFieldRun(runs[5], "t"), singleFieldRun(runs[8], "t")
+	if prefix == nil || code == nil || value == nil || label == nil ||
+		prefix.text.String() != "그림 " || !strings.HasPrefix(label.text.String(), ". ") ||
+		!supportedFigureSequence(code.text.String()) || !tocFieldMarker(runs[2], "begin") ||
+		!tocFieldMarker(runs[4], "separate") || !tocFieldMarker(runs[6], "end") {
+		return nil
+	}
+	for _, item := range []*node{prefix, code, value, label} {
+		if !plainTextAttributes(item) {
+			return nil
+		}
+	}
+	number, err := strconv.ParseInt(value.text.String(), 10, 32)
+	if err != nil || number < 1 {
+		return nil
+	}
+	return value
+}
+
+func projectedCellFigureBookmarks(index *bookmarkIndex, data []byte) (map[*node]bool, map[*node]*node) {
+	markers := map[*node]bool{}
+	numbers := map[*node]*node{}
+	for _, starts := range index.starts {
+		if len(starts) != 1 {
+			continue
+		}
+		start := starts[0]
+		if !start.parent.is("p") || !start.parent.parent.is("tc") || pictureCaptionBody(start.parent) == nil ||
+			!index.safeStart(start) {
+			continue
+		}
+		value := bookmarkedFigureNumber(index, start, data)
+		if value == nil {
+			value = writerCellFigureNumber(start, data)
+		}
+		if value != nil {
+			numbers[start] = value
+			markers[start] = true
+			markers[index.ends[start.attr("id")][0]] = true
+		}
+	}
+	return markers, numbers
+}
+
+func bookmarkedFigureNumber(index *bookmarkIndex, marker *node, data []byte) *node {
+	if marker == nil || !marker.parent.is("p") || pictureCaptionBody(marker.parent) == nil || !index.safeStart(marker) {
+		return nil
+	}
+	if marker.parent.parent.is("tc") {
+		caption := readFigureCaption(marker.parent, data)
+		if caption.bookmark != marker {
+			return nil
+		}
+		return caption.number
 	}
 	children := marker.parent.children
 	for i, child := range children {
@@ -64,7 +132,8 @@ func (p *documentPackage) insertFigureReference(destination, picture target, edi
 		edit.FigureID == "" || edit.NewBookmark != "" || edit.Bookmark != "" || edit.Text != "" || edit.URL != "" {
 		return nil, fmt.Errorf("DOCX figure reference requires an editable body paragraph and a current picture")
 	}
-	if picture.kind != "picture" || picture.run == nil || !picture.paragraph.parent.is("body") {
+	if picture.kind != "picture" || picture.run == nil ||
+		(!picture.paragraph.parent.is("body") && !picture.pictureCellCaption) {
 		return nil, fmt.Errorf("DOCX figure reference requires an inline picture")
 	}
 	info, relation := inlinePictureInfo(picture.run)
@@ -79,7 +148,7 @@ func (p *documentPackage) insertFigureReference(destination, picture target, edi
 		return nil, fmt.Errorf("DOCX figure reference requires an adjacent numbered caption")
 	}
 	caption := readFigureCaption(next, p.document)
-	if _, err := documentFigureFields(picture.paragraph.parent); err != nil {
+	if _, err := documentFigureFields(pictureCaptionBody(picture.paragraph)); err != nil {
 		return nil, err
 	}
 	if caption.number == nil {
@@ -172,12 +241,20 @@ func figureBookmarkMarkers(root *node) map[*node]bool {
 	}
 	index := readBookmarks(root)
 	ignored := map[*node]bool{}
-	for _, paragraph := range body.children {
-		caption := readFigureCaption(paragraph, root.source)
-		if caption.bookmark != nil && index.safeStart(caption.bookmark) {
-			ignored[caption.bookmark] = true
-			ignored[index.ends[caption.bookmark.attr("id")][0]] = true
+	var scan func(*node)
+	scan = func(n *node) {
+		if n.is("p") {
+			caption := readFigureCaption(n, root.source)
+			if caption.bookmark != nil && index.safeStart(caption.bookmark) {
+				ignored[caption.bookmark] = true
+				ignored[index.ends[caption.bookmark.attr("id")][0]] = true
+			}
+			return
+		}
+		for _, child := range n.children {
+			scan(child)
 		}
 	}
+	scan(body)
 	return ignored
 }

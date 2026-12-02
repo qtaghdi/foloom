@@ -53,33 +53,64 @@ func isCaptionSequence(code, label string) bool {
 }
 
 func captionListText(body *node, sequence string) (string, error) {
-	if anyWordField(body, func(simple *node, code string) bool {
-		return isCaptionSequence(code, sequence) &&
-			(simple == nil || !simple.parent.is("p") || simple.parent.parent != body)
-	}) {
-		return "", fmt.Errorf("protected DOCX %s caption sequence", sequence)
-	}
 	var lines strings.Builder
-	for _, paragraph := range body.children {
-		if !paragraph.is("p") {
-			continue
+	var listError error
+	var cellRanges map[*node]bool
+	var captionMarkers map[*node]bool
+	cellTables := map[*node]bool{}
+	protected := fmt.Errorf("protected DOCX %s caption sequence", sequence)
+	anyWordField(body, func(field *node, code string) bool {
+		if !isCaptionSequence(code, sequence) {
+			return false
 		}
-		for _, child := range paragraph.children {
-			if !child.is("fldSimple") || !isCaptionSequence(child.attr("instr"), sequence) {
-				continue
+		if field == nil || !field.parent.is("p") {
+			listError = protected
+			return true
+		}
+		paragraph := field.parent
+		if paragraph.parent != body {
+			if sequence != "Figure" || pictureCaptionBody(paragraph) != body {
+				listError = protected
+				return true
 			}
-			label, err := captionLabel(paragraph, child)
-			if err != nil {
-				return "", err
+			if cellRanges == nil {
+				var valid bool
+				captionMarkers = figureBookmarkMarkers(body.parent)
+				cellRanges, valid = bodyRangeBlocksExcept(body, captionMarkers)
+				if !valid || body.has("permStart") || body.has("permEnd") {
+					listError = protected
+					return true
+				}
 			}
-			if lines.Len() != 0 {
-				lines.WriteByte('\n')
+			table := paragraph.parent.parent.parent
+			if _, checked := cellTables[table]; !checked {
+				_, simple := simpleTableExceptCaptionBookmarks(table, captionMarkers)
+				cellTables[table] = simple && !cellRanges[table] && !table.has("tblpPr")
 			}
-			lines.WriteString(label)
-			if lines.Len() > maxTextBytes {
-				return "", fmt.Errorf("DOCX caption list exceeds the text size limit")
+			caption := readFigureCaption(paragraph, body.parent.source)
+			if !cellTables[table] || caption.number == nil || caption.number.parent.parent != field ||
+				caption.bookmark != nil && !captionMarkers[caption.bookmark] {
+				listError = protected
+				return true
 			}
 		}
+		label, err := captionLabel(paragraph, field)
+		if err != nil {
+			listError = err
+			return true
+		}
+		if lines.Len() != 0 {
+			lines.WriteByte('\n')
+		}
+		lines.WriteString(label)
+		if lines.Len() > maxTextBytes {
+			listError = fmt.Errorf("DOCX caption list exceeds the text size limit")
+			return true
+		}
+		return false
+	})
+	if listError != nil {
+		return "", listError
 	}
 	content := lines.String()
 	if !validInlineText(content) {
