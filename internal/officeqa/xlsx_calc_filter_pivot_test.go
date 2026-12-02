@@ -2,6 +2,7 @@ package officeqa
 
 import (
 	"bytes"
+	"encoding/xml"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -130,7 +131,29 @@ func TestCalcRefreshesExistingPageFieldPivots(t *testing.T) {
 func verifyCalcSelectedPagePivot(t *testing.T, executable, native, filter string) {
 	t.Helper()
 	parts := xlsxZIPParts(t, documentBytes(t, native))
-	const definition = "xl/pivotTables/pivotTable1.xml"
+	// Calc assigns part numbers independently of worksheet order. Summary
+	// was created first under this report name and Counts is FoloomPivot_2.
+	definition := ""
+	for part, data := range parts {
+		if !strings.HasPrefix(part, "xl/pivotTables/pivotTable") || !strings.HasSuffix(part, ".xml") {
+			continue
+		}
+		var report struct {
+			Name string `xml:"name,attr"`
+		}
+		if err := xml.Unmarshal(data, &report); err != nil {
+			t.Fatal(err)
+		}
+		if report.Name == "FoloomPivot" {
+			if definition != "" {
+				t.Fatal("ambiguous Summary pivot definition")
+			}
+			definition = part
+		}
+	}
+	if definition == "" {
+		t.Fatal("missing Summary pivot definition")
+	}
 	all := []byte(`<pageField fld="3" hier="-1"/>`)
 	if bytes.Count(parts[definition], all) != 1 {
 		t.Fatal("expected the single page field")
