@@ -40,6 +40,7 @@ export function WorkbookApp(props: { client: WorkbookClient; createEngine: Sprea
   return <WorkbookShell view={view}
     print={props.client.download ? () => { view.state(); return controller.printCheckpoint(); } : undefined}
     save={() => controller.save()} download={props.client.download ? () => controller.download() : undefined} search={(query) => controller.search(query)}
-    validation={{ target: () => controller.ruleTarget(), read: async (sheet, range) => (await controller.readRules(sheet, range)).validations ?? [], write: operation => controller.writeRule(operation) }}
-    conditional={{ target: () => controller.ruleTarget(), read: async (sheet, range) => (await controller.readRules(sheet, range)).conditionalRules ?? [], write: operation => controller.writeRule(operation) }}/>;
+    validation={{ target: () => controller.ruleTarget(), read: async (sheet, range) => (await controller.readRules(sheet, range)).validations ?? [], write: operation => controller.writeWorkbookFeature(operation) }}
+    conditional={{ target: () => controller.ruleTarget(), read: async (sheet, range) => (await controller.readRules(sheet, range)).conditionalRules ?? [], write: operation => controller.writeWorkbookFeature(operation) }}
+    table={{ target: () => controller.ruleTarget(), create: operation => controller.writeWorkbookFeature(operation) }}/>;
 }

@@ -1,5 +1,6 @@
 import type { HistoryContentChange } from './spreadsheet/history-content';
 import { clearContentOperations } from './spreadsheet/clear-content';
+import { bindConditionalPreview } from './spreadsheet/univer/conditional-preview';
 import { bindToolbarAccessibility } from './univer-toolbar';
 import { EDITOR_ACTIVATED, FOCUSING_FX_BAR_EDITOR, IContextService, LocaleType, mergeLocales, RedoCommand, UndoCommand } from '@univerjs/core';
 import type { ICellData, IRange } from '@univerjs/core';
@@ -79,6 +80,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
   private readonly univerAPI;
   private workbook: FWorkbook | undefined;
   private rendered = false;
+  private conditionalPreviewBound = false;
   private readOnly = false;
   private selectionSubscription?: { dispose(): void };
   private canUndo = false;
@@ -341,6 +343,10 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
 
   private loadWorkbook(snapshot: WorkbookSnapshot, ranges: WorkbookRange[]): void {
     this.workbook = this.univerAPI.createWorkbook(toUniverWorkbook(snapshot, ranges));
+    if (!this.conditionalPreviewBound) {
+      this.subscriptions.push(bindConditionalPreview(this.univer.__getInjector()));
+      this.conditionalPreviewBound = true;
+    }
     for (const range of ranges) this.applyWorkbookFeatures(range);
     this.readOnly = snapshot.warnings?.some(warning => warning.feature === externalDataReadOnlyFeature) ?? false;
     if (this.readOnly) this.workbook.setEditable(false);

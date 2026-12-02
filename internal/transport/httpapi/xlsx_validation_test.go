@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -108,5 +110,55 @@ func TestXLSXConditionalRuleBrowserAndMCP(t *testing.T) {
 	read = workspaceRequest(api, http.MethodGet, rangePath+workbook.ID, "")
 	if read.Code != http.StatusOK || bytes.Contains(read.Body.Bytes(), []byte(`"conditionalRules"`)) {
 		t.Fatalf("browser read after MCP removal: %d %s", read.Code, read.Body)
+	}
+}
+
+func TestXLSXNativeTableBrowserAndMCP(t *testing.T) {
+	api, path := newSecurityServer(t)
+	defer api.Close()
+	workbook := openWorkspaceFile(t, api, path)
+	writePath := "/api/operations?document=" + workbook.ID
+	headers := `{"baseRevision":1,"operations":[{"type":"paste_range","sheet":"Sheet1","range":"A1:B2","cells":[[{"value":"Product"},{"value":"Score"}],[{"value":"Alpha"},{"value":3}]]}]}`
+	if result := workspaceRequest(api, http.MethodPost, writePath, headers); result.Code != http.StatusOK {
+		t.Fatalf("save browser headers: %d %s", result.Code, result.Body)
+	}
+
+	ctx := context.Background()
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	server, err := api.mcpServer().Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "table-qa", Version: "1"}, nil).Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	noFilter := false
+	created, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "apply_operations", Arguments: map[string]any{
+		"documentId": workbook.ID, "baseRevision": 2,
+		"operations": []xlsx.Operation{{Type: "create_table", Sheet: "Sheet1", Range: "A1:B2", TableName: "InventoryTable", TableAutoFilter: &noFilter}},
+	}})
+	if err != nil || created.IsError {
+		t.Fatalf("MCP table creation: %+v %v", created, err)
+	}
+	read := workspaceRequest(api, http.MethodGet, "/api/range?sheet=Sheet1&range=A1:B2&document="+workbook.ID, "")
+	if read.Code != http.StatusOK || !bytes.Contains(read.Body.Bytes(), []byte(`"tables":[{"name":"InventoryTable","range":"A1:B2"`)) {
+		t.Fatalf("browser table read: %d %s", read.Code, read.Body)
+	}
+	archive, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	table, err := archive.Open("xl/tables/table1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer table.Close()
+	content, err := io.ReadAll(table)
+	if err != nil || bytes.Contains(content, []byte("<autoFilter ")) {
+		t.Fatalf("unchecked filter appeared in OOXML: %s %v", content, err)
 	}
 }

@@ -8,7 +8,8 @@ import { EditorHeader, buttonClass as button, primaryButtonClass as primary } fr
 import { initializeI18n, source, t } from '../i18n';
 import { AddSlideObject, EditSlideObject, type AuthoringAction } from './object-authoring';
 import { PlacementBoard, emuPerMM, maxCoordinate, minCoordinate } from './placement-board';
-import { SlideThumbnail } from './slide-preview';
+import { SlidePreview } from './slide-preview';
+import { PresentationMode } from './presentation-mode';
 import { objectSchema, type Geometry, type SlideObject } from './placement-types';
 import '../styles.css';
 import './presentation-desk.css';
@@ -20,17 +21,24 @@ const snapshotSchema = z.object({
   readOnly: z.boolean(),
   canUndo: z.boolean().default(false),
   canRedo: z.boolean().default(false),
+  layouts: z.array(z.object({ id: z.number().int().positive(), name: z.string().optional(),
+    type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
-  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema) })),
+  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema),
+    notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional(),
+    background: z.string().regex(/^#[0-9A-F]{6}$/).optional(),
+    layout: z.number().int().positive().optional(), canChangeLayout: z.boolean().optional() })),
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
 type TextEdit = { slide: number; run: number; expectedText: string; text: string };
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
-type StructureEdit = { structure: { append: true } | { delete: number } };
+type StructureEdit = { structure: { append: true; layout?: number } | { delete: number } |
+  { changeLayout: { slide: number; expected: number; layout: number } } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
-type Edit = TextEdit | ObjectEdit | OrderEdit;
+type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
+type Edit = TextEdit | ObjectEdit | OrderEdit | NoteEdit;
 type HistoryDirection = 'undo' | 'redo';
 type Commit = { operations: (Edit | StructureEdit | AuthoringEdit)[] } | { direction: HistoryDirection };
 const geometryFields = [
@@ -62,6 +70,8 @@ function PresentationEditor() {
   const [draft, setDraft] = createSignal<Record<string, Edit>>({});
   const [selectedObject, setSelectedObject] = createSignal<number>();
   const [busy, setBusy] = createSignal(false);
+  const [selectedLayout, setSelectedLayout] = createSignal<number>();
+  const [presenting, setPresenting] = createSignal(false);
   const [message, setMessage] = createSignal('');
   const [error, setError] = createSignal('');
   const dirty = () => Object.keys(draft()).length > 0;
@@ -100,6 +110,10 @@ function PresentationEditor() {
     const change = draft()[`text:${currentSlide()}:${run}`];
     return change && 'text' in change ? change.text : text;
   };
+  const noteValue = (run: number, text: string) => {
+    const change = draft()[`note:${currentSlide()}:${run}`];
+    return change && 'note' in change ? change.note.text : text;
+  };
   const geometryValue = (object: SlideObject) => {
     const change = draft()[`object:${currentSlide()}:${object.id}`];
     return change && 'object' in change ? change.object.geometry : object.geometry;
@@ -126,12 +140,12 @@ function PresentationEditor() {
     }
   };
 
-  const edit = (slide: number, run: number, expectedText: string, text: string) => {
-    const key = `text:${slide}:${run}`;
+  const edit = (slide: number, run: number, expectedText: string, text: string, notes = false) => {
+    const key = `${notes ? 'note' : 'text'}:${slide}:${run}`;
     setDraft(previous => {
       const next = { ...previous };
       if (text === expectedText) delete next[key];
-      else next[key] = { slide, run, expectedText, text };
+      else next[key] = notes ? { slide, note: { run, expectedText, text } } : { slide, run, expectedText, text };
       return next;
     });
     setError('');
@@ -215,10 +229,22 @@ function PresentationEditor() {
     const base = snapshot();
     if (!base || base.readOnly || busy() || dirty()) return;
     const count = base.slides.length;
-    if (action === 'append') await commit(base, { operations: [{ structure: { append: true } }] }, count + 1);
+    if (action === 'append') {
+      const layout = base.layouts.find(item => item.id === selectedLayout())?.id;
+      await commit(base, { operations: [{ structure: { append: true, layout } }] }, count + 1);
+    }
     else if (count > 1 && window.confirm(`슬라이드 ${currentSlide()} 삭제를 저장할까요?`)) {
       await commit(base, { operations: [{ structure: { delete: currentSlide() } }] }, Math.min(currentSlide(), count - 1));
     }
+  };
+
+  const changeCurrentLayout = async (layout: number) => {
+    const base = snapshot(), selected = slide();
+    if (!base || !selected?.canChangeLayout || !selected.layout || !Number.isInteger(layout) ||
+      layout === selected.layout || base.readOnly || busy() || dirty()) return;
+    await commit(base, { operations: [{ structure: {
+      changeLayout: { slide: selected.number, expected: selected.layout, layout },
+    } }] }, selected.number);
   };
 
   const authorObject = async (authoring: AuthoringAction) => {
@@ -277,9 +303,14 @@ function PresentationEditor() {
           </Show>
           <button type="button" class={button} disabled={busy() || !documentID} onClick={() => void refresh()}>{t('presentationRefresh')}</button>
           <button type="button" class={primary} disabled={!dirty() || busy() || snapshot()?.readOnly} onClick={() => void save()}>{t('presentationSave')}</button>
+          <button type="button" class={button} disabled={!snapshot()?.slides.length || dirty() || busy()} onClick={() => setPresenting(true)}>{t('presentationMode')}</button>
           <button type="button" class={button} disabled={!snapshot() || dirty() || busy()} onClick={() => void download()}>{t('presentationDownload')}</button>
           <OfficePrint format="pptx" checkpoint={snapshot} disabled={dirty() || busy()} />
         </>}/>
+      <Show when={presenting() && snapshot()} keyed>{deck =>
+        <PresentationMode slides={deck.slides} size={deck.slideSize} start={currentSlide()}
+          picture={(slide, id) => pictureURL(deck.revision, slide, id)} onClose={() => setPresenting(false)}/>
+      }</Show>
       <Show when={error()}><p role="alert" class="bg-red-50 p-3 text-sm text-red-900">{error()}</p></Show>
       <Show when={snapshot()}>{deck => (
         <main class="presentation-desk">
@@ -290,12 +321,27 @@ function PresentationEditor() {
                 <button type="button" class={button} disabled={busy() || !slideOrder().length || dirty()} onClick={() => void changeStructure('append')}>{t('slideAdd')}</button>
               </Show>
             </div>
+            <Show when={!deck().readOnly && deck().layouts.length > 1}>
+              <label class="mb-2 grid gap-1 text-xs">{t('slideAddLayout')}
+                <select aria-label={t('slideAddLayout')} class="min-h-9 min-w-0 rounded-md border border-slate-300 bg-white px-2"
+                  disabled={busy() || dirty()}
+                  value={deck().layouts.some(layout => layout.id === selectedLayout()) ? selectedLayout() : ''}
+                  onChange={event => setSelectedLayout(Number(event.currentTarget.value) || undefined)}>
+                  <option value="">{t('slideAddLayoutAutomatic')}</option>
+                  <For each={deck().layouts}>{layout =>
+                    <option value={layout.id}>{t('slideAddLayoutOption', {
+                      layout: layout.name || layout.type || t('slideAddLayoutUnnamed', { number: layout.id }), master: layout.master,
+                    })}</option>
+                  }</For>
+                </select>
+              </label>
+            </Show>
             <div class="presentation-slides">
               <For each={slideOrder()}>{(number, index) => {
                 const item = () => deck().slides[number - 1];
                 return <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
                   <Show when={deck().slideSize && item()}>{itemPreview =>
-                    <SlideThumbnail size={deck().slideSize!} objects={itemPreview().objects}
+                    <SlidePreview size={deck().slideSize!} objects={itemPreview().objects} background={itemPreview().background}
                       text={run => itemPreview().runs[run - 1] ?? ''} picture={id => pictureURL(deck().revision, number, id)}/>
                   }</Show>
                   <span class="presentation-slide-label">
@@ -321,12 +367,28 @@ function PresentationEditor() {
                   </div>
                 </Show>
               </div>
+              <Show when={slide()?.canChangeLayout ? slide() : undefined} keyed>{eligible => (
+                <form class="mt-3 flex flex-wrap items-end gap-2" onSubmit={event => {
+                  event.preventDefault();
+                  void changeCurrentLayout(Number(new FormData(event.currentTarget).get('layout')));
+                }}>
+                  <label class="grid gap-1 text-sm">{t('slideCurrentLayout')}
+                    <select name="layout" class="min-h-9 max-w-full rounded-md border border-slate-300 bg-white px-2"
+                      disabled={busy() || dirty()} value={eligible.layout}>
+                      <For each={deck().layouts.filter(layout => layout.master === deck().layouts.find(item => item.id === eligible.layout)?.master)}>{layout =>
+                        <option value={layout.id}>{layout.name || layout.type || t('slideAddLayoutUnnamed', { number: layout.id })}</option>
+                      }</For>
+                    </select>
+                  </label>
+                  <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideApplyLayout')}</button>
+                </form>
+              )}</Show>
               <Show when={!deck().readOnly && deck().slideSize}>{size =>
                 <AddSlideObject disabled={busy() || dirty()} geometry={defaultObjectPosition(size())} identity={`${deck().revision}:${currentSlide()}`} onChange={authorObject}/>
               }</Show>
               <Show when={deck().slideSize} fallback={<p class="presentation-no-size">{t('slideLayoutUnavailable')}</p>}>{size =>
                 <Show when={slide()} keyed>{visible =>
-                  <PlacementBoard size={size()} objects={visible.objects} editable={!busy() && !deck().readOnly}
+                  <PlacementBoard size={size()} objects={visible.objects} background={visible.background} editable={!busy() && !deck().readOnly}
                     selectedID={selectedObject()} label={objectLabel} geometry={geometryValue}
                     text={run => textValue(run, visible.runs[run - 1] ?? '')}
                     picture={id => pictureURL(deck().revision, visible.number, id)} onSelect={setSelectedObject} onChange={stageGeometry}/>
@@ -344,6 +406,20 @@ function PresentationEditor() {
                   </label>;
                 }}</Index>
               </div>
+              <details class="mt-5 border-t border-slate-200 pt-4">
+                <summary class="cursor-pointer font-semibold">{t('slideSpeakerNotes')}</summary>
+                <Show when={slide()?.notes} fallback={<p class="mt-2 text-sm text-slate-600">{t('slideSpeakerNotesUnavailable')}</p>}>{notes => <>
+                  <p class="mt-2 text-sm text-slate-600">{t(notes().editable ? 'slideSpeakerNotesSave' : 'slideSpeakerNotesReadonly')}</p>
+                  <div class="mt-4 grid gap-3">
+                    <Index each={notes().runs}>{(text, index) => <label class="grid gap-1 text-sm text-slate-700">
+                      {t('slideTextRun', { number: index + 1 })}
+                      <input class="min-w-0 rounded-md border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-teal-700"
+                        readOnly={!notes().editable} disabled={busy()} value={noteValue(index + 1, text())} maxLength={16384}
+                        onInput={event => edit(currentSlide(), index + 1, text(), event.currentTarget.value, true)}/>
+                    </label>}</Index>
+                  </div>
+                </>}</Show>
+              </details>
               <Show when={(slide()?.objects.length ?? 0) > 0}>
                 <h3 class="mt-6 border-t border-slate-200 pt-4 font-semibold">{t('slideObjectGeometry')}</h3>
                 <For each={slide()?.objects}>{object => (

@@ -4,9 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/hex"
+	"encoding/xml"
 	"os"
 	"path"
 	"sort"
+	"strings"
 )
 
 type ObjectPreview struct {
@@ -126,4 +129,37 @@ func (s *Session) PicturePreview(ctx context.Context, revision, slideNumber int,
 		return raw, "image/" + kind, nil
 	}
 	return nil, "", os.ErrNotExist
+}
+
+// directSlideBackground reads an explicit, unmodified sRGB slide background.
+func directSlideBackground(data []byte) string {
+	var slide struct {
+		Canvas []struct {
+			Background []struct {
+				Properties []struct {
+					Fill []struct {
+						Color []struct {
+							Value     string `xml:"val,attr"`
+							Modifiers string `xml:",innerxml"`
+						} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main srgbClr"`
+					} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main solidFill"`
+				} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bgPr"`
+			} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bg"`
+		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+	}
+	if xml.Unmarshal(data, &slide) != nil || len(slide.Canvas) != 1 || len(slide.Canvas[0].Background) != 1 {
+		return ""
+	}
+	properties := slide.Canvas[0].Background[0].Properties
+	if len(properties) != 1 || len(properties[0].Fill) != 1 || len(properties[0].Fill[0].Color) != 1 {
+		return ""
+	}
+	color := properties[0].Fill[0].Color[0]
+	if len(color.Value) != 6 || strings.TrimSpace(color.Modifiers) != "" {
+		return ""
+	}
+	if _, err := hex.DecodeString(color.Value); err != nil {
+		return ""
+	}
+	return "#" + strings.ToUpper(color.Value)
 }

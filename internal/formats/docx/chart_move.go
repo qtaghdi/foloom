@@ -46,6 +46,9 @@ func markDrawingMoves(root *node, paragraphs map[*node]*Paragraph, protected map
 			if t.kind == "chart" && !deletableInlineChart(t, root.source) {
 				continue
 			}
+			if t.kind == "update_textbox_text" && !plainInlineTextBox(t, root.source) {
+				continue
+			}
 			if safe(before) && paragraphs[before].StructureEditable && !isCaptionNeighbor(i-2) && whitespaceBetween(root.source, before, p) {
 				t.moveUp = before
 			}
@@ -84,7 +87,7 @@ func (p *documentPackage) moveInlineChart(t target, operation string) (replaceme
 }
 
 func inlineShapeTarget(t target) bool {
-	return t.kind == "inline_line" || t.kind == "inline_rectangle"
+	return t.kind == "inline_line" || t.kind == "inline_rectangle" || t.kind == "update_textbox_text"
 }
 
 func projectShapeMoves(blocks []Block, targets map[string]target, settings *node, settingsErr error) {

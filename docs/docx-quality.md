@@ -52,6 +52,11 @@ DOCX_COMPATIBILITY_OUTPUT=/tmp/docx-candidate-unique make docx-compatibility-tes
 | 수식·도형·텍스트 상자·차트·SmartArt·OLE | 단순 수식·사각형과 일부 텍스트 상자·평문 콘텐츠 컨트롤을 편집합니다. 지원 평문 컨트롤을 제거할 때 내용과 서식을 유지합니다. 지원 날짜 컨트롤의 저장 날짜와 화면 표시를 함께 변경합니다. 너비·높이를 지정한 기본 인라인 선을 삽입합니다. 독립 데이터가 있는 원형·세로 막대·선 차트를 만듭니다. 지원 차트의 제목과 크기, 단일·복수 계열의 수치를 변경하고 전용 인라인 차트 문단의 이동과 지원 인라인 배치 삭제를 지원합니다. SmartArt 내부 문구를 표시합니다. | LibreOffice에서 일부 개체를 재저장했습니다. 지원하는 막대·꺾은선 차트에서 내장 XLSX의 숫자 셀과 캐시를 함께 수정하고 나머지 패키지의 보존과 실행 취소를 비교합니다. 링크와 지원 밖의 내장 통합 문서, 복합 배치, SmartArt와 OLE 편집은 추적 중입니다. [#97](https://github.com/qtaghdi/foloom/issues/97), [#207](https://github.com/qtaghdi/foloom/pull/207), [#215](https://github.com/qtaghdi/foloom/pull/215), [#239](https://github.com/qtaghdi/foloom/pull/239), [#245](https://github.com/qtaghdi/foloom/pull/245) |
 | 이력·복구·탐색 | 확정 이력과 초안 이력, 내보내기, 복구와 검색·개요를 제공합니다. 원격 복원 작업을 활동에서 확인할 수 있습니다. | Chrome에서 서버 재시작, 확정 복구, 선택과 원격 화면 및 검색 위치를 확인했습니다. 실제 Word 및 보조 입력 검증은 개별 이슈에서 추적합니다. [#86](https://github.com/qtaghdi/foloom/issues/86), [#88](https://github.com/qtaghdi/foloom/issues/88), [#94](https://github.com/qtaghdi/foloom/issues/94), [#98](https://github.com/qtaghdi/foloom/issues/98), [#223](https://github.com/qtaghdi/foloom/pull/223) |
 
+일반 인라인 텍스트 상자는 크기, 이동·삭제, 원본과 이력을 각각 검사합니다.
+250 × 60pt로 저장한 상자의 외곽 크기를 Writer 재저장 뒤 확인하고, 대체
+DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과 부동 상자는
+쓰기 거절 시 리비전과 바이트가 유지되는지 확인합니다. [#298](https://github.com/qtaghdi/foloom/issues/298)
+
 ## native 검증 절차
 
 1. 공개 또는 저장소 소유 자료만 사용하고 생성 앱·버전·날짜·사용 권한·기능·

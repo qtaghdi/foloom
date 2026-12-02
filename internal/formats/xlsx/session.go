@@ -188,8 +188,8 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if isWorksheetOperation(op.Type) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
-		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type)) && len(operations) != 1 {
-			return Snapshot{}, fmt.Errorf("rule changes require their own operation request")
+		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table") && len(operations) != 1 {
+			return Snapshot{}, fmt.Errorf("rule and table changes require their own operation request")
 		}
 		if err := s.validateOperation(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
@@ -217,8 +217,20 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	validationChange := isValidationOperation(operations[0].Type)
 	conditionalChange := isConditionalOperation(operations[0].Type)
 	ruleChange := validationChange || conditionalChange
+	tableChange := operations[0].Type == "create_table"
+	packageChange := ruleChange || tableChange
 	validationDisplay := s.validationDisplay
 	workingBytes := previous
+	if tableChange {
+		headers, err := s.tableHeaders(operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+		workingBytes, err = addTableToWorkbook(previous, operations[0], headers)
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
 	if conditionalChange {
 		workingBytes, err = replaceConditionalRule(previous, operations[0])
 		if err != nil {
@@ -231,7 +243,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			return Snapshot{}, err
 		}
 	}
-	if ruleChange {
+	if packageChange {
 		if err := validateWorkbookBytes(workingBytes, s.packageLimits); err != nil {
 			return Snapshot{}, err
 		}
@@ -279,7 +291,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 
 	nextRevision := s.revision + 1
 	for _, op := range operations {
-		if ruleChange {
+		if packageChange {
 			break
 		}
 		if worksheetChange {
@@ -364,7 +376,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	nextContent := workingBytes
-	if !ruleChange {
+	if !packageChange {
 		nextContent, err = s.serializeLocked()
 		if err != nil {
 			return Snapshot{}, err
@@ -438,8 +450,12 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: "worksheets"})
 			continue
 		}
-		if ruleChange {
-			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: "rules"})
+		if packageChange {
+			state := "rules"
+			if tableChange {
+				state = "tables"
+			}
+			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: state})
 			continue
 		}
 		if isObjectOperation(op.Type) {

@@ -62,6 +62,7 @@ export const workbookRangeSchema = z.object({
     prompt: z.string().optional(), promptTitle: z.string().optional(),
     date1904: z.boolean().optional(),
   })).optional(),
+  tables: z.array(z.object({ name: z.string(), range: z.string(), style: z.string().optional() })).optional(),
   conditionalRules: z.array(z.object({
     range: z.string(), existingPriority: z.number().int().positive(), priority: z.number().int().positive().optional(),
     operator: z.string(), minimum: z.number(), maximum: z.number().optional(), fill: z.string(),
@@ -124,7 +125,7 @@ export const workbookEventSchema = z.discriminatedUnion('type', [
   z.object({
     ...eventBase,
     type: z.literal('workbook.reload'),
-    state: z.enum(['undo', 'redo', 'objects', 'worksheets', 'rules', 'resync']),
+    state: z.enum(['undo', 'redo', 'objects', 'worksheets', 'rules', 'tables', 'resync']),
   }),
   z.object({
     ...eventBase,
