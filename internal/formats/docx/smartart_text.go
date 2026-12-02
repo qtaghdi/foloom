@@ -14,6 +14,8 @@ const (
 	smartArtDrawingNS     = "http://schemas.microsoft.com/office/drawing/2008/diagram"
 	smartArtDrawingRel    = "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing"
 	smartArtLayoutType    = "application/vnd.openxmlformats-officedocument.drawingml.diagramLayout+xml"
+	smartArtStyleType     = "application/vnd.openxmlformats-officedocument.drawingml.diagramStyle+xml"
+	smartArtColorsType    = "application/vnd.openxmlformats-officedocument.drawingml.diagramColors+xml"
 	smartArtDrawingType   = "application/vnd.ms-office.drawingml.diagramDrawing+xml"
 	smartArtProcessLayout = "urn:microsoft.com/office/officeart/2005/8/layout/process1"
 )

@@ -109,6 +109,12 @@ SmartArt 접근성 역할을 표시했습니다. Writer의 두 단계 PDF에서 
 `FONTCONFIG_FILE`과 `FONTCONFIG_PATH`로 지정해 호스트 글꼴을 사용했습니다.
 Word에서 편집하고 재저장하는
 검증에는 활성화된 Word가 필요합니다.
+Word 원본과 Writer 재저장본의 인라인 Basic Process 개체 삭제를 Chrome과
+MCP에서 확인했습니다. 폴룸은 선택한 run만 제거하고 다섯 다이어그램 part와
+관계를 보존했습니다. 다시 연 폴룸과 Writer PDF에서 개체가 사라지고 앞뒤
+기울임·굵은 텍스트가 유지됐습니다. Writer 재저장 단계에서는 사용하지 않는
+다이어그램 part를 제거했습니다. 숨은 공유 배치는 삭제를 거절했고 실행 취소는
+폴룸의 변경 전 파일 바이트를 복원했습니다.
 [Basic Process 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/basic_process.docx), [Hierarchy 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/hierarchy.docx).
 
 ## 기능별 지원표
@@ -154,7 +160,7 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 | 인라인·구조 수식 | 삽입의 수식과 MCP `update_math`. OMML, 위치, 주변 XML, 지원 분수·제곱근·행렬·중첩 말단을 비교합니다. 구조 수식 전체 삭제는 Chrome·MCP와 Writer의 PDF·재저장으로 확인합니다. [삭제 검사](../internal/formats/docx/math_delete_test.go) [일반 수식](../internal/formats/docx/objects_test.go), [행렬](../internal/formats/docx/matrix_test.go), [중첩 수식](../internal/formats/docx/nested_math_test.go) | 유형별 편집·재저장 검증 남음 |
 | 선·사각형·텍스트 상자·그룹 | 삽입의 도형과 텍스트 상자 도구, 해당 MCP 동작. 단독 문단 이동, 인라인 크기·삭제, 지원 부동 앵커와 보호된 그룹의 원본을 확인합니다. [앵커](../internal/formats/docx/imported_shape_test.go), [고정 상자](../internal/formats/docx/textbox_size_test.go), [Writer 근거](release-evidence/office-formats-roadmap-2026-12-02.md) | 배치·대체 표현을 포함한 유형별 편집·재저장 검증 남음 |
 | 차트·연결 데이터 | 삽입의 차트 편집과 MCP. 고유 drawing ID, 관계, 단일 직접 값, 명시적 내장 XLSX 셀과 캐시, 이동·삭제·실행 취소를 비교합니다. [작성](../internal/formats/docx/chart_insert_test.go), [내장 데이터](../internal/formats/docx/chart_workbook_test.go), [모호한 참조](https://github.com/qtaghdi/foloom/issues/381) | 합성 원형 열기 확인. 타 유형과 직접 편집·재저장 남음. [#97](https://github.com/qtaghdi/foloom/issues/97) |
-| SmartArt | 삽입의 새 프로세스와 문구·단계 도구, MCP. 내부 관계, 논리·표시 동기화, 실행 취소와 Writer 재저장 확인. [구조 검사](../internal/formats/docx/smartart_process_test.go), [작성 검사](../internal/formats/docx/smartart_insert_test.go), [SmartArt 표본](#docx-smartart-구조-검증) | Mac Word 16.115.2에서 열기와 네이티브 개체 인식 확인. 직접 편집·재저장 남음 |
+| SmartArt | 삽입의 새 프로세스와 문구·단계 도구, MCP. 내부 관계, 논리·표시 동기화, 개체 삭제 뒤 관계·사용하지 않는 part의 유지, 실행 취소와 Writer 재저장 확인. [배치 삭제 검사](../internal/formats/docx/smartart_delete_test.go) [구조 검사](../internal/formats/docx/smartart_process_test.go), [작성 검사](../internal/formats/docx/smartart_insert_test.go), [SmartArt 표본](#docx-smartart-구조-검증) | Mac Word 16.115.2에서 열기와 네이티브 개체 인식 확인. 직접 편집·재저장 남음 |
 | 콘텐츠 컨트롤 | 삽입의 컨트롤·반복 구역 도구와 MCP. ID·형식·값·잠금, 저장·거절·실행 취소 확인. [평문](../internal/formats/docx/content_control_test.go), [날짜](../internal/formats/docx/control_date_test.go), [확인란](../internal/formats/docx/control_checkbox_test.go), [#301](https://github.com/qtaghdi/foloom/issues/301) | 유형별 직접 편집·재저장과 반복 구역 구조 비교 남음 |
 | 내장 Office 개체·OLE | 브라우저의 저장된 대체 그림과 사본 다운로드, MCP의 명시적 다운로드·동일 형식 교체. 개체 관계와 외부·공유 쓰기 거절 확인. [내장 개체 검사](../internal/formats/docx/embedded_test.go), [#300](https://github.com/qtaghdi/foloom/issues/300) | 별도 사본은 해당 앱에서 로컬 편집. Word 호스트에서의 OLE 열기·교체 재저장 검증 남음 |
 
@@ -163,7 +169,7 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
    표현과 외부·모호한 차트 참조는 보존 및 쓰기 거절에서 시작합니다.
 2. 작성·수정·이동·크기·삭제는 [개체별 지원표](docx-editing.md#고급-개체)에
    있는 각각의 경로에서 저장, 재열기, 실행 취소를 확인합니다. 구조 수식의
-   이동·크기, SmartArt의 개체 배치·제거와 복합 그룹 조작은 열린
+   이동·크기, SmartArt의 개체 이동·크기와 복합 그룹 조작은 열린
    [#97](https://github.com/qtaghdi/foloom/issues/97)에서 다룹니다.
 3. Writer가 만든 PDF와 DOCX를 비교하고 Foloom에서 재열기합니다. 지원 범위를
    벗어난 원본도 별도 사본으로 검증합니다. 활성화된 Word로 문구·값·위치·구조를

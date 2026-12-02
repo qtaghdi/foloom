@@ -226,6 +226,8 @@ export type ObjectTextOperation = {
 } | {
   type:'update_control_checkbox';targetId:string;checkbox:{checked:boolean;expected:boolean};
 } | {
+  type:'delete_smartart';targetId:string;
+} | {
   type:'insert_smartart';targetId:string;smartArtInsert:{labels:string[]};
 } | {
   type:'update_smartart_structure';targetId:string;smartArtStructure:{action:'append'|'delete_last';expectedLast:string;label?:string};

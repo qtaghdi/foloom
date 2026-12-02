@@ -600,6 +600,17 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, edit)
 			continue
 		}
+		if op.Type == "delete_smartart" {
+			if len(input.Operations) != 1 || !reflect.DeepEqual(op, Operation{Type: op.Type, TargetID: op.TargetID}) {
+				return nil, fmt.Errorf("DOCX SmartArt placement deletion requires a standalone operation")
+			}
+			edit, err := s.pkg.deleteSmartArtPlacement(targets[op.TargetID])
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+			continue
+		}
 		if op.SmartArtStructure != nil && op.Type != "update_smartart_structure" {
 			return nil, fmt.Errorf("unexpected DOCX Basic Process structure")
 		}
