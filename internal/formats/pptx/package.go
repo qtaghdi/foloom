@@ -96,6 +96,7 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		return nil, nil, packageMetadata{}, err
 	}
 	layouts := loadRegisteredLayouts(parts, main)
+	hasInheritedBackground := slices.ContainsFunc(layouts, func(layout registeredLayout) bool { return layout.background != "" })
 	remainingLayoutRels := uint64(8 << 20)
 	slides := make([]slidePart, 0, len(names))
 	var count, textSize int
@@ -129,9 +130,11 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		if count > 12000 {
 			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
 		}
-		slide := slidePart{name: name, runs: runs, objects: objects, background: directSlideBackground(data)}
-		if !signed && len(layouts) > 1 && !tree.layoutBlocked {
-			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels)
+		background := slideBackground(data)
+		slide := slidePart{name: name, runs: runs, objects: objects, background: background.color}
+		editableLayout := !signed && len(layouts) > 1 && !tree.layoutBlocked
+		if editableLayout || hasInheritedBackground && !background.defined {
+			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels, editableLayout, !background.defined)
 		}
 		slides = append(slides, slide)
 	}

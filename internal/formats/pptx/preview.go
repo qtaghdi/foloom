@@ -146,34 +146,55 @@ func (s *Session) PicturePreview(ctx context.Context, revision, slideNumber int,
 	return nil, "", os.ErrNotExist
 }
 
-// directSlideBackground reads an explicit, unmodified sRGB slide background.
-func directSlideBackground(data []byte) string {
+type previewCanvas struct {
+	Name       string `xml:"name,attr"`
+	Background []struct {
+		Properties []struct {
+			Fill []struct {
+				Color []struct {
+					Value     string `xml:"val,attr"`
+					Modifiers string `xml:",innerxml"`
+				} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main srgbClr"`
+			} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main solidFill"`
+		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bgPr"`
+	} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bg"`
+}
+
+type flatBackground struct {
+	color   string
+	defined bool
+}
+
+// An explicit but unsupported fill stops inheritance. Otherwise the editor
+// could silently display a master color behind a custom image or gradient.
+func previewBackground(canvas []previewCanvas) flatBackground {
+	if len(canvas) != 1 {
+		return flatBackground{defined: true}
+	}
+	backgrounds := canvas[0].Background
+	if len(backgrounds) == 0 {
+		return flatBackground{}
+	}
+	result := flatBackground{defined: true}
+	if len(backgrounds) != 1 || len(backgrounds[0].Properties) != 1 {
+		return result
+	}
+	fill := backgrounds[0].Properties[0].Fill
+	if len(fill) != 1 || len(fill[0].Color) != 1 || strings.TrimSpace(fill[0].Color[0].Modifiers) != "" {
+		return result
+	}
+	result.color = previewRGB(fill[0].Color[0].Value)
+	return result
+}
+
+func slideBackground(data []byte) flatBackground {
 	var slide struct {
-		Canvas []struct {
-			Background []struct {
-				Properties []struct {
-					Fill []struct {
-						Color []struct {
-							Value     string `xml:"val,attr"`
-							Modifiers string `xml:",innerxml"`
-						} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main srgbClr"`
-					} `xml:"http://schemas.openxmlformats.org/drawingml/2006/main solidFill"`
-				} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bgPr"`
-			} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main bg"`
-		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+		Canvas []previewCanvas `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
 	}
-	if xml.Unmarshal(data, &slide) != nil || len(slide.Canvas) != 1 || len(slide.Canvas[0].Background) != 1 {
-		return ""
+	if xml.Unmarshal(data, &slide) != nil {
+		return flatBackground{defined: true}
 	}
-	properties := slide.Canvas[0].Background[0].Properties
-	if len(properties) != 1 || len(properties[0].Fill) != 1 || len(properties[0].Fill[0].Color) != 1 {
-		return ""
-	}
-	color := properties[0].Fill[0].Color[0]
-	if strings.TrimSpace(color.Modifiers) != "" {
-		return ""
-	}
-	return previewRGB(color.Value)
+	return previewBackground(slide.Canvas)
 }
 
 func previewRGB(value string) string {
