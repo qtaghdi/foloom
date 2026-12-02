@@ -29,7 +29,7 @@ export function DocumentObjectTextToolbar(props:{
   const labels=()=>objectLabels[props.kind];
   const objects=()=>props.snapshot?.blocks.flatMap(block=>block.type==='paragraph'
     ? block.paragraph.runs.filter(run=>run.object?.kind===props.kind&&
-      (run.object.editable||props.kind==='chart'&&run.object.deleteEditable))
+      (run.object.editable||props.kind==='control'&&run.object.controlLock||props.kind==='chart'&&run.object.deleteEditable))
     : []).slice(0,200)??[];
   const selected=()=>objects().find(run=>run.id===id());
   const disabled=()=>props.pending||props.disabled;
@@ -119,6 +119,10 @@ export function DocumentObjectTextToolbar(props:{
         </select>
         <Show when={selected()} keyed>{run=>
           <>
+          <Show when={run.object?.controlLock}>{lock=>
+            <p class="basis-full text-slate-600">{t(lock()==='sdtLocked'?'docxControlRemoveLocked':
+              lock()==='contentLocked'?'docxControlContentsLocked':'docxControlContentsAndRemoveLocked')}</p>
+          }</Show>
           <Show when={run.object?.dateControl}>{date=>
             <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
               event.preventDefault();
@@ -144,9 +148,11 @@ export function DocumentObjectTextToolbar(props:{
               const accepted=props.onApply({type:'update_control_choice',targetId:run.id,expectedText:choice().value,text});
               setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
             }}>
-              <label class="flex min-w-0 flex-col gap-1">콘텐츠 컨트롤 선택
-                <select name="controlChoice" class="editor-select min-h-11 max-w-56" value={choice().value} disabled={disabled()}>
-                  <For each={choice().options}>{option=><option value={option}>{option}</option>}</For>
+              <label class="flex min-w-0 flex-col gap-1">
+                <span id="docx-control-choice-label">{t('docxControlChoiceField')}</span>
+                <select name="controlChoice" aria-labelledby="docx-control-choice-label" class="editor-select min-h-11 max-w-56"
+                  value={choice().value} disabled={disabled()}>
+                  <For each={choice().options}>{option=><option value={option} selected={option===choice().value}>{option}</option>}</For>
                 </select>
               </label>
               <button type="submit" class={buttonClass} disabled={disabled()}>선택 적용</button>

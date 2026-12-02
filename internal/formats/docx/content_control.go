@@ -43,6 +43,39 @@ func inlinePlainControl(id int64, text string) string {
 		wordNS, id, escapeText(text))
 }
 
+// controlLockMode distinguishes a deletion-only lock from a content lock.
+// Reject malformed or opaque declarations before offering any edit.
+func controlLockMode(props *node) (mode string, valid bool) {
+	if countChild(props, "lock") > 1 {
+		return "", false
+	}
+	lock := props.child("lock")
+	if lock == nil {
+		return "", true
+	}
+	if len(lock.children) != 0 || strings.TrimSpace(lock.text.String()) != "" {
+		return "", false
+	}
+	for _, attr := range lock.attrs {
+		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "val") {
+			return "", false
+		}
+	}
+	switch mode = lock.attr("val"); mode {
+	case "unlocked":
+		return "", true
+	case "sdtLocked", "contentLocked", "sdtContentLocked":
+		return mode, true
+	default:
+		return "", false
+	}
+}
+
+func allowsControlValueEdit(props *node) bool {
+	mode, valid := controlLockMode(props)
+	return valid && (mode == "" || mode == "sdtLocked")
+}
+
 func plainControlText(control *node, data []byte) ([]*node, string) {
 	if !control.is("sdt") || strings.TrimSpace(control.text.String()) != "" ||
 		strings.Contains(string(data[control.start:control.end]), "<!--") {
@@ -54,13 +87,13 @@ func plainControlText(control *node, data []byte) ([]*node, string) {
 		count++
 	}
 	if props == nil || content == nil || len(control.children) != count ||
-		strings.TrimSpace(content.text.String()) != "" || countChild(props, "text") != 1 || countChild(props, "lock") > 1 {
+		strings.TrimSpace(content.text.String()) != "" || countChild(props, "text") != 1 || !allowsControlValueEdit(props) {
 		return nil, ""
 	}
 	for _, item := range props.children {
 		switch {
 		case item.is("rPr") || item.is("alias") || item.is("tag") || item.is("id") || item.is("placeholder") || item.is("text"):
-		case item.is("lock") && (item.attr("val") == "unlocked" || item.attr("val") == "sdtLocked"):
+		case item.is("lock"):
 		case item.name.Space == "http://schemas.microsoft.com/office/word/2012/wordml" &&
 			(item.name.Local == "appearance" || item.name.Local == "color"):
 		default:

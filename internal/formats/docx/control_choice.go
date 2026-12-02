@@ -1,7 +1,9 @@
 package docx
 
 import (
+	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -37,8 +39,9 @@ func inlineChoiceControl(id int64, selected string, options []ControlChoiceOptio
 
 type controlChoiceInfo struct {
 	ControlChoicePreview
-	values        map[string]string
-	list, display *node
+	values  map[string]string
+	list    *node
+	display []*node
 }
 
 func validControlChoiceText(value string) bool {
@@ -53,13 +56,13 @@ func choiceControlNodes(control *node, data []byte) *controlChoiceInfo {
 	if props == nil || content == nil || countChild(control, "sdtPr") != 1 || countChild(control, "sdtContent") != 1 ||
 		len(control.children) != 2+countChild(control, "sdtEndPr") || countChild(control, "sdtEndPr") > 1 ||
 		strings.TrimSpace(content.text.String()) != "" || strings.TrimSpace(props.text.String()) != "" ||
-		countChild(props, "dropDownList") != 1 || countChild(props, "lock") > 1 {
+		countChild(props, "dropDownList") != 1 || !allowsControlValueEdit(props) {
 		return nil
 	}
 	for _, item := range props.children {
 		switch {
 		case item.is("rPr") || item.is("alias") || item.is("tag") || item.is("id") || item.is("placeholder") || item.is("dropDownList"):
-		case item.is("lock") && item.attr("val") == "unlocked":
+		case item.is("lock"):
 		default:
 			return nil
 		}
@@ -79,10 +82,12 @@ func choiceControlNodes(control *node, data []byte) *controlChoiceInfo {
 		lastValuePresent = true
 	}
 	texts, cached := plainTextRunNodes(content.children)
-	if len(texts) != 1 {
+	// Writer may split one display label at script and punctuation boundaries.
+	// Require the same run formatting in each segment before editing.
+	if len(texts) == 0 || !uniformChoiceDisplay(texts, data) {
 		return nil
 	}
-	info := &controlChoiceInfo{ControlChoicePreview: ControlChoicePreview{Value: cached}, values: map[string]string{}, list: list, display: texts[0]}
+	info := &controlChoiceInfo{ControlChoicePreview: ControlChoicePreview{Value: cached}, values: map[string]string{}, list: list, display: texts}
 	seenValues := map[string]bool{}
 	for _, item := range list.children {
 		if !item.is("listItem") || len(item.children) != 0 || strings.TrimSpace(item.text.String()) != "" {
@@ -107,6 +112,27 @@ func choiceControlNodes(control *node, data []byte) *controlChoiceInfo {
 	return info
 }
 
+func uniformChoiceDisplay(texts []*node, data []byte) bool {
+	run := texts[0].parent
+	properties := run.child("rPr")
+	for _, text := range texts[1:] {
+		if !slices.Equal(run.attrs, text.parent.attrs) {
+			return false
+		}
+		next := text.parent.child("rPr")
+		if properties == nil || next == nil {
+			if properties != next {
+				return false
+			}
+			continue
+		}
+		if !bytes.Equal(data[properties.start:properties.end], data[next.start:next.end]) {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *documentPackage) updateControlChoice(t target, expected, value string) ([]replacement, error) {
 	if t.kind != "update_control_choice" || expected != t.text || expected == value {
 		return nil, fmt.Errorf("DOCX dropdown requires its current display value and a different option")
@@ -125,9 +151,9 @@ func (p *documentPackage) updateControlChoice(t target, expected, value string) 
 	if err != nil {
 		return nil, err
 	}
-	edit, err := replaceTextNode(p.document, info.display, value)
+	edits, err := plainRunTextEdits(p.document, info.display, expected, value)
 	if err != nil {
 		return nil, err
 	}
-	return []replacement{{start: info.list.start, end: info.list.inner, data: []byte(opening)}, edit}, nil
+	return append([]replacement{{start: info.list.start, end: info.list.inner, data: []byte(opening)}}, edits...), nil
 }

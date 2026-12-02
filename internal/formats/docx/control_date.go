@@ -35,13 +35,13 @@ func dateControlNodes(control *node, data []byte) (property, display *node) {
 	if props == nil || content == nil || countChild(control, "sdtPr") != 1 || countChild(control, "sdtContent") != 1 ||
 		len(control.children) != 2+countChild(control, "sdtEndPr") || countChild(control, "sdtEndPr") > 1 ||
 		strings.TrimSpace(content.text.String()) != "" || strings.TrimSpace(props.text.String()) != "" ||
-		countChild(props, "date") != 1 || countChild(props, "lock") > 1 {
+		countChild(props, "date") != 1 || !allowsControlValueEdit(props) {
 		return nil, nil
 	}
 	for _, item := range props.children {
 		switch {
 		case item.is("rPr") || item.is("alias") || item.is("tag") || item.is("id") || item.is("placeholder") || item.is("date"):
-		case item.is("lock") && item.attr("val") == "unlocked":
+		case item.is("lock"):
 		default:
 			return nil, nil
 		}
