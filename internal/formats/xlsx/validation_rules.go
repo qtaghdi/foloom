@@ -21,13 +21,15 @@ var ErrDataValidation = errors.New("data validation rejected")
 
 type ValidationRule struct {
 	Type        string   `json:"type" jsonschema:"list, whole, or decimal"`
-	SourceName  string   `json:"sourceName,omitempty" jsonschema:"Existing workbook-scoped name referring to one absolute local row or column"`
+	SourceName  string   `json:"sourceName,omitempty" jsonschema:"Existing name in the rule worksheet or workbook scope, referring to one absolute local row or column"`
 	SourceRange string   `json:"sourceRange,omitempty" jsonschema:"Same-sheet absolute row or column source for a dropdown"`
 	Options     []string `json:"options,omitempty" jsonschema:"Literal allowed values for a dropdown"`
 	Operator    string   `json:"operator,omitempty" jsonschema:"between, notBetween, equal, notEqual, greaterThan, greaterThanOrEqual, lessThan, or lessThanOrEqual"`
 	Minimum     *float64 `json:"minimum,omitempty" jsonschema:"First numeric operand; required for numeric rules"`
 	Maximum     *float64 `json:"maximum,omitempty" jsonschema:"Second numeric operand for between and notBetween"`
 	AllowBlank  bool     `json:"allowBlank,omitempty"`
+
+	sourceNameScope string
 }
 
 func isValidationOperation(kind string) bool {
@@ -219,7 +221,7 @@ var afterValidation = map[string]bool{
 	"oleObjects": true, "controls": true, "webPublishItems": true, "tableParts": true, "extLst": true,
 }
 
-func patchValidationWorksheet(source []byte, op Operation, names map[string]namedValidationSource) ([]byte, error) {
+func patchValidationWorksheet(source []byte, op Operation, names validationNames) ([]byte, error) {
 	target, _ := validationRef(op.Range)
 	var container *validationContainer
 	var namespace string
@@ -263,7 +265,7 @@ func patchValidationWorksheet(source []byte, op Operation, names map[string]name
 				if element.Name.Space != namespace || element.Name.Local != "dataValidation" {
 					return nil, fmt.Errorf("%w: unrecognized validation element", ErrDataValidation)
 				}
-				rule, err := readNativeValidation(decoder, element, start, names)
+				rule, err := readNativeValidation(decoder, element, start, op.Sheet, names)
 				if err != nil {
 					return nil, err
 				}
@@ -347,7 +349,7 @@ func patchValidationWorksheet(source []byte, op Operation, names map[string]name
 	return replaceValidationBytes(source, container.start, container.end, endBuffer.Bytes()), nil
 }
 
-func readNativeValidation(decoder *xml.Decoder, element xml.StartElement, start int, names map[string]namedValidationSource) (nativeValidation, error) {
+func readNativeValidation(decoder *xml.Decoder, element xml.StartElement, start int, sheet string, names validationNames) (nativeValidation, error) {
 	rule := nativeValidation{start: start, editable: true}
 	var fields struct {
 		Children []struct {
@@ -394,7 +396,7 @@ func readNativeValidation(decoder *xml.Decoder, element xml.StartElement, start 
 	parsed := parseSupportedValidation(kind, operator, formulas["formula1"], formulas["formula2"], false)
 	rule.editable = rule.editable && parsed != nil
 	if parsed != nil && parsed.SourceName != "" {
-		_, err := resolveRuleSource("", *parsed, names)
+		_, err := resolveRuleSource(sheet, *parsed, names)
 		rule.editable = rule.editable && err == nil
 	}
 	return rule, nil
@@ -467,6 +469,9 @@ func parseSupportedValidation(kind, operator, first, second string, allowBlank b
 		candidate := strings.TrimPrefix(first, "=")
 		if validValidationSourceName(candidate) {
 			return &ValidationRule{Type: kind, SourceName: candidate, AllowBlank: allowBlank}
+		}
+		if scope, name, qualified := splitValidationSheetReference(first); qualified && validValidationSourceName(name) {
+			return &ValidationRule{Type: kind, SourceName: name, AllowBlank: allowBlank, sourceNameScope: scope}
 		}
 		if simpleRuleRange.MatchString(candidate) {
 			rect, err := validationRef(candidate)
@@ -668,7 +673,7 @@ func validationSourceChanged(source validationSource, updates map[string][]valid
 	return false
 }
 
-func (s *Session) activeValidationRules(sheet string, names map[string]namedValidationSource) ([]applicableValidation, error) {
+func (s *Session) activeValidationRules(sheet string, names validationNames) ([]applicableValidation, error) {
 	values, err := s.readableDataValidations(sheet)
 	if err != nil {
 		return nil, fmt.Errorf("read existing data validation: %w", err)
