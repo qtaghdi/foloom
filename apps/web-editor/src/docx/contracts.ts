@@ -60,6 +60,7 @@ const importedShapeSchema=z.object({
 const smartArtSchema = z.object({
   items: z.array(z.string().max(259)).min(1).max(32),
   parents: z.array(z.number().int().min(-1).max(30)).max(32).optional(),
+  labelLimit: z.number().int().positive().optional(),
   editableItems: z.array(z.number().int().min(1).max(32)).max(32).optional(),
   processEdit: z.object({append:z.boolean(),deleteLast:z.boolean()}).optional(),
   truncated: z.boolean().optional(),

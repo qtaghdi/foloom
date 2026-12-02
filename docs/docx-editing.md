@@ -1716,7 +1716,8 @@ HTTP·MCP는 `smartArtInsertable`인 문단 ID와 `smartArtInsert.labels` 배열
 
 기존 본문 인라인 Basic Process에서 논리 데이터와 표시용 도형의 연결이
 고유하며 두 문구가 같은 항목은 삽입 메뉴의 `SmartArt 문구 편집`에서
-바꿀 수 있습니다. 한 줄에 UTF-8 256바이트까지 입력할 수 있습니다.
+바꿀 수 있습니다. 기존 Basic Process 문구는 UTF-8 256바이트까지,
+Foloom에서 작성한 프로세스는 48바이트까지 입력할 수 있습니다.
 HTTP·MCP는 `smartArt.editableItems`에 표시된 1부터 시작하는 항목 번호를
 `smartArtItem`으로 사용합니다. `update_smartart_text` 한 건에 현재 run ID,
 `expectedText`와 새 `text`를 보냅니다. 논리 데이터와 캐시 문구를 동시에

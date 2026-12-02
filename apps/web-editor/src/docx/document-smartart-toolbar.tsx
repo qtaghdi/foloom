@@ -47,7 +47,7 @@ export function DocumentSmartArtToolbar(props: {
   const edits = () => props.snapshot?.blocks.flatMap(block => block.type === 'paragraph' ? block.paragraph.runs.flatMap(run =>
     run.object?.smartArt?.editableItems?.flatMap(index => {
       const label = run.object?.smartArt?.items[index - 1];
-      return label === undefined ? [] : [{ id:run.id, index, label, key:`${run.id}/${index}` }];
+      return label === undefined ? [] : [{ id:run.id, index, label, limit: run.object?.smartArt?.labelLimit ?? 256, key:`${run.id}/${index}` }];
     }) ?? []) : []) ?? [];
   const selected = () => edits().find(edit => edit.key === choice());
   return <Show when={edits().length}>
@@ -58,8 +58,8 @@ export function DocumentSmartArtToolbar(props: {
         const target = selected();
         if (props.disabled || !target) return;
         const text = (event.currentTarget.elements.namedItem('label') as HTMLInputElement).value.trim().replace(/\s+/g, ' ');
-        if (!text || utf8Length(text) > 256) {
-          setError('문구를 UTF-8 256바이트 이하로 입력하세요.');
+        if (!text || utf8Length(text) > target.limit) {
+          setError(`문구를 UTF-8 ${target.limit}바이트 이하로 입력하세요.`);
           return;
         }
         if (text === target.label) return;
@@ -76,7 +76,7 @@ export function DocumentSmartArtToolbar(props: {
         <Show when={selected()} keyed>{edit=>
           <>
             <label class="flex min-w-0 flex-col gap-1">새 SmartArt 문구
-              <input name="label" maxlength="256" required disabled={props.disabled} value={edit.label}
+              <input name="label" maxLength={edit.limit} required disabled={props.disabled} value={edit.label}
                 class="min-h-11 rounded border border-slate-300 px-2"/>
             </label>
             <button type="submit" class={buttonClass} disabled={props.disabled}>SmartArt 문구 적용</button>

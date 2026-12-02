@@ -36,7 +36,7 @@ var processXMLRules = map[string]processXMLRule{
 	"a:prstGeom":       {"prst", "a:avLst"},
 	"a:avLst":          {"", "a:gd"},
 	"a:gd":             {"fmla name", ""},
-	"a:solidFill":      {"", "a:schemeClr"},
+	"a:solidFill":      {"", "a:schemeClr a:srgbClr"},
 	"a:schemeClr":      {"val", "a:tint a:hueOff a:satOff a:lumOff a:alphaOff"},
 	"a:tint":           {"val", ""},
 	"a:hueOff":         {"val", ""},
@@ -51,7 +51,8 @@ var processXMLRules = map[string]processXMLRule{
 	"a:lnRef":          {"idx", "a:scrgbClr"},
 	"a:fillRef":        {"idx", "a:scrgbClr"},
 	"a:effectRef":      {"idx", "a:scrgbClr"},
-	"a:fontRef":        {"idx", "a:schemeClr"},
+	"a:fontRef":        {"idx", "a:schemeClr a:srgbClr"},
+	"a:srgbClr":        {"val", ""},
 	"a:scrgbClr":       {"r g b", ""},
 	"a:bodyPr":         {"anchor anchorCtr bIns lIns numCol rIns spcCol spcFirstLastPara tIns vert wrap", "a:noAutofit"},
 	"a:noAutofit":      {},
@@ -64,8 +65,8 @@ var processXMLRules = map[string]processXMLRule{
 	"a:spcPct":         {"val", ""},
 	"a:buNone":         {},
 	"a:r":              {"", "a:rPr a:t"},
-	"a:rPr":            {"kern lang sz", ""},
-	"a:endParaRPr":     {"kern lang sz", ""},
+	"a:rPr":            {"kern lang sz", "a:solidFill"},
+	"a:endParaRPr":     {"kern lang sz", "a:solidFill"},
 	"a:t":              {},
 }
 
@@ -86,10 +87,11 @@ func processXMLToken(list, value string) bool {
 	return value != "" && strings.Contains(" "+list+" ", " "+value+" ")
 }
 
-func supportedProcessXML(n *node) bool {
+func supportedProcessXML(n *node, authored bool) bool {
 	key := processElementName(n)
 	rule, known := processXMLRules[key]
-	if !known || (key != "a:t" && strings.TrimSpace(n.text.String()) != "") {
+	if !known || (key != "a:t" && strings.TrimSpace(n.text.String()) != "") ||
+		!authored && (key == "a:srgbClr" || (key == "a:rPr" || key == "a:endParaRPr") && len(n.children) != 0) {
 		return false
 	}
 	for _, attr := range n.attrs {
@@ -111,7 +113,7 @@ func supportedProcessXML(n *node) bool {
 	for _, child := range n.children {
 		name := processElementName(child)
 		rank := slices.Index(fields, name)
-		if rank < 0 || rank < previous || !supportedProcessXML(child) {
+		if rank < 0 || rank < previous || !supportedProcessXML(child, authored) {
 			return false
 		}
 		previous = rank
@@ -123,7 +125,7 @@ func supportedProcessXML(n *node) bool {
 		}
 		seen[name] = true
 	}
-	if seen["a:noFill"] && seen["a:solidFill"] {
+	if seen["a:noFill"] && seen["a:solidFill"] || seen["a:schemeClr"] && seen["a:srgbClr"] {
 		return false
 	}
 	return true
@@ -151,6 +153,9 @@ func knownProcessReferences(n *node, key string) bool {
 		return attribute(n, "", "idx") == "0"
 	case "a:fontRef":
 		return attribute(n, "", "idx") == "minor"
+	case "a:srgbClr":
+		val := attribute(n, "", "val")
+		return val == processBoxColor || val == processArrowColor || val == processLabelColor
 	case "a:schemeClr":
 		val := attribute(n, "", "val")
 		return val == "accent1" || val == "lt1"

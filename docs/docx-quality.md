@@ -101,10 +101,13 @@ Writer 26.8 PDF는 변경된 단계와 화살표를 표시했습니다. Writer�
 빈 DOCX에서 만든 기본 프로세스는 Chrome 1440px·390px와 MCP에서
 저장·재열기·실행 취소를 확인했습니다. Writer는 2·3·12단계의 데이터,
 레이아웃, 색, 스타일, 그리기 part를 다시 저장했습니다. 12단계 PDF에는
-UTF-8 48바이트 문구가 여러 줄에 걸쳐 표시됐습니다. 캐시를 제거한 시험
+UTF-8 48바이트 문구가 대비가 충분한 상자 안에서 여러 줄로 표시됐습니다. 캐시를 제거한 시험
 사본에서 Writer가 레이아웃과 원본 데이터로 단계를 다시 그렸습니다.
-Mac용 Word 16.115.2는 3단계 파일을 열어 세 문구와 기본 프로세스의
-SmartArt 접근성 역할을 표시했습니다. Word에서 편집하고 재저장하는
+Mac용 Word 16.115.2는 2·3·12단계 파일을 열어 전체 문구와 기본 프로세스의
+SmartArt 접근성 역할을 표시했습니다. Writer의 두 단계 PDF에서 한글을
+시각적으로 확인할 때는 번들의 Fontconfig 설정 파일과 경로를
+`FONTCONFIG_FILE`과 `FONTCONFIG_PATH`로 지정해 호스트 글꼴을 사용했습니다.
+Word에서 편집하고 재저장하는
 검증에는 활성화된 Word가 필요합니다.
 [Basic Process 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/basic_process.docx), [Hierarchy 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/hierarchy.docx).
 

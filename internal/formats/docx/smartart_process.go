@@ -69,7 +69,7 @@ func (model *localSmartArt) processWithLabels(labels map[int]smartArtTextEdit) *
 		if n.name.Space != diagramNS || n.name.Local != "pt" || !bindingUUID.MatchString(id) || used[strings.ToUpper(id)] {
 			return nil
 		}
-		if attribute(n, "", "type") != "doc" && !supportedProcessXML(n) {
+		if attribute(n, "", "type") != "doc" && !supportedProcessXML(n, p.layoutID == foloomProcessLayout) {
 			return nil
 		}
 		used[strings.ToUpper(id)], pointMap[id] = true, n
@@ -81,7 +81,7 @@ func (model *localSmartArt) processWithLabels(labels map[int]smartArtTextEdit) *
 		order, err := strconv.Atoi(attribute(n, "", "srcOrd"))
 		if n.name.Space != diagramNS || n.name.Local != "cxn" || !bindingUUID.MatchString(id) || used[strings.ToUpper(id)] ||
 			pointMap[src] == nil || pointMap[dst] == nil || err != nil || order < 0 || order > 2*maxProcessSteps ||
-			attribute(n, "", "destOrd") != "0" || !supportedProcessXML(n) {
+			attribute(n, "", "destOrd") != "0" || !supportedProcessXML(n, p.layoutID == foloomProcessLayout) {
 			return nil
 		}
 		used[strings.ToUpper(id)] = true
@@ -250,7 +250,7 @@ func (p *basicProcess) matchProcessDrawing() bool {
 		props := uniqueChildNS(n, smartArtDrawingNS, "spPr")
 		shape := uniqueChildNS(props, drawingNS, "prstGeom")
 		properties := childNS(childNS(n, smartArtDrawingNS, "nvSpPr"), smartArtDrawingNS, "cNvPr")
-		if n.name.Space != smartArtDrawingNS || n.name.Local != "sp" || modelID(n) != id || !supportedProcessXML(n) ||
+		if n.name.Space != smartArtDrawingNS || n.name.Local != "sp" || modelID(n) != id || !supportedProcessXML(n, p.layoutID == foloomProcessLayout) ||
 			attribute(shape, "", "prst") != form ||
 			!emptyDrawingProperties(properties, map[string]string{"id": "0", "name": ""}) {
 			return false

@@ -10,7 +10,10 @@ const (
 	foloomProcessColors = "urn:foloom:smartart:process-colors:1"
 	foloomProcessStyle  = "urn:foloom:smartart:process-style:1"
 	processInsertWidth  = 4750000
-	processInsertHeight = 700000
+	processInsertHeight = 1300000
+	processBoxColor     = "167D79"
+	processArrowColor   = "849E9B"
+	processLabelColor   = "FFFFFF"
 )
 
 type SmartArtInsert struct {
@@ -121,7 +124,7 @@ func nativeProcessXML(labels []string, drawingRel string) (string, string, error
 		edge("presOf", logical, display, 0, "")
 		edge("presParOf", root, display, 2*i, "")
 		x := margin + i*advance
-		fmt.Fprint(&shapes, processInsertShape(display, "roundRect", label, x, 110000, stepWidth, 480000))
+		fmt.Fprint(&shapes, processInsertShape(display, "roundRect", label, x, 65000, stepWidth, 1170000))
 		if !next {
 			continue
 		}
@@ -132,7 +135,7 @@ func nativeProcessXML(labels []string, drawingRel string) (string, string, error
 		edge("presOf", sibling, caption, 1, "")
 		edge("presParOf", root, arrow, 2*i+1, "")
 		edge("presParOf", arrow, caption, 0, "")
-		fmt.Fprint(&shapes, processInsertShape(arrow, "rightArrow", "", x+stepWidth+stepWidth/20, 280000, stepWidth/4, 140000))
+		fmt.Fprint(&shapes, processInsertShape(arrow, "rightArrow", "", x+stepWidth+stepWidth/20, 580000, stepWidth/4, 140000))
 	}
 	data := `<dgm:dataModel xmlns:dgm="` + diagramNS + `" xmlns:a="` + drawingNS + `"><dgm:ptLst>` + points.String() +
 		`</dgm:ptLst><dgm:cxnLst>` + edges.String() + `</dgm:cxnLst><dgm:bg/><dgm:whole/><dgm:extLst><a:ext uri="` + smartArtDrawingNS +
@@ -152,38 +155,44 @@ func processInsertText(label string, cached bool, size int) string {
 	font := fmt.Sprintf(`<a:rPr lang="en-US" sz="%d"/>`, size)
 	end := ""
 	if cached {
-		font = fmt.Sprintf(`<a:rPr lang="en-US" sz="%d" kern="1200"/>`, size)
-		end = fmt.Sprintf(`<a:endParaRPr lang="en-US" sz="%d" kern="1200"/>`, size)
+		const color = `<a:solidFill><a:srgbClr val="` + processLabelColor + `"/></a:solidFill>`
+		font = fmt.Sprintf(`<a:rPr lang="en-US" sz="%d" kern="1200">%s</a:rPr>`, size, color)
+		end = fmt.Sprintf(`<a:endParaRPr lang="en-US" sz="%d" kern="1200">%s</a:endParaRPr>`, size, color)
 	}
 	return format + `<a:lstStyle/><a:p>` + paragraph + `<a:r>` + font + `<a:t>` + escapeText(label) + `</a:t></a:r>` + end + `</a:p>`
 }
 
+// Cached labels shrink with the box width. The frame reserves enough height
+// for the wrapped text when an authored process grows to twelve steps.
+func processAuthorFont(width int) int {
+	return max(550, min(1100, width/900))
+}
+
 func processInsertShape(id, geometry, label string, x, y, w, h int) string {
 	box := fmt.Sprintf(`<a:off x="%d" y="%d"/><a:ext cx="%d" cy="%d"/>`, x, y, w, h)
-	adjustment, tint, text := `<a:gd name="adj" fmla="val 10000"/>`, "", ""
+	adjustment, color, text := `<a:gd name="adj" fmla="val 10000"/>`, processBoxColor, ""
 	if geometry == "rightArrow" {
 		adjustment = `<a:gd name="adj1" fmla="val 60000"/><a:gd name="adj2" fmla="val 50000"/>`
-		tint = `<a:tint val="60000"/>`
+		color = processArrowColor
 	} else {
-		size := max(550, min(1100, w/900))
-		text = `<dsp:txBody>` + processInsertText(label, true, size) + `</dsp:txBody>`
+		text = `<dsp:txBody>` + processInsertText(label, true, processAuthorFont(w)) + `</dsp:txBody>`
 	}
 	return `<dsp:sp modelId="` + id + `"><dsp:nvSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvSpPr/></dsp:nvSpPr><dsp:spPr><a:xfrm>` +
-		box + `</a:xfrm><a:prstGeom prst="` + geometry + `"><a:avLst>` + adjustment + `</a:avLst></a:prstGeom><a:solidFill><a:schemeClr val="accent1">` +
-		tint + `</a:schemeClr></a:solidFill><a:ln><a:noFill/></a:ln></dsp:spPr><dsp:style>` + processInsertStyleRef +
+		box + `</a:xfrm><a:prstGeom prst="` + geometry + `"><a:avLst>` + adjustment + `</a:avLst></a:prstGeom><a:solidFill><a:srgbClr val="` +
+		color + `"/></a:solidFill><a:ln><a:noFill/></a:ln></dsp:spPr><dsp:style>` + processInsertStyleRef +
 		`</dsp:style>` + text + `<dsp:txXfrm>` + box + `</dsp:txXfrm></dsp:sp>`
 }
 
-const processInsertStyleRef = `<a:lnRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:lnRef><a:fillRef idx="1"><a:scrgbClr r="0" g="0" b="0"/></a:fillRef><a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef>`
+const processInsertStyleRef = `<a:lnRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:lnRef><a:fillRef idx="1"><a:scrgbClr r="0" g="0" b="0"/></a:fillRef><a:effectRef idx="0"><a:scrgbClr r="0" g="0" b="0"/></a:effectRef><a:fontRef idx="minor"><a:srgbClr val="` + processLabelColor + `"/></a:fontRef>`
 
 func nativeProcessLayoutXML() string {
 	return `<dgm:layoutDef xmlns:dgm="` + diagramNS + `" uniqueId="` + foloomProcessLayout + `"><dgm:title val="Foloom Basic Process"/><dgm:catLst><dgm:cat type="process" pri="100"/></dgm:catLst>
 <dgm:layoutNode name="Name0"><dgm:alg type="lin"><dgm:param type="linDir" val="fromL"/></dgm:alg><dgm:shape/><dgm:presOf/>
 <dgm:constrLst>
 <dgm:constr type="w" for="ch" ptType="node" refType="w"/>
-<dgm:constr type="h" for="ch" ptType="node" refType="h" fact="0.8"/>
+<dgm:constr type="h" for="ch" ptType="node" refType="h" fact="0.9"/>
 <dgm:constr type="w" for="ch" ptType="sibTrans" refType="w" refFor="ch" refPtType="node" op="equ" fact="0.35"/>
-<dgm:constr type="h" for="ch" ptType="sibTrans" refType="h" fact="0.26"/>
+<dgm:constr type="h" for="ch" ptType="sibTrans" refType="h" fact="0.14"/>
 <dgm:constr type="primFontSz" for="ch" ptType="node" op="equ" val="11"/>
 </dgm:constrLst>
 <dgm:forEach name="steps" axis="ch" ptType="node">
@@ -201,8 +210,11 @@ func nativeProcessStyleXML() string {
 }
 
 func nativeProcessColorsXML() string {
-	const start = `<dgm:fillClrLst meth="repeat"><a:schemeClr val="accent1">`
-	const end = `</a:schemeClr></dgm:fillClrLst><dgm:txFillClrLst meth="repeat"><a:schemeClr val="lt1"/></dgm:txFillClrLst>`
-	return `<dgm:colorsDef xmlns:dgm="` + diagramNS + `" xmlns:a="` + drawingNS + `" uniqueId="` + foloomProcessColors + `"><dgm:title val="Foloom Process"/><dgm:catLst><dgm:cat type="accent1" pri="100"/></dgm:catLst><dgm:styleLbl name="node1">` + start + end +
-		`</dgm:styleLbl><dgm:styleLbl name="sibTrans2D1">` + start + `<a:tint val="60000"/>` + end + `</dgm:styleLbl></dgm:colorsDef>`
+	palette := func(role, fill string) string {
+		return `<dgm:styleLbl name="` + role + `"><dgm:fillClrLst meth="repeat"><a:srgbClr val="` + fill +
+			`"/></dgm:fillClrLst><dgm:txFillClrLst meth="repeat"><a:srgbClr val="` + processLabelColor + `"/></dgm:txFillClrLst></dgm:styleLbl>`
+	}
+	return `<dgm:colorsDef xmlns:dgm="` + diagramNS + `" xmlns:a="` + drawingNS + `" uniqueId="` + foloomProcessColors +
+		`"><dgm:title val="Foloom Process"/><dgm:catLst><dgm:cat type="accent1" pri="100"/></dgm:catLst>` +
+		palette("node1", processBoxColor) + palette("sibTrans2D1", processArrowColor) + `</dgm:colorsDef>`
 }

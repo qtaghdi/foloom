@@ -236,10 +236,6 @@ func (p *documentPackage) localBasicProcess(t target) *localSmartArt {
 	return &localSmartArt{dataPart, drawingPart, layoutID, data, drawing, inline}
 }
 
-func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
-	return p.localBasicProcess(t).textEdits()
-}
-
 func (model *localSmartArt) textEdits() map[int]smartArtTextEdit {
 	if model == nil {
 		return nil
@@ -319,7 +315,11 @@ func (p *documentPackage) updateSmartArtText(t target, op Operation, parts map[s
 		strings.Join(strings.Fields(op.Text), " ") != op.Text {
 		return fmt.Errorf("DOCX SmartArt requires a plain nonempty label up to 256 bytes")
 	}
-	edit, ok := p.smartArtTextEdits(t)[*op.SmartArtItem]
+	model := p.localBasicProcess(t)
+	if model != nil && model.layoutID == foloomProcessLayout && !validProcessAppendLabel(op.Text) {
+		return fmt.Errorf("DOCX Foloom Basic Process labels are limited to 48 UTF-8 bytes")
+	}
+	edit, ok := model.textEdits()[*op.SmartArtItem]
 	if !ok || edit.semantic.text.String() != op.ExpectedText {
 		return fmt.Errorf("protected or stale DOCX SmartArt label")
 	}

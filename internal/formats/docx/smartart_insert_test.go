@@ -5,6 +5,7 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -107,5 +108,48 @@ func TestInsertNativeSmartArtPreservesSettingsAndValidatesStepLimits(t *testing.
 				t.Fatal("insertion changed original settings")
 			}
 		})
+	}
+}
+
+func TestAuthoredSmartArtGrowthKeepsFrameAndFitsCachedLabels(t *testing.T) {
+	ctx := context.Background()
+	session, _ := withDocument(t, bodyXML(`<w:p><w:r><w:t>Keep</w:t></w:r></w:p>`))
+	view := mustSnapshot(t, session)
+	view, err := session.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{{
+		Type: "insert_smartart", TargetID: view.Blocks[0].ID,
+		SmartArtInsert: &SmartArtInsert{Labels: []string{strings.Repeat("W", maxProcessStepBytes), "two"}},
+	}}}, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := bytes.Clone(session.pkg.document)
+	resize := func(action, label string) {
+		t.Helper()
+		run := view.Blocks[0].Paragraph.Runs[1]
+		last := run.Object.SmartArt.Items[len(run.Object.SmartArt.Items)-1]
+		var err error
+		view, err = session.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{{
+			Type: "update_smartart_structure", TargetID: run.ID,
+			SmartArtStructure: &SmartArtStructureEdit{Action: action, ExpectedLast: last, Label: label},
+		}}}, "human")
+		if err != nil || !bytes.Equal(session.pkg.document, frame) {
+			t.Fatalf("authored structure changed its frame or failed: %v", err)
+		}
+	}
+	for i := minProcessSteps; i < maxProcessSteps; i++ {
+		resize("append", strconv.Itoa(i+1))
+	}
+	run := view.Blocks[0].Paragraph.Runs[1]
+	changed := run.Object.SmartArt
+	if len(changed.Items) != maxProcessSteps || changed.LabelLimit != maxProcessStepBytes || changed.ProcessEdit.Append || !changed.ProcessEdit.DeleteLast {
+		t.Fatal("resized native authoring limits were not projected")
+	}
+	labelPart := session.pkg.partData("word/diagrams/foloom-drawing.xml", nil)
+	if !bytes.Contains(labelPart, []byte(`sz="550"`)) || bytes.Contains(labelPart, []byte(`sz="1100"`)) {
+		t.Fatal("growing the process did not reduce cached font sizes to fit the boxes")
+	}
+	resize("delete_last", "")
+	if len(view.Blocks[0].Paragraph.Runs[1].Object.SmartArt.Items) != maxProcessSteps-1 {
+		t.Fatal("native authored deletion failed")
 	}
 }
