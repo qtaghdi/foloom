@@ -152,6 +152,14 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
             return 'pageReference' in current && current.pageReference && run.text==='?';
           };
           const current = link();
+          if ('missingTarget' in current && current.missingTarget) {
+            return <span contentEditable={false} class="whitespace-pre-wrap">
+              <span data-docx-text style={runStyle(run)}>{run.text}</span>
+              <span data-docx-print-hide class="ml-1 inline-block text-xs text-amber-800">
+                {t('bookmarkTargetMissing', { bookmark: current.bookmark })}
+              </span>
+            </span>;
+          }
           if ('plainReference' in current && current.plainReference) {
             return <span data-docx-text contentEditable={false} class="whitespace-pre-wrap" style={runStyle(run)}>
               {pendingPageReference() ? '쪽 번호 업데이트 필요' : run.text}

@@ -109,6 +109,44 @@ func TestRefreshBookmarkReferenceRejectsProtectedFields(t *testing.T) {
 	}
 }
 
+func TestOrphanBookmarkFieldsKeepCachedTextWithoutAnActiveTarget(t *testing.T) {
+	const doc = `<w:p><w:bookmarkStart w:id="1" w:name="Present"/><w:r><w:t>real source</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>
+<w:p><w:fldSimple w:instr="REF Lost \h"><w:r><w:t>Stored title</w:t></w:r></w:fldSimple></w:p>
+<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGEREF MissingPage \h </w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>12</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>
+<w:p><w:fldSimple w:instr="REF present \h"><w:r><w:t>old cache</w:t></w:r></w:fldSimple></w:p>`
+	s, filename := withDocument(t, bodyXML(doc))
+	before := fileBytes(t, filename)
+	view := mustSnapshot(t, s)
+	for _, item := range []struct {
+		row            int
+		bookmark, text string
+		page           bool
+	}{{1, "Lost", "Stored title", false}, {2, "MissingPage", "12", true}} {
+		var target Run
+		for _, run := range view.Blocks[item.row].Paragraph.Runs {
+			if run.Link != nil && run.Link.Bookmark == item.bookmark {
+				target = run
+			}
+		}
+		if target.Text != item.text || target.Editable || target.Link == nil || !target.Link.Field || !target.Link.MissingTarget ||
+			target.Link.RefreshNeeded || target.Link.PageReference != item.page {
+			t.Fatalf("orphan reference projection: %+v", target)
+		}
+		_, err := s.Apply(context.Background(), ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{
+			{Type: "update_reference", TargetID: target.ID, Reference: &ReferenceEdit{Action: "refresh_bookmark_ref"}},
+		}}, "human")
+		if err == nil {
+			t.Fatalf("orphan %q accepted refresh", item.bookmark)
+		}
+	}
+	resolved := view.Blocks[3].Paragraph.Runs[0]
+	if resolved.Link == nil || resolved.Link.MissingTarget || !resolved.Link.RefreshNeeded || resolved.Text != "real source" ||
+		!bytes.Equal(before, fileBytes(t, filename)) || mustSnapshot(t, s).Revision != view.Revision {
+		t.Fatal("orphan projection affected a valid reference or modified the original")
+	}
+}
+
 func TestRefreshWriterBookmarkReferencePreservesNativeField(t *testing.T) {
 	const marker = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> REF Source \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`
 	const result = `<w:r><w:rPr><w:i/></w:rPr><w:t>old</w:t></w:r>`

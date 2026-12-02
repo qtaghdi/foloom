@@ -60,6 +60,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 목록·소수점 탭 | 가져온 스타일의 목록 ID와 직접 단계의 조합, 여러 항목과 하위 항목의 이동·재번호·실행 취소, 같은 문서 복사·붙여넣기와 다른 DOCX로 옮긴 표준 목록의 새 번호 정의·기존 목록 보존, 부분 선택의 기본 서식 처리, 번호 재개·해제, 사용자 지정 목록의 번호 기준점과 탭·줄바꿈 위치, 영문·독문 소수점, 좁은 화면 및 Writer PDF의 실제 정렬 확인 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 목차 쪽 번호 | Writer에서 저장한 두 쪽 문서의 페이지 나눔을 지웁니다. Foloom의 갱신 버튼과 키보드 설명, 캐시 번호 유지, 실행 취소를 확인합니다. Writer에서 목차 전체를 갱신한 뒤 PDF 실제 쪽과 DOCX 저장 번호를 대조합니다. 해당 사본의 숨은 북마크와 두 항목의 쪽 번호를 유지하면서 Foloom에서 제목을 다시 갱신합니다. | [DOCX 편집](docx-editing.md) |
 | DOCX 참조와 검토 | Writer의 복합 REF·PAGEREF와 북마크 이동·갱신·연결 해제, 평문·북마크 연결 목차 제목 갱신과 기존 쪽 번호 보존, 링크 안 PAGEREF의 명령과 결과 보존 및 다른 북마크 대상·잠금 거절, Word의 분할 참조 명령과 숨은 북마크 및 결과 서식, 여러 본문 문단의 주석 범위, 이동·분리 후 이전 AI 검토 위치, 실제 Codex CLI의 본문·주석 읽기와 원본 보존, 활동 이벤트에 본문·주석·인증 값이 없는지 확인, Writer 재저장 | [DOCX 편집](docx-editing.md) |
+| DOCX 대상 없는 참조 | 단순 REF와 복합 PAGEREF의 원래 표시값, 찾을 수 없는 본문 북마크의 안내, 정상 참조의 키보드 이동, 갱신 거절 시 원본 바이트와 리비전, Writer 재저장 뒤 주변 문장 저장과 실행 취소 | [DOCX 편집](docx-editing.md) |
 | DOCX 콘텐츠 컨트롤 | 날짜 표시 형식과 날짜·드롭다운의 삭제 잠금 및 값 잠금을 구분하고, 내용 잠금 거절, ID·값 보존과 Writer 분할 텍스트 재편집, 확인된 사용자 XML과 표시 텍스트의 동시 저장·실행 취소 및 공유 바인딩 거절 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 확인란 | 데스크톱·좁은 브라우저와 MCP에서 생성·상태 전환·실행 취소, 잠금·오래된 상태 거절, Writer PDF 표시와 재저장한 확인란 재편집 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 반복 구역 | 데스크톱·좁은 브라우저와 MCP에서 제목·초기 항목으로 구역 추가, 텍스트 수정, 복제, 삭제 및 실행 취소 검증. 복제 ID·서식과 원래 DOCX 구조를 확인하고 Writer 재저장 시 텍스트와 반복 구역 구조를 따로 대조 | [DOCX 품질 검증](docx-quality.md) |
