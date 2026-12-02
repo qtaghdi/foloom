@@ -132,3 +132,37 @@ func assertOtherPartsEqual(t *testing.T, before, after []byte, targets ...string
 		t.Fatal("unrelated ZIP parts changed")
 	}
 }
+
+func TestCalcValidationDefaultOperandsPreserveRuleMeaning(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind, operator, first, second string
+		allowed, denied                     any
+	}{
+		{"literal list", "list", "between", `"Blue,Red"`, "0", "Blue", "Other"},
+		{"literal list without padding", "list", "", `"Blue,Red"`, "", "Red", "Other"},
+		{"whole minimum", "whole", "greaterThanOrEqual", "2", "0", 2, 1},
+		{"decimal equality", "decimal", "equal", "1.25", "0", 1.25, 1.5},
+		{"zero comparison", "decimal", "equal", "0", "0", 0, 1},
+		{"between uses zero", "decimal", "between", "-1", "0", 0, 1},
+		{"not between uses zero", "whole", "notBetween", "-2", "0", 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rule := parseSupportedValidation(tc.kind, tc.operator, tc.first, tc.second, true)
+			if rule == nil || !rule.accepts(CellChange{Value: tc.allowed}) ||
+				rule.accepts(CellChange{Value: tc.denied}) || !rule.accepts(CellChange{}) {
+				t.Fatalf("rule lost meaning after Calc serialization: %+v", rule)
+			}
+		})
+	}
+	for _, tc := range []struct{ kind, op, first, second string }{
+		{"list", "between", `"Blue,Red"`, "3"},
+		{"list", "equal", `"Blue,Red"`, "0"},
+		{"whole", "greaterThanOrEqual", "2", "3"},
+		{"whole", "between", "1", ""},
+		{"whole", "equal", "SUM(A1:A3)", "0"},
+	} {
+		if rule := parseSupportedValidation(tc.kind, tc.op, tc.first, tc.second, false); rule != nil {
+			t.Fatalf("unsupported rule became writable: %+v", tc)
+		}
+	}
+}

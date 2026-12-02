@@ -442,10 +442,10 @@ func absoluteRuleRange(rect validationRect) string {
 }
 
 func parseSupportedValidation(kind, operator, first, second string, allowBlank bool) *ValidationRule {
-	// Calc writes an unused second operand and default operator for list rules.
-	plain := operator == "" && second == ""
-	calcDefault := operator == "between" && second == "0"
-	if kind == "list" && (plain || calcDefault) {
+	// Calc writes a zero second operand and a default operator for list rules.
+	plainList := operator == "" && second == ""
+	calcList := operator == "between" && second == "0"
+	if kind == "list" && (plainList || calcList) {
 		candidate := strings.TrimPrefix(first, "=")
 		if simpleRuleRange.MatchString(candidate) {
 			rect, err := validationRef(candidate)
@@ -456,6 +456,12 @@ func parseSupportedValidation(kind, operator, first, second string, allowBlank b
 				}
 			}
 		}
+		second = ""
+	}
+	// With one comparison operand, Calc also serializes an unused zero.
+	// Between and notBetween still use both numbers, including a real zero.
+	if (kind == "whole" || kind == "decimal") && operator != "" && operator != "between" && operator != "notBetween" && second == "0" {
+		second = ""
 	}
 	return literalValidation(kind, operator, first, second, allowBlank)
 }
@@ -607,7 +613,8 @@ func (s *Session) activeValidationRules(sheet string) ([]applicableValidation, e
 		if !value.ShowErrorMessage || (value.ErrorStyle != nil && *value.ErrorStyle != "" && *value.ErrorStyle != "stop") {
 			continue
 		}
-		rule := parseSupportedValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		rule := parseSupportedValidation(value.Type, value.Operator,
+			decodeValidationFormula(value.Formula1), decodeValidationFormula(value.Formula2), value.AllowBlank)
 		if rule == nil {
 			continue
 		}
