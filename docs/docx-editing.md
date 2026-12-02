@@ -1248,6 +1248,11 @@ HTTP·MCP는 `moveCaptionPreviousCell` 또는 `moveCaptionNextCell`이 표시된
 현재 그림 run ID에 `move_picture_caption_previous_cell` 또는
 `move_picture_caption_next_cell` 한 건을 받습니다.
 
+Writer가 그림의 번호 필드를 여러 Word run으로 저장해도 지원하는 캡션은
+브라우저와 MCP에서 저장된 번호를 표시합니다. 캡션 문구와 번호는 읽기 전용이고,
+해당 번호를 가리키는 REF 링크는 캡션으로 이동합니다. 잠긴 필드나 검증할 수
+없는 필드에는 기존 보호 표시가 적용됩니다.
+
 ### 인쇄와 PDF 저장
 
 편집기에서 `인쇄·PDF`를 열고 `PDF 만들기`를 누르면 설치된 LibreOffice Writer가

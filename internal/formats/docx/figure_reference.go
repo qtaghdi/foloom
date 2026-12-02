@@ -40,33 +40,13 @@ func localNumberCaptionBookmarkPair(start, end *node, prefix string) bool {
 	return true
 }
 
-// Writer may expand SEQ into separate runs and assign new marker IDs. Its
-// cached number remains available for navigation without editing the field.
-func writerCellFigureNumber(marker *node, data []byte) *node {
-	p := marker.parent
-	runs := tocParagraphRuns(p)
-	if len(runs) != 9 || runs[1] != marker || !localFigureBookmarkPair(marker, runs[7]) ||
-		strings.Contains(string(data[p.start:p.end]), "<!--") {
+// Writer can repartition the SEQ instruction and reassign the bookmark ID.
+func writerFigureBookmarkNumber(marker *node, data []byte) *node {
+	field, start, _ := writerFigureCaption(marker.parent, data)
+	if field == nil || start != marker {
 		return nil
 	}
-	prefix, code := singleFieldRun(runs[0], "t"), singleFieldRun(runs[3], "instrText")
-	value, label := singleFieldRun(runs[5], "t"), singleFieldRun(runs[8], "t")
-	if prefix == nil || code == nil || value == nil || label == nil ||
-		prefix.text.String() != "그림 " || !strings.HasPrefix(label.text.String(), ". ") ||
-		!supportedFigureSequence(code.text.String()) || !tocFieldMarker(runs[2], "begin") ||
-		!tocFieldMarker(runs[4], "separate") || !tocFieldMarker(runs[6], "end") {
-		return nil
-	}
-	for _, item := range []*node{prefix, code, value, label} {
-		if !plainTextAttributes(item) {
-			return nil
-		}
-	}
-	number, err := strconv.ParseInt(value.text.String(), 10, 32)
-	if err != nil || number < 1 {
-		return nil
-	}
-	return value
+	return field.text
 }
 
 func projectedCellFigureBookmarks(index *bookmarkIndex, data []byte) (map[*node]bool, map[*node]*node) {
@@ -83,7 +63,7 @@ func projectedCellFigureBookmarks(index *bookmarkIndex, data []byte) (map[*node]
 		}
 		value := bookmarkedFigureNumber(index, start, data)
 		if value == nil {
-			value = writerCellFigureNumber(start, data)
+			value = writerFigureBookmarkNumber(start, data)
 		}
 		if value != nil {
 			numbers[start] = value

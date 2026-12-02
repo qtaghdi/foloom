@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -261,6 +262,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	pictureRangesChecked, pictureRangesValid := false, false
 	var mathRanges map[*node]bool
 	var mathRangesChecked, mathRangesValid bool
+	var figureBookmarks *bookmarkIndex
 	var paragraph func(*node, bool, bool, string) Paragraph
 	paragraph = func(p *node, allowed, allowCellCaption bool, kind string) Paragraph {
 		allowed = allowed && !protected[p]
@@ -340,9 +342,24 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				return out
 			}
 		}
-		var complexField *complexFieldResult
-		if allowed {
-			complexField = findComplexFieldResult(p, root.source)
+		var complexField, figureField *complexFieldResult
+		if allowed && p.has("fldChar") {
+			if field, bookmark, _ := writerFigureCaption(p, root.source); field != nil {
+				if bookmark == nil {
+					figureField = field
+				} else {
+					if figureBookmarks == nil {
+						index := readBookmarks(root)
+						figureBookmarks = &index
+					}
+					if figureBookmarks.safeStart(bookmark) {
+						figureField = field
+					}
+				}
+			}
+			if figureField == nil {
+				complexField = findComplexFieldResult(p, root.source)
+			}
 		}
 		complexDate := findComplexDateCache(complexField, root.source)
 		var referenceKind, referenceName string
@@ -392,6 +409,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		boldTrackableParagraph := trackableParagraph && !p.has("drawing") && !p.has("sectPr") && !p.has("delInstrText")
 		for _, r := range p.children {
 			if r.is("pPr") {
+				continue
+			}
+			if figureField != nil && r != figureField.run && slices.Contains(figureField.runs, r) {
+				id() // Reserve the existing ordinal for subsequent projected targets.
 				continue
 			}
 			if !r.is("r") {
