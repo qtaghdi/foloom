@@ -191,6 +191,7 @@ export interface EditableConditionalRule extends ConditionalRule {
 export type ConditionalOperation =
   | { type: 'set_conditional_format'; sheet: string; range: string; rulePriority?: number; conditional: ConditionalRule }
   | { type: 'delete_conditional_format'; sheet: string; range: string; rulePriority: number };
+export type AddWorkbookImageOperation = { type: 'add_image'; sheet: string; cell: string; imageBase64: string };
 export type CreateTableOperation = { type: 'create_table'; sheet: string; range: string; tableName: string; tableAutoFilter: boolean };
 export type RuleOperation = ValidationOperation | ConditionalOperation;
 
@@ -199,6 +200,7 @@ export type WorkbookOperation =
   | WorksheetOperation
   | RuleOperation
   | CreateTableOperation
+  | AddWorkbookImageOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })
   | (CellOperation & { type: 'set_formula'; formula: string })
   | (RangeOperation & { type: 'paste_range'; cells: CellInput[][] })

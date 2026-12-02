@@ -12,9 +12,10 @@ import { EditorHeader, quietButtonClass } from './editor-chrome';
 import { ActivityPanel } from './activity-panel';
 import { WorkbookValidation, type ValidationActions } from './workbook-validation';
 import { WorkbookConditional, type ConditionalActions } from './workbook-conditional';
+import { WorkbookPicture, type WorkbookPictureActions } from './workbook-picture';
 import { WorkbookTable, type TableActions } from './workbook-table';
 
-export function WorkbookShell(props: { view: AppView; print?: () => DocumentCheckpoint | undefined; search?: (query: string) => Promise<SearchResults>; save?: () => Promise<boolean>; download?: () => Promise<DownloadedFile | undefined>; validation?: ValidationActions; conditional?: ConditionalActions; table?: TableActions }) {
+export function WorkbookShell(props: { view: AppView; print?: () => DocumentCheckpoint | undefined; search?: (query: string) => Promise<SearchResults>; save?: () => Promise<boolean>; download?: () => Promise<DownloadedFile | undefined>; validation?: ValidationActions; conditional?: ConditionalActions; table?: TableActions; picture?: WorkbookPictureActions }) {
   const state = props.view.state;
   const rulesDisabled = () => !state().revision || Boolean(state().externalDataReadOnly) || ['pending', 'conflict', 'recovery'].includes(state().status);
   const [warningsOpen, setWarningsOpen] = createSignal(false);
@@ -28,6 +29,7 @@ export function WorkbookShell(props: { view: AppView; print?: () => DocumentChec
           <Show when={props.print}>{(print) => <OfficePrint format="xlsx" checkpoint={print()} disabled={Boolean(state().fileBusy) || ['pending', 'conflict', 'recovery'].includes(state().status)}/>}</Show>
           <Show when={props.validation}>{(actions) => <WorkbookValidation actions={actions()} disabled={rulesDisabled()}/>}</Show>
           <Show when={props.conditional}>{(actions) => <WorkbookConditional actions={actions()} disabled={rulesDisabled()}/>}</Show>
+          <Show when={props.picture}>{(actions) => <WorkbookPicture actions={actions()} disabled={rulesDisabled()}/>}</Show>
           <Show when={props.table}>{(actions) => <WorkbookTable actions={actions()} disabled={rulesDisabled()}/>}</Show>
           <Show when={props.search}>{(search) => <DocumentSearch version={`${state().name}:${state().revision}:${state().status}`} search={search()} hint={t('searchSavedValuesAcrossAllSheetsIgnoringCase')}/>}</Show>
           <Show when={state().presence}><span id="ai-presence" class="max-w-40 truncate text-xs text-teal-800 max-sm:sr-only" role="status" aria-live="polite">{state().presence}</span></Show>

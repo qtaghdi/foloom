@@ -55,7 +55,7 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 | 워크시트 관리 | 탭에서 추가·이름 변경·삭제, MCP에서 `add_sheet`, `rename_sheet`, `delete_sheet` 각각 한 건씩 요청 | 자동 참조 갱신, 시트 이동·복사 |
 | 셀, 수식, 범위, 기본 서식 | 사람 및 AI 작업 저장, cached value와 browser preview 구분, native 재계산 요청 | Excel fixture와 native 재계산 증거 |
 | 행과 열 삽입 및 삭제 | 사람 editor와 AI 작업 경로 | 구조 편집 fixture 확대 |
-| 이미지 | 기존 이미지 표시, 이동, 크기, 삭제 저장 | 이미지 삽입 |
+| 이미지 | 기존 이미지 표시·이동·크기·삭제와 드로잉 없는 시트의 PNG·JPEG 삽입 | 기존 드로잉이 있는 시트에 추가 삽입 및 Excel 직접 검증 |
 | 차트 | 선택 유형 preview, 이동, 크기, 삭제, AI 제목 변경 | type, series, axis, legend, style, 렌더링 확대 |
 | 데이터 유효성 | 리터럴 목록, 정수·숫자 규칙 작성·수정·삭제와 실행 취소, 중단형 규칙의 쓰기 검증 | 참조 목록·수식 규칙 작성·검증, Excel 직접 검증 |
 | 조건부 서식 | 숫자 조건과 단색 채우기 규칙 작성·수정·삭제·실행 취소, 기존 일반 규칙 표시 | 고급 규칙 작성, Excel 직접 검증 |
@@ -78,6 +78,15 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 [작업 계약](../internal/formats/xlsx/types.go),
 [전송 테스트](../internal/transport/httpapi/server_test.go),
 [호스트 인증](host-compatibility.md)을 참고하세요.
+
+### XLSX 그림 삽입
+
+**그림 삽입**에서 시트·기준 셀과 로컬 PNG 또는 JPEG를 선택합니다.
+512 KiB 및 2048 × 2048px 이하를 받아 원래 비율로 제한된 초기 크기에 저장합니다.
+시트에 이미 드로잉이 있으면 그 시트의 기존 이미지나 차트를 보존하고
+새 그림을 거절합니다. 다른 시트의 드로잉 부분은 변경하지 않습니다.
+MCP `apply_operations`의 독립 `add_image` 작업은 `sheet`, `cell`,
+데이터 URI 접두사 없는 `imageBase64`를 사용합니다.
 
 ### XLSX 데이터 유효성
 

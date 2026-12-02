@@ -138,6 +138,7 @@ type Operation struct {
 	Validation      *ValidationRule  `json:"validation,omitempty" jsonschema:"Native rule for set_data_validation"`
 	Conditional     *ConditionalRule `json:"conditional,omitempty" jsonschema:"Native rule for set_conditional_format"`
 	RulePriority    *int             `json:"rulePriority,omitempty" jsonschema:"Existing conditional rule priority for update or deletion"`
+	ImageBase64     string           `json:"imageBase64,omitempty" jsonschema:"For add_image, PNG or JPEG base64 without a data URI prefix, up to 512 KiB decoded"`
 	TableName       string           `json:"tableName,omitempty" jsonschema:"Unique native table name for create_table"`
 	TableAutoFilter *bool            `json:"tableAutoFilter,omitempty" jsonschema:"Include native filter buttons when creating a table; defaults to true"`
 }

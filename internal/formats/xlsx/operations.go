@@ -9,6 +9,9 @@ import (
 )
 
 func (s *Session) validateOperation(op Operation) error {
+	if op.ImageBase64 != "" && op.Type != "add_image" {
+		return fmt.Errorf("image payload does not match operation")
+	}
 	if op.Validation != nil && !isValidationOperation(op.Type) {
 		return fmt.Errorf("%w: rule payload does not match the operation", ErrDataValidation)
 	}
@@ -49,6 +52,12 @@ func (s *Session) validateOperation(op Operation) error {
 		}
 		if op.Index+op.Count-1 > limit {
 			return fmt.Errorf("structural operation exceeds worksheet limit %d", limit)
+		}
+		return nil
+	}
+	if op.Type == "add_image" {
+		if _, _, err := excelize.CellNameToCoordinates(op.Cell); err != nil {
+			return fmt.Errorf("invalid image anchor cell %q", op.Cell)
 		}
 		return nil
 	}
@@ -98,7 +107,7 @@ func (s *Session) validateOperation(op Operation) error {
 
 func isObjectOperation(operationType string) bool {
 	switch operationType {
-	case "set_image", "delete_image", "set_chart", "delete_chart":
+	case "add_image", "set_image", "delete_image", "set_chart", "delete_chart":
 		return true
 	default:
 		return false
