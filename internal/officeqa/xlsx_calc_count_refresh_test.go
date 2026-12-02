@@ -161,7 +161,7 @@ func TestCalcRefreshesFixedNumericCountInPlace(t *testing.T) {
 		}
 	}
 	checkCell(t, book, "Count", "D6", "3")
-	for _, unsupported := range []any{4.75, false} {
+	for _, unsupported := range []any{"4.75", false} {
 		set("C3", unsupported)
 		before, revision := documentBytes(t, native), book.Snapshot().Revision
 		if _, err := book.Apply(revision, "office-qa", []xlsx.Operation{refresh}); err == nil ||
@@ -198,6 +198,109 @@ func TestCalcRefreshesFixedNumericCountInPlace(t *testing.T) {
 	checkCell(t, reopened, "Count", "B5", "1")
 	checkCell(t, reopened, "Count", "D6", "4")
 	checkCell(t, reopened, "Other", "D5", "39")
+}
+
+func TestCalcAppendsNewFixedCountNumbers(t *testing.T) {
+	executable, native := calcFixedCountFixture(t, [][]any{
+		{"Team", "Region", "Ticket", nil, "Group", "Market", "Units"},
+		{"A", "East", 0, nil, "A", "East", 12},
+		{"A", "West", nil, nil, "B", "West", 27},
+		{"B", "East", "0"},
+		{"B", "West", 3},
+		{"C", "East", nil},
+		{"C", "West", nil},
+	})
+	book := openWorkbook(t, native)
+	refresh := xlsx.Operation{Type: "refresh_pivot", Sheet: "Count"}
+	write := func(cell string, value float64) {
+		t.Helper()
+		applyWorkbook(t, book, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: cell, Value: value})
+	}
+	checkCell(t, book, "Count", "D6", "3")
+	write("C3", 4.75)
+	write("C6", 4.75)
+	prior := documentBytes(t, native)
+	before := xlsxZIPParts(t, prior)
+	cacheName := ""
+	for name, data := range before {
+		if strings.HasPrefix(name, "xl/pivotCache/pivotCacheDefinition") && bytes.Contains(data, []byte(`ref="A1:C7"`)) {
+			cacheName = name
+		}
+	}
+	if cacheName == "" {
+		t.Fatal("native Count cache is missing")
+	}
+	const rels = "xl/_rels/workbook.xml.rels"
+	const worksheet = "xl/worksheets/sheet2.xml"
+	records := strings.Replace(cacheName, "Definition", "Records", 1)
+	otherParts := func(before, after map[string][]byte, changed ...string) {
+		t.Helper()
+		if len(before) != len(after) {
+			t.Fatal("native Count changed package inventory")
+		}
+		for name, original := range before {
+			wantChange := false
+			for _, expected := range changed {
+				wantChange = wantChange || name == expected
+			}
+			if bytes.Equal(original, after[name]) == wantChange {
+				t.Fatalf("unexpected identity for package part %s: want change %t", name, wantChange)
+			}
+		}
+	}
+	denyGrowth := func(name, part string, replacement []byte, reason string) {
+		t.Helper()
+		parts := xlsxZIPParts(t, prior)
+		parts[part] = replacement
+		path := filepath.Join(t.TempDir(), name)
+		writeXLSXZIPParts(t, path, parts)
+		unsafe := openWorkbook(t, path)
+		revision, original := unsafe.Snapshot().Revision, documentBytes(t, path)
+		if _, err := unsafe.Apply(revision, "office-qa", []xlsx.Operation{refresh}); err == nil || !strings.Contains(err.Error(), reason) {
+			t.Fatalf("expected %s refusal, got %v", name, err)
+		}
+		if unsafe.Snapshot().Revision != revision || !bytes.Equal(original, documentBytes(t, path)) {
+			t.Fatalf("unsupported cache %s changed file or revision", name)
+		}
+	}
+	target := strings.Replace(strings.TrimPrefix(cacheName, "xl/"), "/pivotCacheDefinition", "/%70ivotCacheDefinition", 1)
+	denyGrowth("aliased-cache.xlsx", rels, bytes.Replace(before[rels], []byte("</Relationships>"),
+		[]byte(`<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="`+target+`"/></Relationships>`), 1),
+		"exclusively linked local cache definition")
+	denyGrowth("noncanonical-cache.xlsx", cacheName, bytes.Replace(before[cacheName], []byte(`maxValue="3"`), []byte(`maxValue="&#51;"`), 1),
+		"dictionary cannot be extended")
+
+	revision := book.Snapshot().Revision
+	applyWorkbook(t, book, refresh)
+	after := xlsxZIPParts(t, documentBytes(t, native))
+	otherParts(before, after, cacheName, records, worksheet)
+	checkCountCacheSlot(t, after, 1, "n", "4.75")
+	checkCountCacheSlot(t, after, 4, "n", "4.75")
+	want := bytes.Replace(before[cacheName], []byte(` containsInteger="1" minValue="0" maxValue="3" count="4"><n v="0"/><n v="3"/><s v="0"/><m/>`),
+		[]byte(` minValue="0" maxValue="4.75" count="5"><n v="0"/><n v="3"/><s v="0"/><m/><n v="4.75"/>`), 1)
+	if bytes.Equal(want, before[cacheName]) || !bytes.Equal(want, after[cacheName]) {
+		t.Fatal("cache growth did not retain existing items or update native numeric metadata")
+	}
+	checkCell(t, book, "Count", "D6", "5")
+	checkCell(t, book, "Other", "D5", "39")
+	if _, err := book.RestoreHistory(revision+1, "office-qa", "undo"); err != nil || !bytes.Equal(prior, documentBytes(t, native)) {
+		t.Fatalf("exact imported Count growth undo failed: %v", err)
+	}
+	applyWorkbook(t, book, refresh)
+	write("C2", -2.5)
+	before = xlsxZIPParts(t, documentBytes(t, native))
+	applyWorkbook(t, book, refresh)
+	after = xlsxZIPParts(t, documentBytes(t, native))
+	otherParts(before, after, cacheName, records)
+	checkCountCacheSlot(t, after, 0, "n", "-2.5")
+	checkCountCacheSlot(t, after, 2, "s", "0")
+	if !bytes.Contains(after[cacheName], []byte(`minValue="-2.5" maxValue="4.75" count="6"`)) {
+		t.Fatal("minimum, maximum and dictionary count were not updated")
+	}
+	reopened := openWorkbook(t, resaveWithLibreOffice(t, executable, native, "xlsx:Calc MS Excel 2007 XML"))
+	checkCell(t, reopened, "Count", "D6", "5")
+	checkCell(t, reopened, "Other", "D5", "39")
+	checkCell(t, reopened, "Sheet1", "C2", "-2.5")
 }
 
 func checkCountCacheSlot(t *testing.T, parts map[string][]byte, row int, kind, value string) {
