@@ -21,14 +21,15 @@ const (
 )
 
 type Slide struct {
-	Number          int           `json:"number"`
-	Runs            []string      `json:"runs"`
-	Objects         []Object      `json:"objects"`
-	GroupedObjects  []Object      `json:"groupedObjects,omitempty"`
-	Layout          int           `json:"layout,omitempty"`
-	CanChangeLayout bool          `json:"canChangeLayout,omitempty"`
-	Notes           *SpeakerNotes `json:"notes,omitempty"`
-	Background      string        `json:"background,omitempty"`
+	Number            int           `json:"number"`
+	Runs              []string      `json:"runs"`
+	Objects           []Object      `json:"objects"`
+	GroupedObjects    []Object      `json:"groupedObjects,omitempty"`
+	Layout            int           `json:"layout,omitempty"`
+	CompatibleLayouts []int         `json:"compatibleLayouts,omitempty"`
+	CanChangeLayout   bool          `json:"canChangeLayout,omitempty"`
+	Notes             *SpeakerNotes `json:"notes,omitempty"`
+	Background        string        `json:"background,omitempty"`
 }
 type textRun struct {
 	start, end int
@@ -36,14 +37,15 @@ type textRun struct {
 	raw        bool
 }
 type slidePart struct {
-	name            string
-	runs            []textRun
-	objects         []objectPart
-	groupedObjects  []objectPart
-	layoutID        int
-	canChangeLayout bool
-	notes           notesPart
-	background      string
+	name              string
+	runs              []textRun
+	objects           []objectPart
+	groupedObjects    []objectPart
+	layoutID          int
+	canChangeLayout   bool
+	compatibleLayouts []int
+	notes             notesPart
+	background        string
 }
 
 type packageMetadata struct {
@@ -144,10 +146,16 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		background := slideBackground(data)
 		slide := slidePart{name: name, runs: runs, objects: objects, groupedObjects: groupedObjects, background: background.color}
 		editableLayout := !signed && len(layouts) > 1 && !tree.layoutBlocked
+		var placeholders []slidePlaceholder
+		if editableLayout && tree.hasPlaceholders {
+			var supported bool
+			placeholders, supported = readSlidePlaceholders(data, "sld")
+			editableLayout = supported
+		}
 		inheritBackground := hasInheritedBackground && !background.defined
 		resolveScheme := len(layouts) > 0 && background.scheme != "" && background.masterMapping
 		if editableLayout || inheritBackground || resolveScheme {
-			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels, editableLayout, background)
+			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels, editableLayout, background, placeholders)
 		}
 		slides = append(slides, slide)
 	}

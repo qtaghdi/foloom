@@ -35,7 +35,7 @@ const snapshotSchema = z.object({
   slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), groupedObjects: z.array(objectSchema).optional(),
     notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional(),
     background: rgb.optional(),
-    layout: z.number().int().positive().optional(), canChangeLayout: z.boolean().optional() })),
+    layout: z.number().int().positive().optional(), canChangeLayout: z.boolean().optional(), compatibleLayouts: z.array(z.number().int().positive()).max(127).default([]) })),
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
@@ -262,7 +262,7 @@ function PresentationEditor() {
   const changeCurrentLayout = async (layout: number) => {
     const base = snapshot(), selected = slide();
     if (!base || !selected?.canChangeLayout || !selected.layout || !Number.isInteger(layout) ||
-      layout === selected.layout || base.readOnly || busy() || dirty()) return;
+      !selected.compatibleLayouts.includes(layout) || base.readOnly || busy() || dirty()) return;
     await commit(base, { operations: [{ structure: {
       changeLayout: { slide: selected.number, expected: selected.layout, layout },
     } }] }, selected.number);
@@ -372,7 +372,7 @@ function PresentationEditor() {
                 <button type="button" class={button} disabled={busy() || !slideOrder().length || dirty()} onClick={() => void changeStructure('append')}>{t('slideAdd')}</button>
               </Show>
             </div>
-            <Show when={!deck().readOnly && deck().layouts.length > 1}>
+            <Show when={!deck().readOnly && deck().layouts.length > 0}>
               <label class="mb-2 grid gap-1 text-xs">{t('slideAddLayout')}
                 <select aria-label={t('slideAddLayout')} class="min-h-9 min-w-0 rounded-md border border-slate-300 bg-white px-2"
                   disabled={busy() || dirty()}
@@ -426,7 +426,7 @@ function PresentationEditor() {
                   <label class="grid gap-1 text-sm">{t('slideCurrentLayout')}
                     <select name="layout" class="min-h-9 max-w-full rounded-md border border-slate-300 bg-white px-2"
                       disabled={busy() || dirty()} value={eligible.layout}>
-                      <For each={deck().layouts.filter(layout => layout.master === deck().layouts.find(item => item.id === eligible.layout)?.master)}>{layout =>
+                      <For each={deck().layouts.filter(layout => layout.id === eligible.layout || eligible.compatibleLayouts.includes(layout.id))}>{layout =>
                         <option value={layout.id}>{layout.name || layout.type || t('slideAddLayoutUnnamed', { number: layout.id })}</option>
                       }</For>
                     </select>

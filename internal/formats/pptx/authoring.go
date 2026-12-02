@@ -69,13 +69,14 @@ type canvasMember struct {
 }
 
 type authoringTree struct {
-	members       []canvasMember
-	ids           map[uint32]bool
-	next          uint32
-	insert        int
-	references    bool
-	layoutBlocked bool
-	hasGroups     bool
+	members         []canvasMember
+	ids             map[uint32]bool
+	next            uint32
+	insert          int
+	references      bool
+	layoutBlocked   bool
+	hasPlaceholders bool
+	hasGroups       bool
 }
 
 var shapeMemberNames = []string{"sp", "pic", "graphicFrame", "cxnSp", "grpSp", "contentPart"}
@@ -103,11 +104,13 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 			if len(stack) >= 128 {
 				return authoringTree{}, fmt.Errorf("슬라이드 개체 구조가 너무 깊습니다")
 			}
-			if element.Name.Space == presentationNS && slices.Contains([]string{"ph", "bg", "transition", "timing", "extLst", "control"}, element.Name.Local) ||
+			if element.Name.Space == presentationNS && slices.Contains([]string{"bg", "transition", "timing", "extLst", "control"}, element.Name.Local) ||
 				element.Name == (xml.Name{Space: "http://schemas.openxmlformats.org/markup-compatibility/2006", Local: "AlternateContent"}) {
 				tree.layoutBlocked = true
 			}
 			switch element.Name {
+			case xml.Name{Space: presentationNS, Local: "ph"}:
+				tree.hasPlaceholders = true
 			case xml.Name{Space: presentationNS, Local: "cNvPr"}:
 				if id := objectID(element); id > 0 {
 					tree.ids[id] = true

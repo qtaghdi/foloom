@@ -253,11 +253,13 @@ func (s *slideStructure) planAppend(choice int) (structureParts, error) {
 		return structureParts{}, fmt.Errorf("PPTX 슬라이드 개수 한도에 도달했습니다")
 	}
 	var layout string
+	var placeholders []slidePlaceholder
 	if choice > 0 {
 		if choice > len(s.layouts) {
 			return structureParts{}, fmt.Errorf("현재 프레젠테이션의 레이아웃을 선택하세요")
 		}
-		layout = s.layouts[choice-1].part
+		selected := s.layouts[choice-1]
+		layout, placeholders = selected.part, selected.placeholders
 		if err := validateStructureRoot(s.parts[layout], "sldLayout"); err != nil {
 			return structureParts{}, err
 		}
@@ -280,6 +282,9 @@ func (s *slideStructure) planAppend(choice int) (structureParts, error) {
 	body, err := starterSlideXML(s.presentation)
 	if err != nil {
 		return structureParts{}, err
+	}
+	if len(placeholders) > 0 {
+		body = slideWithNativePlaceholders(placeholders)
 	}
 	presentationAt := s.slideIDs[len(s.slideIDs)-1].end
 	relElement := fmt.Sprintf(`<Relationship xmlns="%s" Id="%s" Type="%s/slide" Target="%s"/>`,

@@ -157,7 +157,7 @@ func (s *Session) snapshot() Snapshot {
 			runs[j] = run.text
 		}
 
-		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: snapshotObjects(slide.objects), GroupedObjects: snapshotObjects(slide.groupedObjects), Layout: slide.layoutID, CanChangeLayout: slide.canChangeLayout, Background: slide.background}
+		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: snapshotObjects(slide.objects), GroupedObjects: snapshotObjects(slide.groupedObjects), Layout: slide.layoutID, CanChangeLayout: slide.canChangeLayout, CompatibleLayouts: slices.Clone(slide.compatibleLayouts), Background: slide.background}
 		if len(slide.notes.runs) > 0 {
 			notes := &SpeakerNotes{Runs: make([]string, len(slide.notes.runs)), Editable: slide.notes.editable && !s.signed}
 			for j, run := range slide.notes.runs {
