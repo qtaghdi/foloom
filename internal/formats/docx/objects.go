@@ -24,6 +24,8 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	MoveSmartArtUp          bool                  `json:"moveSmartArtUp,omitempty"`
+	MoveSmartArtDown        bool                  `json:"moveSmartArtDown,omitempty"`
 	Checkbox                *bool                 `json:"checkbox,omitempty"`
 	RepeatSection           *RepeatSectionPreview `json:"repeatSection,omitempty"`
 	BoundControl            bool                  `json:"boundControl,omitempty"`
