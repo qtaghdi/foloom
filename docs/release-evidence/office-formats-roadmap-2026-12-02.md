@@ -199,6 +199,14 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [Impress 직접 편집 #347](https://github.com/qtaghdi/foloom/issues/347) | Impress 26.8.3에서 도형·사진의 위치와 크기를 바꾸고 글자 수정과 장의 추가·삭제를 수행했습니다. 저장본을 Foloom Chrome·MCP에서 다시 편집한 뒤 Impress PDF로 세 장의 순서와 개체를 확인했습니다. MCP에서 오래된 리비전을 거절했고 실행 취소 후 최초 Impress 저장본의 바이트를 복원했습니다. |
 | [Mac Excel·PowerPoint 열기 #343 #347](https://github.com/qtaghdi/foloom/issues/343) | Excel 16.115.3에서 외부 링크를 업데이트하지 않고 합성 통합 문서와 시트를 열었습니다. PowerPoint 16.115.3에서 합성 슬라이드 두 장을 열었습니다. 두 앱 모두 Microsoft 365 활성화 안내와 비활성화된 저장 버튼이 표시됐습니다. 해당 앱의 직접 편집·재계산·재저장은 남습니다. |
 
+## 본문 선택과 Writer 배치 재편집
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [여러 문단 분리 이력 #83 #85](https://github.com/qtaghdi/foloom/issues/83) | Chrome 1440·390px에서 한 문단을 두 번 나누고 저장한 뒤 편집 탭과 같은 문서를 연 탭에서 역방향 선택의 양끝을 복원했습니다. 복원 위치에서 다시 쓰고 저장했으며 Writer 재저장본의 한영 문구와 굵게·기울임을 확인했습니다. ID와 원본 바이트를 비교했고 복합 범위의 불확실한 선택은 보호했습니다. |
+| [Writer 사각 감싸기 그림 #92](https://github.com/qtaghdi/foloom/issues/92) | Writer 26.8.3에서 직접 좌우 배치를 수정해 DOCX로 저장한 뒤 Foloom Chrome 1440·1024·390px와 MCP에서 다시 바꿨습니다. Writer PDF에서 수평 좌표가 72pt에서 396pt로 바뀌면서 그림 크기와 세로 위치가 같았고 본문이 반대편으로 흘렀습니다. 기존 그림·관계·앵커와 실행 취소 바이트를 비교했습니다. |
+| [Writer 표시 제곱근 #97](https://github.com/qtaghdi/foloom/issues/97) | Writer가 표시 단락으로 감싼 제곱근을 Chrome 1440·390px와 MCP에서 바꿨습니다. 문단·정렬·다른 수식과 다른 패키지 파트를 유지했습니다. Writer가 다시 저장한 DOCX의 PDF에 제곱근 144가 표시됐고, 두 번의 실행 취소로 Chrome 원본 바이트를 복원했습니다. 여러 서식이 섞인 분수의 편집은 거절했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
