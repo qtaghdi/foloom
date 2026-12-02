@@ -188,12 +188,18 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if isWorksheetOperation(op.Type) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
+		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type)) && len(operations) != 1 {
+			return Snapshot{}, fmt.Errorf("rule changes require their own operation request")
+		}
 		if err := s.validateOperation(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
 		}
 		if err := s.validateProtection(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
 		}
+	}
+	if err := s.validateDataEntries(operations); err != nil {
+		return Snapshot{}, err
 	}
 	unlock, err := s.acquireWriteLock()
 	if err != nil {
@@ -208,7 +214,38 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		return Snapshot{}, err
 	}
 	worksheetChange := isWorksheetOperation(operations[0].Type)
+	validationChange := isValidationOperation(operations[0].Type)
+	conditionalChange := isConditionalOperation(operations[0].Type)
+	ruleChange := validationChange || conditionalChange
 	validationDisplay := s.validationDisplay
+	workingBytes := previous
+	if conditionalChange {
+		workingBytes, err = replaceConditionalRule(previous, operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if validationChange {
+		workingBytes, err = replaceValidationRule(previous, operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if ruleChange {
+		if err := validateWorkbookBytes(workingBytes, s.packageLimits); err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if validationChange {
+		worksheets, err := worksheetParts(workingBytes)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		validationDisplay, err = captureValidationDisplayState(worksheets)
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
 	if worksheetChange {
 		operation := operations[0]
 		if operation.Type == "rename_sheet" && operation.Sheet == operation.NewName {
@@ -224,7 +261,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	}
 	// Mutate a candidate, never the authoritative in-memory file. Rollback must
 	// not depend on a disk reload that can fail or import an external edit.
-	candidate, err := excelize.OpenReader(bytes.NewReader(previous))
+	candidate, err := excelize.OpenReader(bytes.NewReader(workingBytes))
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("prepare workbook transaction: %w", err)
 	}
@@ -242,6 +279,9 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 
 	nextRevision := s.revision + 1
 	for _, op := range operations {
+		if ruleChange {
+			break
+		}
 		if worksheetChange {
 			if err := s.applyWorksheetOperation(op); err != nil {
 				return Snapshot{}, err
@@ -323,13 +363,16 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			return Snapshot{}, err
 		}
 	}
-	nextContent, err := s.serializeLocked()
-	if err != nil {
-		return Snapshot{}, err
-	}
-	nextContent, err = preserveValidationDisplayAttributes(validationDisplay, nextContent)
-	if err != nil {
-		return Snapshot{}, err
+	nextContent := workingBytes
+	if !ruleChange {
+		nextContent, err = s.serializeLocked()
+		if err != nil {
+			return Snapshot{}, err
+		}
+		nextContent, err = preserveValidationDisplayAttributes(validationDisplay, nextContent)
+		if err != nil {
+			return Snapshot{}, err
+		}
 	}
 	if invalidateFormulas {
 		var changed bool
@@ -393,6 +436,10 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	for _, op := range operations {
 		if worksheetChange {
 			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: "worksheets"})
+			continue
+		}
+		if ruleChange {
+			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: "rules"})
 			continue
 		}
 		if isObjectOperation(op.Type) {

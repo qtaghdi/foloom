@@ -2,6 +2,7 @@ import { FoloomBrand } from '../brand/brand';
 import { RecoveryPanel } from './recovery-panel';
 import { recoveryRoute } from '../transport/docx-recovery';
 import { CreateDocument } from './create-document';
+import { CompareDOCX, comparisonReport } from './compare-docx';
 import type { CreatedDocumentKind } from './document-names';
 import { LocaleSelect } from '../i18n/locale-select';
 import { StatusPanel } from '../ui/status-panel';
@@ -142,6 +143,26 @@ export function WorkspaceApp() {
     }catch(problem){if(!disposed)setError(problem instanceof Error?problem.message:t('theFileOperationFailed'));return false;}
     finally{if(!disposed)setOpening(false);}
   };
+  const compareDOCX = async (original: string, revised: string, name: string) => {
+    if (opening()) return;
+    setOpening(true); mutationVersion++; setError('');
+    try {
+      const committedRevision = async (id: string) => {
+        const snapshot = z.object({ id: z.literal(id), revision: z.number().int().positive() })
+          .parse(await request(`/api/docx?document=${encodeURIComponent(id)}`));
+        return { sessionId: snapshot.id, baseRevision: snapshot.revision };
+      };
+      const [left, right] = await Promise.all([committedRevision(original), committedRevision(revised)]);
+      const result = z.object({ document: documentSchema, report: comparisonReport }).parse(await request('/api/documents/compare-docx', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ original: left, revised: right, name }),
+      }));
+      if (disposed) return;
+      setDocuments(previous => [...previous, result.document]);
+      select(result.document.id);
+      return result.report;
+    } catch (problem) { if (!disposed) setError(problem instanceof Error ? problem.message : t('theFileOperationFailed')); }
+    finally { if (!disposed) setOpening(false); }
+  };
   const openRecovery = async (id: string): Promise<boolean> => {
     if (opening()) return false;
     setOpening(true); mutationVersion++; setError('');
@@ -248,6 +269,11 @@ export function WorkspaceApp() {
           <CreateDocument kind="xlsx" onHiddenOpener={focusActiveTab} onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'xlsx')}/>
           <CreateDocument kind="pptx" onHiddenOpener={focusActiveTab} onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'pptx')}/>
           <Show when={activeDOCX()} keyed>{source=><CreateDocument copy onHiddenOpener={focusActiveTab} onOpen={()=>setError('')} names={documents().map(item=>item.name)} busy={opening()} disabled={opening()||documents().length>=8} error={error()} onCreate={name=>createDocument(name,'docx',source)}/>}</Show>
+          <Show when={documents().filter(item => item.kind === 'docx').length >= 2}>
+            <CompareDOCX documents={documents().filter(item => item.kind === 'docx')} names={documents().map(item => item.name)}
+              active={active()} busy={opening()} disabled={opening() || documents().length >= 8} error={error()}
+              onOpen={() => setError('')} onHiddenOpener={focusActiveTab} onCompare={compareDOCX}/>
+          </Show>
         </div>
         <div class="workspace-file-options">
           <details>

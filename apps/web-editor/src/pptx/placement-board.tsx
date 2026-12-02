@@ -1,13 +1,13 @@
 import { createSignal, For, Show } from 'solid-js';
 import { locale, t } from '../i18n';
 import type { Geometry, SlideObject } from './placement-types';
+import { placementStyle, PreviewVisual, type SlideSize } from './slide-preview';
 
 export const emuPerMM = 36_000;
 export const maxCoordinate = 2_147_483_647;
 export const minCoordinate = -2_147_483_648;
 const pointerPrecision = emuPerMM / 100;
 
-type SlideSize = { widthEmu: number; heightEmu: number };
 type Direction = 'move' | 'resize';
 type Gesture = {
   object: SlideObject;
@@ -47,6 +47,8 @@ export function PlacementBoard(props: {
   selectedID: number | undefined;
   label: (object: SlideObject) => string;
   geometry: (object: SlideObject) => Geometry;
+  text: (run: number) => string;
+  picture: (id: number) => string;
   onSelect: (id: number) => void;
   onChange: (object: SlideObject, value: Geometry) => void;
 }) {
@@ -117,18 +119,14 @@ export function PlacementBoard(props: {
         const bounds = () => gesture()?.object.id === object.id ? preview() ?? props.geometry(object) : props.geometry(object);
         const label = () => props.label(object);
         const selected = () => props.selectedID === object.id;
-        return <div class="presentation-object" data-kind={object.kind} data-focused={selected()} style={{
-          left: `${100 * bounds().x / props.size.widthEmu}%`,
-          top: `${100 * bounds().y / props.size.heightEmu}%`,
-          width: `${100 * bounds().cx / props.size.widthEmu}%`,
-          height: `${100 * bounds().cy / props.size.heightEmu}%`,
-        }}>
+        return <div class="presentation-object" data-kind={object.kind} data-focused={selected()}
+          data-preview={object.preview?.kind} style={placementStyle(bounds(), props.size)}>
           <button type="button" class="editor-action presentation-object-move" disabled={!props.editable}
             aria-label={t('slidePlacementObject', { object: label() })} aria-pressed={selected()} title={label()}
             onClick={() => props.onSelect(object.id)}
             onPointerDown={event => start(event, object, 'move')} onPointerMove={move} onPointerUp={finish}
             onPointerCancel={clear} onLostPointerCapture={clear} onKeyDown={event => step(event, object, 'move')}>
-            <span>{label()}</span>
+            <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label={label()}/>
           </button>
           <Show when={selected() && !object.aspectLocked}>
             <button type="button" class="editor-action presentation-object-resize" disabled={!props.editable}

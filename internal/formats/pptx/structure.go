@@ -94,7 +94,7 @@ func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, erro
 	if err := structure.updateSlideCount(plan.changes, count); err != nil {
 		return nil, err
 	}
-	candidate, err := structure.write(plan)
+	candidate, err := writeStructureParts(structure.archive, plan)
 	if err != nil {
 		return nil, err
 	}
@@ -539,13 +539,13 @@ func replaceStructureRange(data []byte, start, end int, replacement string) []by
 	return append(result, data[end:]...)
 }
 
-func (s *slideStructure) write(plan structureParts) ([]byte, error) {
+func writeStructureParts(archive *zip.Reader, plan structureParts) ([]byte, error) {
 	var output bytes.Buffer
 	writer := zip.NewWriter(&output)
-	if err := writer.SetComment(s.archive.Comment); err != nil {
+	if err := writer.SetComment(archive.Comment); err != nil {
 		return nil, err
 	}
-	for _, entry := range s.archive.File {
+	for _, entry := range archive.File {
 		if plan.removed[entry.Name] {
 			continue
 		}
