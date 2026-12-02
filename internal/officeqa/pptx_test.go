@@ -98,6 +98,13 @@ func TestImpressResavesSlideOrderAndMovedObjects(t *testing.T) {
 		}
 	}
 	checkPresentationParts(t, resaved)
+
+	deleted, err := reopened.Apply(ctx, state.Revision, []pptx.Operation{{Structure: &pptx.SlideStructureEdit{Delete: 1}}})
+	if err != nil || len(deleted.Slides) != 1 || !slices.Contains(deleted.Slides[0].Runs, "Rectangle witness") {
+		t.Fatalf("delete a slide with an Impress-resaved picture: %v", err)
+	}
+	assertGeometry(t, pptxObject(t, deleted.Slides[0], "QA rectangle"), "shape", expectedShape)
+	checkPresentationParts(t, resaved)
 }
 
 func pptxObject(t *testing.T, slide pptx.Slide, name string) pptx.Object {

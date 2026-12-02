@@ -25,8 +25,10 @@ type ValidationRule struct {
 	SourceRange string   `json:"sourceRange,omitempty" jsonschema:"Same-sheet absolute row or column source for a dropdown"`
 	Options     []string `json:"options,omitempty" jsonschema:"Literal allowed values for a dropdown"`
 	Operator    string   `json:"operator,omitempty" jsonschema:"between, notBetween, equal, notEqual, greaterThan, greaterThanOrEqual, lessThan, or lessThanOrEqual"`
-	Minimum     *float64 `json:"minimum,omitempty" jsonschema:"First numeric operand; required for numeric rules"`
+	Minimum     *float64 `json:"minimum,omitempty" jsonschema:"First literal numeric operand; use minimum or minimumCell for numeric rules"`
 	Maximum     *float64 `json:"maximum,omitempty" jsonschema:"Second numeric operand for between and notBetween"`
+	MinimumCell string   `json:"minimumCell,omitempty" jsonschema:"Absolute cell on the rule worksheet in place of the first numeric operand"`
+	MaximumCell string   `json:"maximumCell,omitempty" jsonschema:"Absolute cell on the rule worksheet in place of the second numeric operand"`
 	AllowBlank  bool     `json:"allowBlank,omitempty"`
 
 	sourceNameScope string
@@ -61,7 +63,7 @@ func (r ValidationRule) validate() error {
 				sources++
 			}
 		}
-		if sources != 1 || r.Operator != "" || r.Minimum != nil || r.Maximum != nil {
+		if sources != 1 || r.Operator != "" || r.Minimum != nil || r.Maximum != nil || r.hasReferencedBounds() {
 			return fmt.Errorf("%w: expected dropdown options, one source range, or one workbook name", ErrDataValidation)
 		}
 		if r.SourceName != "" {
@@ -92,14 +94,16 @@ func (r ValidationRule) validate() error {
 			return fmt.Errorf("%w: unknown numeric operator", ErrDataValidation)
 		}
 		expectsMaximum := r.Operator == "between" || r.Operator == "notBetween"
-		if len(r.Options) != 0 || r.SourceRange != "" || r.SourceName != "" || r.Minimum == nil || (r.Maximum != nil) != expectsMaximum {
+		if len(r.Options) != 0 || r.SourceRange != "" || r.SourceName != "" ||
+			!validConditionalOperand(r.Minimum, r.MinimumCell) || (r.Maximum != nil || r.MaximumCell != "") != expectsMaximum ||
+			expectsMaximum && !validConditionalOperand(r.Maximum, r.MaximumCell) {
 			return fmt.Errorf("%w: numeric operands do not match the operator", ErrDataValidation)
 		}
-		valid := func(n float64) bool {
-			return !math.IsNaN(n) && !math.IsInf(n, 0) && (r.Type != "whole" || math.Trunc(n) == n)
-		}
-		if !valid(*r.Minimum) || (r.Maximum != nil && (!valid(*r.Maximum) || *r.Maximum < *r.Minimum)) {
-			return fmt.Errorf("%w: invalid numeric operands", ErrDataValidation)
+		if !r.hasReferencedBounds() {
+			if r.Type == "whole" && (math.Trunc(*r.Minimum) != *r.Minimum || r.Maximum != nil && math.Trunc(*r.Maximum) != *r.Maximum) ||
+				r.Maximum != nil && *r.Maximum < *r.Minimum {
+				return fmt.Errorf("%w: invalid numeric operands", ErrDataValidation)
+			}
 		}
 	default:
 		return fmt.Errorf("%w: unknown validation rule type", ErrDataValidation)
@@ -427,10 +431,8 @@ func encodeNativeValidation(namespace, ref string, rule ValidationRule) ([]byte,
 			node.Formula1 = `"` + strings.Join(rule.Options, ",") + `"`
 		}
 	} else {
-		node.Formula1 = strconv.FormatFloat(*rule.Minimum, 'g', -1, 64)
-		if rule.Maximum != nil {
-			node.Formula2 = strconv.FormatFloat(*rule.Maximum, 'g', -1, 64)
-		}
+		node.Formula1 = numericValidationFormula(rule.Minimum, rule.MinimumCell)
+		node.Formula2 = numericValidationFormula(rule.Maximum, rule.MaximumCell)
 	}
 	encoded, err := xml.Marshal(node)
 	// Excelize keeps formula inner XML. Quotes are legal literal characters in
@@ -489,10 +491,10 @@ func parseSupportedValidation(kind, operator, first, second string, allowBlank b
 	if (kind == "whole" || kind == "decimal") && operator != "" && operator != "between" && operator != "notBetween" && second == "0" {
 		second = ""
 	}
-	return literalValidation(kind, operator, first, second, allowBlank)
+	return nativeValidationRule(kind, operator, first, second, allowBlank)
 }
 
-func literalValidation(kind, operator, first, second string, allowBlank bool) *ValidationRule {
+func nativeValidationRule(kind, operator, first, second string, allowBlank bool) *ValidationRule {
 	rule := ValidationRule{Type: kind, AllowBlank: allowBlank}
 	switch kind {
 	case "list":
@@ -505,17 +507,10 @@ func literalValidation(kind, operator, first, second string, allowBlank bool) *V
 		if operator == "" {
 			rule.Operator = "between"
 		}
-		n, err := strconv.ParseFloat(first, 64)
-		if err != nil {
+		rule.Minimum, rule.MinimumCell = conditionalOperand(first)
+		rule.Maximum, rule.MaximumCell = conditionalOperand(second)
+		if second != "" && rule.Maximum == nil && rule.MaximumCell == "" {
 			return nil
-		}
-		rule.Minimum = &n
-		if second != "" {
-			m, err := strconv.ParseFloat(second, 64)
-			if err != nil {
-				return nil
-			}
-			rule.Maximum = &m
 		}
 	default:
 		return nil
@@ -527,10 +522,9 @@ func literalValidation(kind, operator, first, second string, allowBlank bool) *V
 }
 
 type applicableValidation struct {
-	rectangle   validationRect
-	source      *validationSource
-	fixedBounds *validationNumericBounds
-	rule        ValidationRule
+	rectangle validationRect
+	source    *validationSource
+	rule      ValidationRule
 }
 
 type validationUpdate struct {
@@ -644,12 +638,12 @@ func (s *Session) validateDataEntries(operations []Operation) error {
 				}
 				rule.Options = options[source]
 			}
-			if entry.fixedBounds != nil {
+			if rule.hasReferencedBounds() {
 				if !targetChanged {
 					continue
 				}
 				var err error
-				rule, err = s.resolveValidationNumericBounds(sheet, entry, prospective[sheet])
+				rule, err = s.resolveValidationNumericBounds(sheet, entry.rectangle, rule, prospective[sheet])
 				if err != nil {
 					return err
 				}
@@ -684,10 +678,6 @@ func (s *Session) activeValidationRules(sheet string, names validationNames) ([]
 			continue
 		}
 		rule := parseSupportedValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
-		var fixedBounds *validationNumericBounds
-		if rule == nil {
-			rule, fixedBounds = parseValidationNumericBounds(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
-		}
 		if rule == nil {
 			continue
 		}
@@ -704,7 +694,7 @@ func (s *Session) activeValidationRules(sheet string, names validationNames) ([]
 			if err != nil || source != nil && source.sheet == sheet && rectangle.intersects(source.rect) {
 				continue
 			}
-			rules = append(rules, applicableValidation{rectangle: rectangle, source: source, fixedBounds: fixedBounds, rule: *rule})
+			rules = append(rules, applicableValidation{rectangle: rectangle, source: source, rule: *rule})
 		}
 	}
 	return rules, nil

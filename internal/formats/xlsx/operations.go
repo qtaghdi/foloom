@@ -43,6 +43,11 @@ func (s *Session) validateOperation(op Operation) error {
 		if err := validateRuleOperation(op); err != nil {
 			return err
 		}
+		if op.Validation != nil && op.Validation.hasReferencedBounds() {
+			target, _ := validationRef(op.Range)
+			_, err := s.resolveValidationNumericBounds(op.Sheet, target, *op.Validation, nil)
+			return err
+		}
 		if op.Validation != nil && (op.Validation.SourceRange != "" || op.Validation.SourceName != "") {
 			source, err := resolveRuleSource(op.Sheet, *op.Validation, namedValidationSources(s.file))
 			if err != nil {

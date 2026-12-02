@@ -168,17 +168,16 @@ func TestCalcValidationDefaultOperandsPreserveRuleMeaning(t *testing.T) {
 }
 
 func TestImportedNumericValidationRecognizesOnlyFixedLocalOperands(t *testing.T) {
-	rule, bounds := parseValidationNumericBounds("decimal", "lessThan", "=$d$2", "0", true)
-	if rule == nil || !rule.AllowBlank || rule.Operator != "lessThan" || bounds.first.cell != "$D$2" || bounds.second.cell != "" || bounds.second.number != nil {
-		t.Fatalf("unexpected fixed local validation: %+v %+v", rule, bounds)
+	rule := parseSupportedValidation("decimal", "lessThan", "=$d$2", "0", true)
+	if rule == nil || !rule.AllowBlank || rule.Operator != "lessThan" || rule.MinimumCell != "$D$2" || rule.MaximumCell != "" || rule.Maximum != nil {
+		t.Fatalf("unexpected fixed local validation: %+v", rule)
 	}
-	rule, bounds = parseValidationNumericBounds("whole", "", "$D$1", "10", false)
-	if rule == nil || rule.Operator != "between" || bounds.second.number == nil || *bounds.second.number != 10 {
-		t.Fatalf("unexpected mixed reference and literal: %+v %+v", rule, bounds)
+	rule = parseSupportedValidation("whole", "", "$D$1", "10", false)
+	if rule == nil || rule.Operator != "between" || rule.Maximum == nil || *rule.Maximum != 10 {
+		t.Fatalf("unexpected mixed reference and literal: %+v", rule)
 	}
 	for _, operand := range []string{"D1", "D$1", "$D1", "'Sheet1'!$D$1", "[book.xlsx]Sheet1!$D$1", "$D$1:$D$2", "$D$1+1", "SUM($D$1)", "$XFE$1"} {
-		rule, bounds := parseValidationNumericBounds("whole", "between", operand, "$D$2", false)
-		if rule != nil || bounds != nil {
+		if rule := parseSupportedValidation("whole", "between", operand, "$D$2", false); rule != nil {
 			t.Errorf("recognized unsupported operand %q", operand)
 		}
 	}
