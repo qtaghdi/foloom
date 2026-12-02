@@ -330,6 +330,10 @@ func resolveSlides(parts map[string]*zip.File, main string) ([]string, SlideSize
 }
 
 func scanSlide(data []byte) ([]textRun, error) {
+	return scanCanvasText(data, "sld")
+}
+
+func scanCanvasText(data []byte, root string) ([]textRun, error) {
 	expected := []xml.Name{
 		{Space: presentationNS, Local: "sp"}, {Space: presentationNS, Local: "txBody"},
 		{Space: drawingNS, Local: "p"}, {Space: drawingNS, Local: "r"}, {Space: drawingNS, Local: "t"},
@@ -353,7 +357,7 @@ func scanSlide(data []byte) ([]textRun, error) {
 		switch item := token.(type) {
 		case xml.StartElement:
 			if len(stack) == 0 {
-				if rootSeen || item.Name != (xml.Name{Space: presentationNS, Local: "sld"}) {
+				if rootSeen || item.Name != (xml.Name{Space: presentationNS, Local: root}) {
 					return nil, fmt.Errorf("잘못된 PPTX 슬라이드입니다")
 				}
 				rootSeen = true

@@ -26,6 +26,7 @@ type SlideStructureEdit struct {
 	Delete           int                     `json:"delete,omitempty"`
 	Layout           int                     `json:"layout,omitempty" jsonschema:"Optional layout ID from the existing document revision when appending"`
 	ThemeAccent      *ThemeAccentChange      `json:"themeAccent,omitempty" jsonschema:"Change a direct accent color for an exclusively registered theme"`
+	MasterText       *MasterTextChange       `json:"masterText,omitempty" jsonschema:"Change a registered master common text box run"`
 	MasterTitleFont  *MasterTitleFontChange  `json:"masterTitleFont,omitempty" jsonschema:"Change a registered master default Latin title family"`
 	MasterBackground *MasterBackgroundChange `json:"masterBackground,omitempty" jsonschema:"Change an eligible slide master background shared by its inheriting slides"`
 	ChangeLayout     *SlideLayoutChange      `json:"changeLayout,omitempty" jsonschema:"Apply another registered layout from the same master to a supported slide"`
@@ -78,6 +79,13 @@ type structureReference struct {
 }
 
 func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, error) {
+	if edit.MasterText != nil {
+		if edit.Append || edit.Delete != 0 || edit.Layout != 0 || edit.ChangeLayout != nil || edit.MasterBackground != nil ||
+			edit.ThemeAccent != nil || edit.MasterTitleFont != nil {
+			return nil, fmt.Errorf("마스터 공통 텍스트 변경을 독립적으로 지정하세요")
+		}
+		return applyMasterText(data, *edit.MasterText)
+	}
 	if edit.MasterTitleFont != nil {
 		if edit.Append || edit.Delete != 0 || edit.Layout != 0 || edit.ChangeLayout != nil || edit.MasterBackground != nil || edit.ThemeAccent != nil {
 			return nil, fmt.Errorf("마스터 제목 글꼴 변경을 독립적으로 지정하세요")

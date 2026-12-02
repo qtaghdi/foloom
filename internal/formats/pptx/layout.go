@@ -28,6 +28,7 @@ type registeredLayout struct {
 	masterPart        string
 	masterColor       string
 	masterTitleFamily string
+	masterTexts       []masterTextRecord
 	themePart         string
 	themeAccents      map[string]themeAccentValue
 	placeholders      []slidePlaceholder
@@ -139,6 +140,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		}
 		masterColor, _ := masterBackgroundValue(masterXML)
 		masterTitleFamily, _ := readMasterTitleFont(masterXML)
+		masterTexts := readMasterTexts(masterXML, masterIndex+1)
 		masterRels, err := readRels(partRelationshipsName(master))
 		if err != nil {
 			continue
@@ -216,7 +218,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			}
 			layouts = append(layouts, registeredLayout{SlideLayout: SlideLayout{
 				ID: len(layouts) + 1, Name: name, Type: kind, Master: masterIndex + 1,
-			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor, masterTitleFamily: masterTitleFamily, themePart: themePath, themeAccents: editableAccents, placeholders: placeholders})
+			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor, masterTitleFamily: masterTitleFamily, masterTexts: masterTexts, themePart: themePath, themeAccents: editableAccents, placeholders: placeholders})
 		}
 	}
 	return layouts
