@@ -12,7 +12,7 @@ import { StructureDraft } from './structure-draft';
 import { compareParagraphs } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
-import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
+import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
 
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
@@ -31,6 +31,19 @@ export interface DocumentView {
   status(message: string, state: 'pending' | 'committed' | 'failed' | 'conflicted'): void;
   error(message: string, details?: string): void;
   canSave(enabled: boolean): void;
+}
+
+function previewCaptionMove<T>(items:T[], paragraph:(item:T)=>Paragraph|undefined, targetId:string, up:boolean):T[] {
+  const index=items.findIndex(item=>paragraph(item)?.runs.some(run=>run.id===targetId));
+  if(index<0)return items;
+  const image=items[index], caption=items[index+1], neighbor=items[up?index-1:index+2];
+  if(!image||!caption||!neighbor||!paragraph(caption)||!paragraph(neighbor))return items;
+  const picture=paragraph(image)?.runs.find(run=>run.id===targetId)?.picture;
+  if(!(up?picture?.moveCaptionUp:picture?.moveCaptionDown))return items;
+  const reordered=items.slice();
+  if(up) reordered.splice(index-1,3,image,caption,neighbor);
+  else reordered.splice(index,3,neighbor,image,caption);
+  return reordered;
 }
 
 // A failed write is never retried automatically. Keep drafts until the user
@@ -188,16 +201,23 @@ export class DocumentController {
       });
     }
     if(draft?.type==='move_picture_caption_up'||draft?.type==='move_picture_caption_down'){
-      const index=blocks.findIndex(block=>block.type==='paragraph'&&block.paragraph.runs.some(run=>run.id===draft.targetId));
-      const image=blocks[index], caption=blocks[index+1];
-      const picture=image?.type==='paragraph' ? image.paragraph.runs.find(run=>run.id===draft.targetId)?.picture : undefined;
       const up=draft.type==='move_picture_caption_up';
-      const neighbor=blocks[up?index-1:index+2];
-      if(image&&caption&&neighbor&&(up?picture?.moveCaptionUp:picture?.moveCaptionDown)){
-        blocks=blocks.slice();
-        if(up) blocks.splice(index-1,3,image,caption,neighbor);
-        else blocks.splice(index,3,neighbor,image,caption);
-      }
+      const reordered=previewCaptionMove(blocks,block=>block.type==='paragraph'?block.paragraph:undefined,draft.targetId,up);
+      blocks=reordered!==blocks?reordered:blocks.map(block=>{
+        if(block.type!=='table')return block;
+        for(const [rowIndex,row] of block.rows.entries()){
+          for(const [cellIndex,cell] of row.cells.entries()){
+            const paragraphs=previewCaptionMove(cell.paragraphs,paragraph=>paragraph,draft.targetId,up);
+            if(paragraphs===cell.paragraphs)continue;
+            const cells=row.cells.slice();
+            cells[cellIndex]={...cell,paragraphs};
+            const rows=block.rows.slice();
+            rows[rowIndex]={...row,cells};
+            return {...block,rows};
+          }
+        }
+        return block;
+      });
     }
     const defaultTabStop=this.standaloneDraft?.type==='update_default_tab_stop'
       ? this.standaloneDraft.defaultTabStop : snapshot.defaultTabStop;

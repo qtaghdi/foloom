@@ -260,14 +260,33 @@ func markCaptionedPictureMoves(root *node, paragraphs map[*node]*Paragraph, prot
 	if !valid {
 		return
 	}
-	data := root.source
+	markCaptionedPictureContainerMoves(body, paragraphs, protected, ranged, targets, root.source)
+}
+
+func markCaptionedCellPictureMoves(cell *node, paragraphs []Paragraph, protected map[*node]bool, targets map[string]target, data []byte) {
+	if len(paragraphs) < 3 || !cell.has("fldSimple") || !cell.has("drawing") {
+		return
+	}
+	projections := make(map[*node]*Paragraph, len(paragraphs))
+	index := 0
+	for _, child := range cell.children {
+		if child.is("p") {
+			projections[child] = &paragraphs[index]
+			index++
+		}
+	}
+	// The caller checked the enclosing table for ranges before projecting cells.
+	markCaptionedPictureContainerMoves(cell, projections, protected, nil, targets, data)
+}
+
+func markCaptionedPictureContainerMoves(container *node, paragraphs map[*node]*Paragraph, protected, ranged map[*node]bool, targets map[string]target, data []byte) {
 	safe := func(p *node) bool {
 		paragraph := paragraphs[p]
 		return paragraph != nil && !protected[p] && !ranged[p] && !paragraph.PageBreakBefore &&
 			!paragraph.PageBreakAfter && plainVisualParagraphProperties(p)
 	}
-	for i := 0; i+1 < len(body.children); i++ {
-		picture, caption := body.children[i], body.children[i+1]
+	for i := 0; i+1 < len(container.children); i++ {
+		picture, caption := container.children[i], container.children[i+1]
 		if !safe(picture) || !picture.has("drawing") || !safe(caption) || !whitespaceBetween(data, picture, caption) {
 			continue
 		}
@@ -277,17 +296,18 @@ func markCaptionedPictureMoves(root *node, paragraphs map[*node]*Paragraph, prot
 		}
 		for _, run := range paragraphs[picture].Runs {
 			t := targets[run.ID]
-			if t.kind != "picture" || protected[t.run] || !dedicatedPictureParagraph(t, data) {
+			if t.kind != "picture" || protected[t.run] || (container.is("tc") && !t.pictureCellCaption) ||
+				!singleDrawingParagraph(t, data) || !sameDrawingName(t.run.child("drawing").children[0], "inline") {
 				continue
 			}
 			if i > 0 {
-				before := body.children[i-1]
+				before := container.children[i-1]
 				if safe(before) && paragraphs[before].StructureEditable && whitespaceBetween(data, before, picture) {
 					t.moveUp = before
 				}
 			}
-			if i+2 < len(body.children) {
-				after := body.children[i+2]
+			if i+2 < len(container.children) {
+				after := container.children[i+2]
 				if safe(after) && paragraphs[after].StructureEditable && whitespaceBetween(data, caption, after) {
 					t.moveDown = after
 				}
@@ -302,7 +322,7 @@ func (p *documentPackage) movePictureCaption(t target, operation string) (replac
 	if operation == "move_picture_caption_up" {
 		other = t.moveUp
 	}
-	if t.kind != "picture" || other == nil {
+	if t.kind != "picture" || other == nil || other.parent != t.paragraph.parent {
 		return replacement{}, fmt.Errorf("protected DOCX picture caption movement boundary")
 	}
 	inline, relationship := inlinePictureInfo(t.run)

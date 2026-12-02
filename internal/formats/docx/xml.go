@@ -670,6 +670,9 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 							unsupported = true
 						}
 					}
+					if allowCellCaption {
+						markCaptionedCellPictureMoves(cell, c.Paragraphs, protected, targets, root.source)
+					}
 					r.Cells = append(r.Cells, c)
 				}
 				block.Rows = append(block.Rows, r)
