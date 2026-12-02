@@ -990,10 +990,10 @@ export const catalog = {
     "zh-CN": "可编辑正文和简单表格中支持的文本及普通段落结构。节边界、显式分页和引用受结构编辑保护。预览页面尺寸和部分样式。不呈现自动分页、图片、页眉和域。保留支持范围外的OOXML。"
   },
   "docxNative": {
-    "ko": "Microsoft Word의 native 열기와 시각 호환성은 아직 검증하지 않았습니다. 복사본으로 작업하세요.",
-    "en": "Native opening and visual compatibility in Microsoft Word have not been verified. Work on a copy.",
-    "ja": "Microsoft Wordでの表示互換性は未検証です。コピーで作業してください。",
-    "zh-CN": "尚未验证 Microsoft Word 原生打开和视觉兼容性，请使用副本。"
+    "ko": "Microsoft Word에서의 재편집과 재저장 호환성은 문서 구조에 따라 달라집니다.",
+    "en": "Editing and saving again in Microsoft Word depend on the document structure.",
+    "ja": "Microsoft Wordでの再編集と再保存の互換性は、文書の構造によって異なります。",
+    "zh-CN": "在 Microsoft Word 中重新编辑和保存的兼容性取决于文档结构。"
   },
   "docxReadonly": {
     "ko": "지원하지 않는 구조는 읽기 전용으로 표시하거나 화면에서 생략합니다.",
