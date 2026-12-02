@@ -1330,6 +1330,7 @@ Word TOC 필드를 추가합니다. HTTP·MCP는 문단 ID에
 잠금, 모호한 북마크, 다른 대상을 가리키거나 지원하지 않는 옵션이 있는
 필드는 보호합니다. 쪽 번호를 재계산하거나 항목을 다시 모으려면 Word 또는
 Writer에서 목차 전체를 업데이트합니다.
+참조 도구의 갱신 버튼 옆에서도 이 조판 단계를 확인할 수 있습니다.
 문서에 이미 목차가 있으면 새 목차 삽입을 막습니다.
 [Word 목차 삽입과 업데이트](https://support.microsoft.com/en-us/word/training/insert-a-table-of-contents)를 참고하세요.
 
