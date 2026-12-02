@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -143,7 +144,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	s.pkg.projectSmartArt(blocks, targetsByID)
 	s.pkg.projectChartTitles(root, blocks, targetsByID)
 	numbering := s.pkg.projectNumbering(blocks)
-	projectCompoundRestarts(root.child("body"), blocks, targetsByID, numbering)
+	projectCompoundRestarts(root.child("body"), blocks, targetsByID, numbering, s.pkg.styles)
 	bookmarks := s.pkg.projectReferences(root, blocks, targetsByID, numbering)
 	warnings := []string{"본문과 단순 표의 지원 텍스트와 일반 문단 구조를 편집합니다. 구역·명시적 페이지 경계·참조는 구조 편집을 보호합니다. 용지, 일부 스타일, 머리글·바닥글과 단순 위아래 그림 배치를 미리 봅니다. 자동 페이지 매김은 지원 범위에서 제외되며 복잡한 떠 있는 그림과 필드의 원본 OOXML은 보존합니다.", "Microsoft Word의 native 열기와 시각 호환성은 아직 검증하지 않았습니다. 복사본으로 작업하세요."}
 	if len(s.pkg.styles.byID) > 500 {
@@ -168,6 +169,13 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	s.pkg.projectBoundControlEdits(blocks, targetsByID)
+	if !repeatInsertCompatible(settings, settingsErr) {
+		for _, block := range blocks {
+			if block.Paragraph != nil {
+				block.Paragraph.RepeatInsertable = false
+			}
+		}
+	}
 	if s.pkg.protection != "" {
 		for _, block := range blocks {
 			if block.Paragraph == nil {
@@ -206,6 +214,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	for index, target := range targets {
 		target.info.Gutter = sectionGutter(target.props, gutterSide != "")
 		target.info.GutterAtTop = target.info.Gutter != nil && gutterSide == "top"
+		target.info.SimplePageFlow = target.info.SimplePageFlow && settingsErr == nil && target.info.Gutter != nil
 		target.info.HeaderFooters = headers[index]
 		if n := target.props.child("titlePg"); n != nil {
 			target.info.FirstPage = onOff(n.attr("val"), true)
@@ -369,6 +378,24 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.TrackedRunFormat != nil && op.Type != "track_run_format" {
+			return nil, fmt.Errorf("unexpected DOCX tracked format field")
+		}
+		if op.RepeatInsert != nil && op.Type != "insert_repeat_section" {
+			return nil, fmt.Errorf("unexpected DOCX repeating section input")
+		}
+		if op.Type == "insert_repeat_section" {
+			dedicated := Operation{Type: op.Type, TargetID: op.TargetID, RepeatInsert: op.RepeatInsert}
+			if len(input.Operations) != 1 || !reflect.DeepEqual(op, dedicated) {
+				return nil, fmt.Errorf("DOCX repeating section insertion must be a single standalone operation")
+			}
+			patch, err := s.pkg.insertRepeatSection(targets[op.TargetID], op.RepeatInsert, parts)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, patch)
+			continue
+		}
 		if op.RepeatSection != nil && op.Type != "edit_repeat_section" {
 			return nil, fmt.Errorf("unexpected DOCX repeating item operation fields")
 		}
@@ -745,7 +772,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, edit)
 			continue
 		}
-		if op.Type == "track_run_text" || op.Type == "track_run_bold" || op.Type == "track_paragraph_alignment" || op.Type == "track_paragraph_break" || op.Type == "track_paragraph_merge" {
+		if op.Type == "track_run_text" || op.Type == "track_run_bold" || op.Type == "track_run_format" || op.Type == "track_paragraph_alignment" || op.Type == "track_paragraph_break" || op.Type == "track_paragraph_merge" {
 			if op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || referenceCount >= 32 {
@@ -777,8 +804,8 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 				}
 			case "track_paragraph_alignment":
 				edit, err = trackedParagraphAlignment(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
-			case "track_run_bold":
-				edit, err = trackedBoldEdit(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
+			case "track_run_bold", "track_run_format":
+				edit, err = trackedRunFormatEdit(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
 			default:
 				edit, err = trackedTextEdit(s.pkg.document, targets[op.TargetID], op, author, revisionDate, revisionIDs, &nextRevisionID)
 			}

@@ -40,6 +40,25 @@ export function validateSection(section:SectionInfo):string {
  return '';
 }
 
+export function singleColumnSectionBreak(previous?: SectionInfo, next?: SectionInfo): 'continuous' | 'nextColumn' | undefined {
+ if (!previous?.simplePageFlow || !next?.simplePageFlow || previous.columns !== 1 || next.columns !== 1 ||
+  previous.endBlock + 1 !== next.startBlock || previous.orientation !== next.orientation ||
+  (previous.gutter ?? 0) !== (next.gutter ?? 0) || Boolean(previous.gutterAtTop) !== Boolean(next.gutterAtTop)) return;
+ if ((['width','height','top','right','bottom','left'] as const).some(key => previous.page[key] !== next.page[key])) return;
+ if (next.breakType === 'nextColumn') return 'nextColumn';
+ if (next.breakType !== 'continuous' || next.firstPage || next.pageNumberStart !== undefined ||
+  (previous.pageNumberFormat || 'decimal') !== (next.pageNumberFormat || 'decimal') ||
+  (previous.headerDistance ?? defaultHeaderFooterDistance) !== (next.headerDistance ?? defaultHeaderFooterDistance) ||
+  (previous.footerDistance ?? defaultHeaderFooterDistance) !== (next.footerDistance ?? defaultHeaderFooterDistance)) return;
+ const before = previous.headerFooters ?? [], after = next.headerFooters ?? [];
+ if (before.length !== after.length || !before.every(slot => {
+  const inherited = after.find(item => item.kind === slot.kind && item.variant === slot.variant);
+  return inherited?.editable && slot.editable && inherited.sourceSectionId === slot.sourceSectionId &&
+   !inherited.truncated && !slot.truncated;
+ })) return;
+ return 'continuous';
+}
+
 
 // Only explicit page groups contribute to this model. A section that starts on
 // an odd or even page can require one blank page before its first body page.
@@ -53,6 +72,7 @@ export type PreviewPageLayout = {
 export function previewPageLayout(
  pages: readonly (SectionInfo|undefined)[],
  evenAndOddHeaders?: boolean,
+ knownSectionStarts: readonly (boolean|undefined)[] = [],
 ): PreviewPageLayout[] {
  let previous: string|undefined;
  let ordinal=0;
@@ -70,7 +90,7 @@ export function previewPageLayout(
     if(parity!==undefined&&physicalOrderKnown){
      // An explicit section number can change PAGE without moving the paper leaf.
      blankBefore=(number+1)%2!==parity;
-    }else if(breakType!=='nextPage'){
+    }else if(breakType!=='nextPage'&&!knownSectionStarts[index]){
      physicalOrderKnown=false;
      nextNumber=undefined;
     }

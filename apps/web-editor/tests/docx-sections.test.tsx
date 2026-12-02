@@ -94,3 +94,50 @@ it('keeps physical blank pages independent of explicit section number restarts',
  const afterContinuous={...section,id:'d',breakType:'continuous',pageNumberStart:4};
  expect(previewPageLayout([first,afterContinuous,{...second,breakType:'oddPage'}],true).at(-1)?.blankBefore).toBe(false);
 });
+
+it('keeps a matching single-column continuous section on the current paper', () => {
+ const first = {...section,id:'a',simplePageFlow:true,startBlock:0,endBlock:1};
+ const continued = {...section,id:'b',simplePageFlow:true,startBlock:2,endBlock:4,breakType:'continuous'};
+ const ending = {...section,id:'c',simplePageFlow:true,startBlock:5,endBlock:5,breakType:'evenPage'};
+ const blocks:Snapshot['blocks'] = ['a','a','b','b','b','c'].map((sectionId,index) => ({
+  id:String(index),type:'paragraph',paragraph:{id:String(index),sectionId,runs:[],pageBreakBefore:index===4},
+ }));
+ const sections = [first,continued,ending];
+ const pages = previewPages(blocks,sections);
+ expect(pages.map(page => page.blocks.map(block => block.index))).toEqual([[0,1,2,3],[4],[5]]);
+ expect(pages.flatMap(page => page.blocks.filter(block => block.continuousSectionStart).map(block => block.index))).toEqual([2]);
+ expect(layoutPreviewPages(pages,sections,true).map(page=>[page.number,page.variant,page.blankBefore])).toEqual([
+  [1,'default',false],[2,'even',false],[4,'even',true],
+ ]);
+ for (const different of [
+  {...continued,columns:2},
+  {...continued,simplePageFlow:false},
+  {...continued,page:{...continued.page,top:2160}},
+  {...continued,pageNumberStart:7},
+  {...continued,firstPage:true},
+ ]) {
+  expect(previewPages(blocks,[first,different,ending])[0]?.blocks.map(block=>block.index)).toEqual([0,1]);
+ }
+});
+
+it('counts a known single-column next-column section as a physical next page', () => {
+ const sections = [
+  {...section,id:'a',simplePageFlow:true,startBlock:0,endBlock:0},
+  {...section,id:'b',simplePageFlow:true,startBlock:1,endBlock:1,breakType:'nextColumn'},
+  {...section,id:'c',simplePageFlow:true,startBlock:2,endBlock:2,breakType:'evenPage'},
+ ];
+ const blocks:Snapshot['blocks']=sections.map(s=>({id:s.id,type:'paragraph',paragraph:{id:s.id,sectionId:s.id,runs:[]}}));
+ const describe = (fixtures:SectionInfo[]) => layoutPreviewPages(previewPages(blocks,fixtures),fixtures,true)
+  .map(page => [page.number,page.variant,page.blankBefore]);
+ expect(describe(sections)).toEqual([[1,'default',false],[2,'even',false],[4,'even',true]]);
+ expect(describe(sections.map(s=>({...s,columns:2}))).at(-1)?.[2]).toBe(false);
+});
+
+it('shares a paper only when continuous sections share their header and footer sources', () => {
+ const slot={kind:'header',variant:'default',sourceSectionId:'a',linked:false,editable:true,text:'running header'} as const;
+ const first={...section,id:'a',simplePageFlow:true,headerFooters:[slot]};
+ const second={...section,id:'b',simplePageFlow:true,startBlock:1,endBlock:1,breakType:'continuous',headerFooters:[{...slot,linked:true,text:''}]};
+ const blocks:Snapshot['blocks']=[first,second].map(s=>({id:s.id,type:'paragraph',paragraph:{id:s.id,sectionId:s.id,runs:[]}}));
+ expect(previewPages(blocks,[first,second])).toHaveLength(1);
+ expect(previewPages(blocks,[first,{...second,headerFooters:[{...slot,linked:false,sourceSectionId:'b'}]}])).toHaveLength(2);
+});

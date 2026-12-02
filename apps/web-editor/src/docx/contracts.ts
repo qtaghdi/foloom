@@ -93,6 +93,7 @@ const paragraphFormatSchema = z.object({tabs:z.array(tabStopSchema).max(32).opti
 });
 const outlineLevel=z.number().int().min(0).max(9).optional();
 const paragraphSchema = z.object({
+  repeatSectionInsertable: z.boolean().optional(),
   compoundRestart:z.object({parentNumber:z.number().int().min(1).max(9999),terminal:z.boolean().optional()}).optional(),
   alignmentTrackable:z.boolean().optional(),mergeTrackable:z.boolean().optional(),
   breakRevision:z.object({kind:z.enum(['tracked_insert','tracked_delete']),text:z.string().max(1027).optional(),
@@ -124,7 +125,7 @@ const headerFooterInfoSchema=z.object({kind:z.enum(['header','footer']),variant:
 export type HeaderFooterInfo=z.infer<typeof headerFooterInfoSchema>;
 const pageNumberFormatSchema=z.enum(['decimal','upperRoman','lowerRoman','upperLetter','lowerLetter']);
 export const sectionFormatSchema=z.object({gutter:sectionGutter,headerDistance:headerFooterDistance,footerDistance:headerFooterDistance,pageNumberStart:z.number().int().min(-1).max(2147483647).optional(),pageNumberFormat:pageNumberFormatSchema.optional(),headerFooters:z.array(headerFooterUpdateSchema).max(6).optional(),firstPage:z.boolean().optional(),width:paperSize.optional(),height:paperSize.optional(),top:paperMargin.optional(),right:paperMargin.optional(),bottom:paperMargin.optional(),left:paperMargin.optional(),orientation:z.enum(['portrait','landscape']).optional(),columns:z.number().int().min(1).max(12).optional(),columnSpace:z.number().int().min(0).max(14400).optional(),breakType:z.enum(['nextPage','continuous','evenPage','oddPage','nextColumn']).optional()});
-const sectionSchema=z.object({gutter:sectionGutter,gutterAtTop:z.boolean().optional(),headerDistance:headerFooterDistance,footerDistance:headerFooterDistance,pageNumberStart:z.number().int().min(0).max(2147483647).optional(),pageNumberFormat:z.string().optional(),headerFooters:z.array(headerFooterInfoSchema).max(6).optional(),firstPage:z.boolean().optional(),id:z.string(),startBlock:z.number().int().nonnegative(),endBlock:z.number().int().min(-1),page:pageSchema,orientation:z.enum(['portrait','landscape']),columns:z.number().int().min(1).max(12),columnSpace:z.number().int().min(0).max(14400),breakType:z.string().max(40),editable:z.boolean()});
+const sectionSchema=z.object({gutter:sectionGutter,gutterAtTop:z.boolean().optional(),headerDistance:headerFooterDistance,footerDistance:headerFooterDistance,pageNumberStart:z.number().int().min(0).max(2147483647).optional(),pageNumberFormat:z.string().optional(),headerFooters:z.array(headerFooterInfoSchema).max(6).optional(),firstPage:z.boolean().optional(),id:z.string(),startBlock:z.number().int().nonnegative(),endBlock:z.number().int().min(-1),page:pageSchema,orientation:z.enum(['portrait','landscape']),columns:z.number().int().min(1).max(12),columnSpace:z.number().int().min(0).max(14400),breakType:z.string().max(40),editable:z.boolean(),simplePageFlow:z.boolean().optional()});
 export type SectionFormat=z.infer<typeof sectionFormatSchema>;
 export type SectionInfo=z.infer<typeof sectionSchema>;
 export type SectionOperation={type:'update_section';sectionId:string;section:SectionFormat};
@@ -201,10 +202,14 @@ export type ParagraphMoveOperation = {type:'move_bookmark_up';targetId:string} |
 export type RevisionReviewOperation = {type:'accept_revision';targetId:string}|{type:'reject_revision';targetId:string};
 export type TrackTextOperation = {type:'track_run_text';targetId:string;expectedText:string;text:string} |
   {type:'track_run_bold';targetId:string;expectedText:string;bold:boolean} |
+  {type:'track_run_format';targetId:string;expectedText:string;trackedRunFormat:Partial<Record<'italic'|'underline'|'strike',boolean>>} |
   {type:'track_paragraph_break';targetId:string;expectedText:string;text:string} |
   {type:'track_paragraph_merge';targetId:string} |
   {type:'track_paragraph_alignment';targetId:string;alignment:z.infer<typeof paragraphAlignmentSchema>};
 export type ChartKind='pie'|'bar'|'line';
+export type RepeatSectionInsertOperation = {
+  type:'insert_repeat_section';targetId:string;repeatSectionInsert:{title:string;items:string[]};
+};
 export type RepeatSectionOperation = {
   type:'edit_repeat_section';targetId:string;expectedText:string;text:string;
   repeatSection:{action:'update_text'|'duplicate'|'delete';index:number};
@@ -227,6 +232,6 @@ export type ShapeOperation = {type:'insert_line';targetId:string;lineSize:{width
 export type ProtectedParagraphSplit = {type:'split_note_paragraph'|'split_section_paragraph'|'split_layout_paragraph';targetId:string;expectedText:string;text:string};
 export type DefaultTabStopOperation = { type: 'update_default_tab_stop'; defaultTabStop: number };
 export type EmbeddedPackageOperation = {type:'update_embedded_package';targetId:string;embeddedBase64:string};
-export type Operation = RepeatSectionOperation | EmbeddedPackageOperation | DefaultTabStopOperation | CompoundListRestartOperation | ProtectedParagraphSplit | TrackTextOperation | ObjectTextOperation | RevisionReviewOperation | ParagraphMoveOperation | TextOperation | ParagraphOperation | StyleOperation | SectionOperation | { type: 'update_header_parity'; evenAndOddHeaders: boolean } | BoundaryOperation | ImageOperation | ReferenceOperation | CommentOperation | MathOperation | ListOperation | TableOperation | ShapeOperation;
+export type Operation = RepeatSectionInsertOperation | RepeatSectionOperation | EmbeddedPackageOperation | DefaultTabStopOperation | CompoundListRestartOperation | ProtectedParagraphSplit | TrackTextOperation | ObjectTextOperation | RevisionReviewOperation | ParagraphMoveOperation | TextOperation | ParagraphOperation | StyleOperation | SectionOperation | { type: 'update_header_parity'; evenAndOddHeaders: boolean } | BoundaryOperation | ImageOperation | ReferenceOperation | CommentOperation | MathOperation | ListOperation | TableOperation | ShapeOperation;
 export type DraftFocus = { runId: string; start: number; end: number; selection?: import('./selection').TextSelection };
 export type StructureAction = 'split' | 'mergeBackward' | 'mergeForward' | 'moveUp' | 'moveDown';

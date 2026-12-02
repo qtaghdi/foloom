@@ -9,17 +9,17 @@ import { scopedDocumentURL } from '../transport/document-scope';
 import type { ClipboardParagraph } from './clipboard';
 import type { TextSelection } from './selection';
 import { StructureDraft } from './structure-draft';
-import { compareParagraphs } from './paragraphs';
+import { compareParagraphs, type DocumentChangePreview } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
-import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
+import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
 
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
 const commentOperations = new Set(['add_comment', 'reply_comment', 'resolve_comment', 'reopen_comment']);
-const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
+const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_run_format', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
 
-type StandaloneOperation = RepeatSectionOperation| EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|CompoundListRestartOperation|DefaultTabStopOperation;
+type StandaloneOperation = RepeatSectionInsertOperation | RepeatSectionOperation| EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|CompoundListRestartOperation|DefaultTabStopOperation;
 type DraftCheckpoint = { lists:Array<[string,ListDefinition]>; standalone?:StandaloneOperation; image?:ImageOperation; boundary?: BoundaryOperation; headerParity?: boolean; sections:Array<[string,SectionFormat]>; styles: Array<[string,StyleDefinition]>; structure: string; drafts: Array<[string, TextOperation]>; selection?: TextSelection };
 export interface DocumentView {
   recovery?(status: RecoveryStatus): void;
@@ -27,6 +27,7 @@ export interface DocumentView {
   history?(controls: HistoryControls): void;
   validation?(message: string): void;
   activity?(entry: ActivityEntry): void;
+  paragraphChange?(entry: ActivityEntry, preview: DocumentChangePreview): void;
   render(snapshot: Snapshot, focus?: DraftFocus, preserveRemoteSelection?: 'history' | 'unchanged-text'): void;
   status(message: string, state: 'pending' | 'committed' | 'failed' | 'conflicted'): void;
   error(message: string, details?: string): void;
@@ -445,9 +446,10 @@ export class DocumentController {
       if (observed && this.snapshot && snapshot.revision === observed.revision && observed.actor === 'ai') {
         const changes = compareParagraphs(this.snapshot, snapshot, observed.textOnly===true).slice(0, 60);
         for (const [index, change] of changes.entries()) {
-          this.view.activity?.({ id: index === 0 ? `event:${observed.sequence}` : `event:${observed.sequence}:${change.key}`, actor: 'ai', state: 'committed',
+          this.view.paragraphChange?.({
+            id: index === 0 ? `event:${observed.sequence}` : `event:${observed.sequence}:${change.key}`, actor: 'ai', state: 'committed',
             title: observed.historyDirection ? historyTitle[observed.historyDirection] : '텍스트 변경', location: change.label, revision: observed.revision,
-            documentChange: { session: snapshot.id, key: change.key, anchor:change.anchor, before: change.before, after: change.after } });
+          }, { ...change, session: snapshot.id, revision: observed.revision });
         }
       }
       this.snapshot = snapshot;

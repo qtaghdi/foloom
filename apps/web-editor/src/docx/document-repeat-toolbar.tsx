@@ -1,7 +1,59 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
-import type { RepeatSectionOperation, Snapshot } from './contracts';
+import type { RepeatSectionInsertOperation, RepeatSectionOperation, Snapshot } from './contracts';
 import { utf8Length } from './validation';
+
+export function DocumentRepeatInsertToolbar(props: {
+  snapshot?: Snapshot;
+  disabled: boolean;
+  onApply: (operation: RepeatSectionInsertOperation) => boolean;
+}) {
+  const [error, setError] = createSignal('');
+  const [opened, setOpened] = createSignal(false);
+  const anchors = createMemo(() => props.snapshot?.blocks.flatMap((block, index) =>
+    block.type === 'paragraph' && block.paragraph.repeatSectionInsertable
+      ? [{id:block.id, index, label:block.paragraph.runs.map(run => run.text).join('').slice(0,60)}] : []) ?? []);
+  return <Show when={anchors().length > 0}>
+    <details class="min-w-0 shrink-0 border-b border-slate-200 bg-stone-50 px-3 text-xs sm:px-6"
+      onToggle={event=>setOpened(event.currentTarget.open)}>
+      <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">반복 구역 추가</summary>
+      <Show when={opened()}>
+      <form class="flex min-w-0 flex-wrap items-end gap-2 pb-2" onSubmit={event=>{
+        event.preventDefault();
+        if (props.disabled) return;
+        const fields = new FormData(event.currentTarget);
+        const targetId = String(fields.get('anchor') ?? '');
+        const title = String(fields.get('title') ?? '').trim();
+        const items = String(fields.get('items') ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+        if (!anchors().some(anchor => anchor.id === targetId) || !title || utf8Length(title) > 160 ||
+            items.length > 32 || items.some(item => !item.trim() || utf8Length(item) > 1024)) {
+          setError('문단과 제목을 지정하고 한 줄에 한 항목씩 1~32개를 입력하세요. 제목은 160바이트, 항목은 1024바이트까지 입력할 수 있습니다.');
+          return;
+        }
+        const accepted = props.onApply({type:'insert_repeat_section',targetId,repeatSectionInsert:{title,items}});
+        setError(accepted ? '' : '다른 초안을 먼저 저장하거나 실행 취소하세요.');
+      }}>
+        <label class="flex min-w-0 flex-col gap-1">반복 구역 앞 문단
+          <select aria-label="반복 구역 앞 문단" class="editor-select min-h-11 max-w-56" name="anchor" required
+            disabled={props.disabled}>
+            <option value="">문단 선택</option>
+            <For each={anchors()}>{anchor=><option value={anchor.id}>{anchor.index+1}. {anchor.label || '빈 문단'}</option>}</For>
+          </select>
+        </label>
+        <label class="flex min-w-0 flex-col gap-1">반복 구역 제목
+          <input name="title" maxlength="160" required disabled={props.disabled} class="min-h-11 rounded border border-slate-300 px-2"/>
+        </label>
+        <label class="flex min-w-0 flex-col gap-1">반복 항목 (한 줄에 하나)
+          <textarea name="items" rows="2" maxlength="32800" required disabled={props.disabled}
+            class="min-h-11 rounded border border-slate-300 p-2"/>
+        </label>
+        <button type="submit" class={buttonClass} disabled={props.disabled}>반복 구역 삽입</button>
+        <Show when={error()}><p class="basis-full text-red-800" role="status">{error()}</p></Show>
+      </form>
+      </Show>
+    </details>
+  </Show>;
+}
 
 export function DocumentRepeatToolbar(props: {
   snapshot?: Snapshot;

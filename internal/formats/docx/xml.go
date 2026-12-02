@@ -159,6 +159,7 @@ func escapeText(s string) string {
 }
 
 type target struct {
+	repeatSectionInsertable    bool
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
 	importedPictureOffset      *node
@@ -661,6 +662,12 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		switch {
 		case child.is("p"):
 			p := paragraph(child, true, false, "replace_run_text")
+			if !protected[child] && p.StructureEditable && canEditBlockControl(child) {
+				target := targets[p.ID]
+				target.repeatSectionInsertable = true
+				targets[p.ID] = target
+				p.RepeatInsertable = true
+			}
 			blocks = append(blocks, Block{ID: p.ID, Type: "paragraph", Paragraph: &p})
 			bodyParagraphs[child] = &p
 		case child.is("tbl"):
