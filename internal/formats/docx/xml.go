@@ -170,6 +170,7 @@ type target struct {
 	trackableParagraphBreak        bool
 	trackableParagraphMerge        bool
 	pictureCellCaption             bool
+	moveCaption                    *node
 	squareWrap                     bool
 	splitNoteParagraph             bool
 	splitSectionParagraph          bool
@@ -719,6 +720,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		return out
 	}
+	captionMoves := pictureCaptionMoveBounds(root)
 	var captionRange map[*node]bool
 	var captionBookmarks map[*node]bool
 	var tableReferences map[*node]tableCaptionReference
@@ -809,13 +811,14 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				_, captionGrid = simpleTableExceptCaptionBookmarks(child, captionBookmarks)
 			}
 			cellCaptions := allowed && captionGrid && captionRangesValid && !captionRange[child] && !child.has("tblpPr")
+			nativeCaptionMoves := allowed && captionMoves.allowsNativeTable(child)
 			for _, row := range child.children {
 				if !row.is("tr") {
 					continue
 				}
 				heights := row.child("trPr")
-				allowCellCaption := cellCaptions && countChild(heights, "trHeight") <= 1 &&
-					heights.child("trHeight").attr("hRule") != "exact"
+				variableHeight := countChild(heights, "trHeight") <= 1 && heights.child("trHeight").attr("hRule") != "exact"
+				allowCellCaption := cellCaptions && variableHeight
 				r := Row{Cells: []Cell{}, Height: tableRowHeight(row)}
 				for _, cell := range row.children {
 					if !cell.is("tc") {
@@ -829,8 +832,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 							unsupported = true
 						}
 					}
-					if allowCellCaption {
-						markCaptionedCellPictureMoves(cell, c.Paragraphs, protected, targets, root.source)
+					if variableHeight && (allowCellCaption || nativeCaptionMoves) {
+						captionMoves.markCell(cell, c.Paragraphs, protected, targets, root.source, styles, allowCellCaption)
 					}
 					r.Cells = append(r.Cells, c)
 				}
@@ -882,7 +885,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	markHyperlinkParagraphs(root, bodyParagraphs, protected, targets)
 	markNoteParagraphs(root, bodyParagraphs, protected, targets)
 	markCommentParagraphs(root, bodyParagraphs, protected, targets)
-	markCaptionedPictureMoves(root, bodyParagraphs, protected, targets)
+	captionMoves.markContainer(body, bodyParagraphs, protected, targets, root.source, styles, true)
 	markDrawingMoves(root, bodyParagraphs, protected, targets, styles)
 	markDisplayMathMoves(root, bodyParagraphs, protected, targets, styles)
 	return blocks, targets, unsupported, nil

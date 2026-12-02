@@ -274,7 +274,8 @@ func TestSimpleSectionPageFlowRequiresKnownPaperProperties(t *testing.T) {
 		{"default next-page equal columns", `<w:cols w:num="2"/>`, true},
 		{"unequal columns", `<w:cols w:num="1" w:equalWidth="0"/>`, false},
 		{"unequal multi-columns", `<w:cols w:num="2" w:equalWidth="0"/>`, false},
-		{"column separator", `<w:cols w:num="2" w:sep="true"/>`, false},
+		{"column separator", `<w:cols w:num="2" w:sep="true"/>`, true},
+		{"unknown column separator", `<w:cols w:num="2" w:sep="maybe"/>`, false},
 		{"malformed column count", `<w:cols w:num="13"/>`, false},
 		{"continuous equal columns", `<w:type w:val="continuous"/><w:cols w:num="2"/>`, false},
 		{"next-column equal columns", `<w:type w:val="nextColumn"/><w:cols w:num="2"/>`, false},
@@ -296,5 +297,53 @@ func TestSimpleSectionPageFlowRequiresKnownPaperProperties(t *testing.T) {
 				t.Fatalf("simple page flow capability = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestColumnSeparatorUpdatesOnlyNativeSeparator(t *testing.T) {
+	const columns = `<w:cols w:num="2" w:space="800" w:equalWidth="true" w:sep="true"/>`
+	const sample = `<w:p><w:r><w:t>First column</w:t></w:r></w:p><w:sectPr>` + columns + `</w:sectPr>`
+	ctx := context.Background()
+	s, filename := withDocument(t, bodyXML(sample))
+	original := fileBytes(t, filename)
+	view := mustSnapshot(t, s)
+	if section := view.Sections[0]; !section.ColumnSeparator || !section.ColumnRuleEditable || !section.SimplePageFlow {
+		t.Fatalf("native separator unavailable: %+v", section)
+	}
+	toggle := func(after Snapshot, value bool) (Snapshot, error) {
+		return s.Apply(ctx, ApplyInput{SessionID: after.ID, BaseRevision: after.Revision, Operations: []Operation{
+			{Type: "update_section", SectionID: after.Sections[0].ID, Section: &SectionFormat{ColumnSeparator: &value}},
+		}}, "human")
+	}
+	checkColumns := func(separator string) {
+		t.Helper()
+		root, err := parseXML(s.pkg.document)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cols := root.child("body").child("sectPr").child("cols")
+		for key, value := range map[string]string{"num": "2", "space": "800", "equalWidth": "true", "sep": separator} {
+			if got := attribute(cols, wordNS, key); got != value {
+				t.Fatalf("column attribute %s changed to %q, wanted %q", key, got, value)
+			}
+		}
+		if !strings.Contains(string(s.pkg.document), `<w:p><w:r><w:t>First column</w:t></w:r></w:p>`) {
+			t.Fatal("source paragraph was replaced")
+		}
+	}
+	disabled, err := toggle(view, false)
+	if err != nil || disabled.Sections[0].ColumnSeparator {
+		t.Fatalf("could not disable separator: %v", err)
+	}
+	checkColumns("0")
+	enabled, err := toggle(disabled, true)
+	if err != nil || !enabled.Sections[0].ColumnSeparator {
+		t.Fatalf("could not enable separator: %v", err)
+	}
+	checkColumns("1")
+	historyRestore(t, s, "undo")
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(fileBytes(t, filename), original) {
+		t.Fatal("undo did not restore the original columns")
 	}
 }

@@ -251,80 +251,14 @@ func (p *documentPackage) editPictureCaption(t target, expected, text string) (r
 	return replaceTextNode(p.document, node, ". "+strings.TrimSpace(text))
 }
 
-// Moving only across a plain sibling keeps the figure sequence in order and
-// leaves the drawing, caption and surrounding package parts untouched.
-func markCaptionedPictureMoves(root *node, paragraphs map[*node]*Paragraph, protected map[*node]bool, targets map[string]target) {
-	body := root.child("body")
-	if !body.has("fldSimple") || !body.has("drawing") {
-		return
-	}
-	ranged, valid := bodyRangeBlocksExcept(body, figureBookmarkMarkers(root))
-	if !valid {
-		return
-	}
-	markCaptionedPictureContainerMoves(body, paragraphs, protected, ranged, targets, root.source)
-}
-
-func markCaptionedCellPictureMoves(cell *node, paragraphs []Paragraph, protected map[*node]bool, targets map[string]target, data []byte) {
-	if len(paragraphs) < 3 || !cell.has("fldSimple") || !cell.has("drawing") {
-		return
-	}
-	projections := make(map[*node]*Paragraph, len(paragraphs))
-	index := 0
-	for _, child := range cell.children {
-		if child.is("p") {
-			projections[child] = &paragraphs[index]
-			index++
-		}
-	}
-	// The caller checked the enclosing table for ranges before projecting cells.
-	markCaptionedPictureContainerMoves(cell, projections, protected, nil, targets, data)
-}
-
-func markCaptionedPictureContainerMoves(container *node, paragraphs map[*node]*Paragraph, protected, ranged map[*node]bool, targets map[string]target, data []byte) {
-	safe := func(p *node) bool {
-		paragraph := paragraphs[p]
-		return paragraph != nil && !protected[p] && !ranged[p] && !paragraph.PageBreakBefore &&
-			!paragraph.PageBreakAfter && plainVisualParagraphProperties(p)
-	}
-	for i := 0; i+1 < len(container.children); i++ {
-		picture, caption := container.children[i], container.children[i+1]
-		if !safe(picture) || !picture.has("drawing") || !safe(caption) || !whitespaceBetween(data, picture, caption) {
-			continue
-		}
-		label, _ := editableCaptionParagraph(caption, data)
-		if label == nil || strings.TrimSpace(caption.text.String()) != "" || caption.has("rPrChange") {
-			continue
-		}
-		for _, run := range paragraphs[picture].Runs {
-			t := targets[run.ID]
-			if t.kind != "picture" || protected[t.run] || (container.is("tc") && !t.pictureCellCaption) ||
-				!singleDrawingParagraph(t, data) || !sameDrawingName(t.run.child("drawing").children[0], "inline") {
-				continue
-			}
-			if i > 0 {
-				before := container.children[i-1]
-				if safe(before) && paragraphs[before].StructureEditable && whitespaceBetween(data, before, picture) {
-					t.moveUp = before
-				}
-			}
-			if i+2 < len(container.children) {
-				after := container.children[i+2]
-				if safe(after) && paragraphs[after].StructureEditable && whitespaceBetween(data, caption, after) {
-					t.moveDown = after
-				}
-			}
-			targets[run.ID] = t
-		}
-	}
-}
-
 func (p *documentPackage) movePictureCaption(t target, operation string) (replacement, error) {
 	other := t.moveDown
 	if operation == "move_picture_caption_up" {
 		other = t.moveUp
 	}
-	if t.kind != "picture" || other == nil || other.parent != t.paragraph.parent {
+	caption := t.moveCaption
+	if t.kind != "picture" || other == nil || caption == nil ||
+		other.parent != t.paragraph.parent || caption.parent != t.paragraph.parent {
 		return replacement{}, fmt.Errorf("protected DOCX picture caption movement boundary")
 	}
 	inline, relationship := inlinePictureInfo(t.run)
@@ -333,10 +267,6 @@ func (p *documentPackage) movePictureCaption(t target, operation string) (replac
 	}
 	if _, _, err := imageConfig(p.partData(p.picturePartMap()[relationship], nil), maxImageReadBytes); err != nil {
 		return replacement{}, err
-	}
-	caption, eligible := captionFollowingPicture(t)
-	if !eligible || caption == nil {
-		return replacement{}, fmt.Errorf("DOCX picture requires an adjacent caption")
 	}
 	picture := t.paragraph
 	data := p.document

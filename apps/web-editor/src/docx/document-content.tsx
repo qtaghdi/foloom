@@ -152,6 +152,14 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
             return 'pageReference' in current && current.pageReference && run.text==='?';
           };
           const current = link();
+          if ('missingTarget' in current && current.missingTarget) {
+            return <span contentEditable={false} class="whitespace-pre-wrap">
+              <span data-docx-text style={runStyle(run)}>{run.text}</span>
+              <span data-docx-print-hide class="ml-1 inline-block text-xs text-amber-800">
+                {t('bookmarkTargetMissing', { bookmark: current.bookmark })}
+              </span>
+            </span>;
+          }
           if ('plainReference' in current && current.plainReference) {
             return <span data-docx-text contentEditable={false} class="whitespace-pre-wrap" style={runStyle(run)}>
               {pendingPageReference() ? '쪽 번호 업데이트 필요' : run.text}
@@ -223,7 +231,8 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     </div>
     <Show when={page.blocks.length} fallback={<p>{t('noBodyTextCanBeDisplayedTheOriginal')}</p>}>
     <Show when={section()}>{section=><p contentEditable={false} data-docx-print-hide class="mb-3 select-none text-xs text-stone-500">구역 {(props.snapshot.sections?.findIndex(s=>s.id===section().id)??0)+1} · {section().orientation==='landscape'?'가로 용지':'세로 용지'} · {section().columns}단</p>}</Show>
-    <div style={{'column-count':section()?.columns,'column-gap':section()?`${section()!.columnSpace/20}pt`:undefined}}>
+    <div style={{'column-count':section()?.columns,'column-gap':section()?`${section()!.columnSpace/20}pt`:undefined,
+      'column-rule':section()?.columnSeparator?'0.5pt solid currentColor':undefined}}>
     <For each={page.blocks}>{({ block, index, continuousSectionStart }) => <>
       <Show when={continuousSectionStart}>
         <p contentEditable={false} data-docx-print-hide data-docx-continuous-section

@@ -19,14 +19,15 @@ func (size TextBoxSizeEdit) valid() bool {
 type textBoxSizeTarget struct {
 	size                  TextBoxSizeEdit
 	outer, inner, autoFit *node
+	fallback              *writerTextBoxFallback
 }
 
 func inlineTextBoxSizeNodes(t target, data []byte) *textBoxSizeTarget {
 	if t.kind != "update_textbox_text" || t.node.has("rPrChange") || t.paragraph.has("pPrChange") {
 		return nil
 	}
-	// Do not touch floating geometry, grouped or linked boxes, or VML fallback
-	// pairs whose equivalent dimensions have not been proved.
+	// This path owns regular DrawingML. Writer's paired fallback has its own
+	// geometry validation and keeps both representations in sync.
 	drawing := t.node.child("drawing")
 	inline := singlePayload(drawing)
 	if inline == nil || inline.name.Space != drawingWordNS || inline.name.Local != "inline" {
@@ -127,23 +128,33 @@ func projectTextBoxEdits(blocks []Block, targets map[string]target, data []byte,
 				inspected = true
 			}
 			if valid && !ranges[t.paragraph] {
-				if info := inlineTextBoxSizeNodes(t, data); info != nil {
+				if info := inspectTextBoxSize(t, data); info != nil {
 					run.Object.TextBoxSize = &info.size
-					run.Object.DeleteEditable = canRemoveTextBoxRun(t.node, data)
+					run.Object.DeleteEditable = info.fallback == nil && canRemoveTextBoxRun(t.node, data)
 				}
 			}
 		}
 	}
 }
 
+func inspectTextBoxSize(t target, data []byte) *textBoxSizeTarget {
+	if info := inlineTextBoxSizeNodes(t, data); info != nil {
+		return info
+	}
+	return writerTextBoxSize(t, data)
+}
+
 func resizeTextBox(t target, data []byte, edit TextBoxSizeEdit) ([]replacement, error) {
-	info := inlineTextBoxSizeNodes(t, data)
+	info := inspectTextBoxSize(t, data)
 	if info == nil || !edit.valid() || edit == info.size {
 		return nil, fmt.Errorf("invalid or unsupported DOCX text-box size")
 	}
 	ranges, valid := contentControlRanges(t.paragraph.parent)
 	if !valid || ranges[t.paragraph] {
 		return nil, fmt.Errorf("protected DOCX text-box size")
+	}
+	if info.fallback != nil {
+		return resizeWriterTextBox(data, info, edit)
 	}
 	edits, err := resizeShape(data, info.outer, info.inner, edit.WidthEMU, edit.HeightEMU)
 	if err != nil {

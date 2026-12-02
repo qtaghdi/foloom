@@ -39,6 +39,7 @@ type BookmarkInfo struct {
 }
 
 type LinkInfo struct {
+	MissingTarget    bool   `json:"missingTarget,omitempty"`
 	PlainReference   bool   `json:"plainReference,omitempty"`
 	RefreshNeeded    bool   `json:"refreshNeeded,omitempty"`
 	BookmarkEditable bool   `json:"bookmarkEditable,omitempty"`
@@ -481,6 +482,13 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 					text := referenceTexts[key]
 					run.Link = &LinkInfo{Bookmark: names[key], Field: true, PlainReference: t.plainBookmarkReference, RefreshNeeded: t.refreshableBookmarkRef && run.Text != text}
 					run.Text = text
+				} else if index.names[key] == 0 {
+					// Keep the stored result visible. A resolved field can be
+					// refreshed or navigated, but an orphan must do neither.
+					run.Link = &LinkInfo{
+						Bookmark: t.text, Field: true, MissingTarget: true,
+						PlainReference: t.plainBookmarkReference, PageReference: kind == "PAGEREF",
+					}
 				}
 				continue
 			}

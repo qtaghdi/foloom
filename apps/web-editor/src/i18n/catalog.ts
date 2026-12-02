@@ -521,6 +521,12 @@ export const catalog = {
     "ja": "読み取り専用: 元の構造を保持します。",
     "zh-CN": "只读：保留原始结构。"
   },
+  "bookmarkTargetMissing": {
+    "ko": "본문에 ‘{bookmark}’ 북마크가 없습니다.",
+    "en": "Bookmark “{bookmark}” is missing from the document body.",
+    "ja": "本文にブックマーク「{bookmark}」がありません。",
+    "zh-CN": "正文中缺少书签“{bookmark}”。"
+  },
   "unrenderedStructure": {
     "ko": "표시되지 않는 구조",
     "en": "Unrendered structure",

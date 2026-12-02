@@ -21,7 +21,7 @@ export function DocumentSectionToolbar(props:{documentId?:string;sections:Sectio
    footerDistance:section.footerDistance??defaultHeaderFooterDistance,
    pageNumberStart:section.pageNumberStart??-1,
    pageNumberFormat:knownNumberFormat(section.pageNumberFormat)?section.pageNumberFormat:section.pageNumberFormat?undefined:'decimal',
-   orientation:section.orientation,columns:section.columns,columnSpace:section.columnSpace,
+   orientation:section.orientation,columns:section.columns,columnSpace:section.columnSpace,columnSeparator:section.columnSeparator??false,
    breakType:['continuous','nextPage','nextColumn','evenPage','oddPage'].includes(section.breakType)?section.breakType as SectionFormat['breakType']:'nextPage',
   });
   setError('');
@@ -62,7 +62,7 @@ export function DocumentSectionToolbar(props:{documentId?:string;sections:Sectio
    headerDistance:section.headerDistance??defaultHeaderFooterDistance,
    footerDistance:section.footerDistance??defaultHeaderFooterDistance,
    pageNumberStart:section.pageNumberStart??-1,pageNumberFormat:section.pageNumberFormat||'decimal',
-   orientation:section.orientation,columns:section.columns,columnSpace:section.columnSpace,breakType:section.breakType,
+   orientation:section.orientation,columns:section.columns,columnSpace:section.columnSpace,columnSeparator:section.columnSeparator??false,breakType:section.breakType,
   };
   const patch=Object.fromEntries(Object.entries(form).filter(([key,value])=>value!==undefined&&value!==original[key as keyof typeof original])) as SectionFormat;
   if(!Object.keys(patch).length){setError('변경한 설정이 없습니다.');return;}
@@ -79,6 +79,12 @@ export function DocumentSectionToolbar(props:{documentId?:string;sections:Sectio
     {field('gutter',selected()?.gutterAtTop?'위쪽 제본 여백':'왼쪽 제본 여백')}
    </Show>
    <label class="flex min-h-11 items-center gap-1">단 수<input type="number" aria-label="단 수" min="1" max="12" class="w-16 min-h-11 rounded border border-slate-300 px-2" value={values().columns} disabled={disabled()} onChange={e=>update({columns:e.currentTarget.valueAsNumber})}/></label>{field('columnSpace','단 간격')}
+   <Show when={selected()?.columnRuleEditable}>
+    <label class="flex min-h-11 items-center gap-1"><input type="checkbox"
+      checked={(values().columns??1)>1 && values().columnSeparator===true}
+      disabled={disabled()||(values().columns??1)<2}
+      onChange={e=>update({columnSeparator:e.currentTarget.checked})}/>단 사이에 구분선 표시</label>
+   </Show>
    <select aria-label="구역 나누기 유형" class="editor-select min-h-11" disabled={disabled()} value={values().breakType} onChange={e=>update({breakType:e.currentTarget.value as SectionFormat['breakType']})}><option value="nextPage">다음 페이지</option><option value="continuous">연속 구역</option><option value="evenPage">짝수 페이지</option><option value="oddPage">홀수 페이지</option><option value="nextColumn">다음 단</option></select>
    <label class="flex min-h-11 items-center gap-1">쪽 번호<select aria-label="쪽 번호 시작 방식" class="editor-select min-h-11" disabled={disabled()} value={values().pageNumberStart===-1?'continue':'restart'} onChange={e=>update({pageNumberStart:e.currentTarget.value==='continue'?-1:1})}><option value="continue">이전 구역에서 계속</option><option value="restart">지정 번호부터 시작</option></select></label>
    <Show when={values().pageNumberStart!==-1}><label class="flex min-h-11 items-center gap-1">시작 번호<input aria-label="쪽 번호 시작값" type="number" min="0" max="2147483647" step="1" class="w-24 min-h-11 rounded border border-slate-300 px-2" disabled={disabled()} value={Number.isFinite(values().pageNumberStart)?values().pageNumberStart:''} onChange={e=>update({pageNumberStart:e.currentTarget.valueAsNumber===-1?NaN:e.currentTarget.valueAsNumber})}/></label></Show>

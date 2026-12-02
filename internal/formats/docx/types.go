@@ -284,13 +284,14 @@ type RunContent struct {
 }
 
 type StyleDefinition struct {
-	ID          string           `json:"id"`
-	Name        string           `json:"name,omitempty"`
-	Kind        string           `json:"kind"`
-	BasedOn     *string          `json:"basedOn,omitempty"`
-	NextStyleID *string          `json:"nextStyleId,omitempty" jsonschema:"Following paragraph style ID. Omit to preserve; set to an empty string to remove the explicit link."`
-	Run         *InlineStyle     `json:"run,omitempty"`
-	Paragraph   *ParagraphFormat `json:"paragraph,omitempty"`
+	ID             string           `json:"id"`
+	Name           string           `json:"name,omitempty"`
+	Kind           string           `json:"kind"`
+	BasedOn        *string          `json:"basedOn,omitempty"`
+	NextStyleID    *string          `json:"nextStyleId,omitempty" jsonschema:"Following paragraph style ID. Omit to preserve; set to an empty string to remove the explicit link."`
+	Run            *InlineStyle     `json:"run,omitempty"`
+	Paragraph      *ParagraphFormat `json:"paragraph,omitempty"`
+	ClearParagraph []string         `json:"clearParagraph,omitempty" jsonschema:"Paragraph properties to inherit again: align, bidi, or textDirection."`
 }
 type StyleInfo struct {
 	OutlineLevel       *int                     `json:"outlineLevel,omitempty"`
