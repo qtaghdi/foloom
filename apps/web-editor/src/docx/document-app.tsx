@@ -37,8 +37,8 @@ import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
 import { DocumentRepeatInsertToolbar, DocumentRepeatToolbar } from './document-repeat-toolbar';
 import { DocumentSmartArtInsertToolbar, DocumentSmartArtStructureToolbar, DocumentSmartArtToolbar } from './document-smartart-toolbar';
-import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, restoreSplitHistorySelection, type VisibleDocumentChange } from './paragraphs';
 import { listParagraphGeometry } from './lists';
+import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, restoreSplitSelection, type VisibleDocumentChange } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
 
@@ -298,14 +298,14 @@ export function DocumentApp() {
         }
       });
     } else if (richSelection && (restoringSave || preserveRemoteSelection)) {
-      const restoredHistory = preserveRemoteSelection === 'history' && previousSnapshot
-        ? restoreSplitHistorySelection(previousSnapshot, snapshot, richSelection) : undefined;
+      const restoredStructure = preserveRemoteSelection && preserveRemoteSelection !== 'unchanged-text' && previousSnapshot
+        ? restoreSplitSelection(previousSnapshot, snapshot, richSelection) : undefined;
       queueMicrotask(() => {
         const editor = article?.querySelector<HTMLElement>('[data-continuous-editor]');
         const currentRuns = [...article?.querySelectorAll<HTMLElement>('[data-docx-run]') ?? []];
         const remap = (point: typeof richSelection.anchor) => {
           if (previousSnapshot) {
-            const anchored = restoreAnchoredPoint(previousSnapshot,snapshot,point,preserveRemoteSelection==='unchanged-text');
+            const anchored = restoreAnchoredPoint(previousSnapshot,snapshot,point,Boolean(preserveRemoteSelection && preserveRemoteSelection !== 'history'));
             if (anchored !== undefined) return anchored;
           }
           if (preserveRemoteSelection) return undefined;
@@ -313,8 +313,8 @@ export function DocumentApp() {
           const run = index >= 0 ? currentRuns[Math.min(index, currentRuns.length - 1)] : undefined;
           return run ? { runId: run.dataset.docxRun!, offset: Math.min(point.offset, run.textContent?.length ?? 0) } : undefined;
         };
-        const anchor = restoredHistory?.anchor ?? remap(richSelection.anchor);
-        const focus = restoredHistory?.focus ?? remap(richSelection.focus);
+        const anchor = restoredStructure?.anchor ?? remap(richSelection.anchor);
+        const focus = restoredStructure?.focus ?? remap(richSelection.focus);
         if (anchor && focus && anchor.runId === focus.runId) {
           const field = [...article?.querySelectorAll('textarea') ?? []].find(candidate => candidate.name === anchor.runId);
           if (field) {
