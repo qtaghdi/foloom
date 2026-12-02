@@ -32,6 +32,7 @@ type ObjectInfo struct {
 	MoveChartDown           bool                  `json:"moveChartDown,omitempty"`
 	ChartValueReadOnly      string                `json:"chartValueReadOnlyReason,omitempty"`
 	ChartSeries             []ChartSeriesPreview  `json:"chartSeries,omitempty"`
+	ChartCachedSeries       []ChartSeriesPreview  `json:"chartCachedSeries,omitempty"`
 	ChartValues             []string              `json:"chartValues,omitempty"`
 	DeleteEditable          bool                  `json:"deleteEditable,omitempty"`
 	DateControl             *ControlDatePreview   `json:"dateControl,omitempty"`
@@ -44,6 +45,7 @@ type ObjectInfo struct {
 	Text                    string            `json:"text,omitempty"`
 	Editable                bool              `json:"editable"`
 	Fraction                *MathFraction     `json:"fraction,omitempty"`
+	Embedded                *EmbeddedPreview  `json:"embedded,omitempty"`
 	SmartArt                *SmartArtPreview  `json:"smartArt,omitempty"`
 	TextBoxSize             *TextBoxSizeEdit  `json:"textBoxSize,omitempty"`
 	ChartFrame              *ChartFrame       `json:"chartFrame,omitempty"`

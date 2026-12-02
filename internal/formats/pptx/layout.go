@@ -21,7 +21,8 @@ type SlideLayout struct {
 
 type registeredLayout struct {
 	SlideLayout
-	part string
+	part       string
+	background string
 }
 
 type layoutRef struct {
@@ -98,8 +99,9 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		}
 		seen[master] = true
 		var contents struct {
-			XMLName xml.Name    `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldMaster"`
-			Layouts []layoutRef `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayoutIdLst>sldLayoutId"`
+			XMLName xml.Name        `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldMaster"`
+			Layouts []layoutRef     `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayoutIdLst>sldLayoutId"`
+			Canvas  []previewCanvas `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
 		}
 		if !read(master, &contents) {
 			continue
@@ -118,11 +120,9 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 				continue
 			}
 			var layout struct {
-				XMLName  xml.Name `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayout"`
-				Type     string   `xml:"type,attr"`
-				Contents struct {
-					Name string `xml:"name,attr"`
-				} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
+				XMLName xml.Name        `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldLayout"`
+				Type    string          `xml:"type,attr"`
+				Canvas  []previewCanvas `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
 			}
 			if !read(target, &layout) {
 				continue
@@ -136,16 +136,24 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 				continue
 			}
 			seen[target] = true
-			name, kind := strings.TrimSpace(layout.Contents.Name), strings.TrimSpace(layout.Type)
+			var name string
+			if len(layout.Canvas) == 1 {
+				name = strings.TrimSpace(layout.Canvas[0].Name)
+			}
+			kind := strings.TrimSpace(layout.Type)
 			if len(name) > 192 || !validText(name) {
 				name = ""
 			}
 			if len(kind) > 48 || !validText(kind) {
 				kind = ""
 			}
+			background := previewBackground(layout.Canvas)
+			if !background.defined {
+				background = previewBackground(contents.Canvas)
+			}
 			layouts = append(layouts, registeredLayout{SlideLayout: SlideLayout{
 				ID: len(layouts) + 1, Name: name, Type: kind, Master: masterIndex + 1,
-			}, part: target})
+			}, part: target, background: background.color})
 		}
 	}
 	return layouts
@@ -157,7 +165,7 @@ type SlideLayoutChange struct {
 	Layout   int `json:"layout" jsonschema:"ID of the new layout from the same master"`
 }
 
-func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, slide *slidePart, budget *uint64) {
+func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, slide *slidePart, budget *uint64, editable, inheritBackground bool) {
 	part := parts[partRelationshipsName(slide.name)]
 	if part == nil || part.UncompressedSize64 > *budget {
 		return
@@ -174,6 +182,12 @@ func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, sli
 	for _, layout := range layouts {
 		if layout.part != target {
 			continue
+		}
+		if inheritBackground {
+			slide.background = layout.background
+		}
+		if !editable {
+			return
 		}
 		slide.layoutID = layout.ID
 		for _, next := range layouts {

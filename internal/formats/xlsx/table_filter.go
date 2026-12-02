@@ -235,45 +235,11 @@ func patchTableFilter(source []byte, table tablePart, filter *TableFilter) ([]by
 }
 
 func (s *Session) changeTableFilter(content []byte, op Operation) ([]byte, error) {
-	parts, sheetPath, _, err := conditionalPackageParts(content, op.Sheet)
+	loc, err := locateNativeTable(content, op)
 	if err != nil {
 		return nil, err
 	}
-	relsPath := path.Join(path.Dir(sheetPath), "_rels", path.Base(sheetPath)+".rels")
-	relationships, err := readPackageXML[packageRelationships](parts, relsPath)
-	if err != nil {
-		return nil, fmt.Errorf("worksheet has no native table relationships: %w", err)
-	}
-	var source []byte
-	var table tablePart
-	tablePath := ""
-	otherRanges := make([]validationRect, 0)
-	for _, relationship := range relationships.Items {
-		if !strings.HasSuffix(relationship.Type, "/table") {
-			continue
-		}
-		name := resolvePackageTarget(sheetPath, relationship.Target)
-		raw, err := readWorksheetForValidation(parts[name])
-		if err != nil {
-			return nil, err
-		}
-		item, err := readTablePart(raw)
-		if err != nil {
-			return nil, err
-		}
-		if strings.EqualFold(item.Name, op.TableName) {
-			if tablePath != "" {
-				return nil, fmt.Errorf("table name is ambiguous")
-			}
-			table, source, tablePath = item, raw, name
-			continue
-		}
-		bounds, err := validationRef(item.Ref)
-		if err != nil {
-			return nil, err
-		}
-		otherRanges = append(otherRanges, bounds)
-	}
+	parts, sheetPath, table, source, tablePath, otherRanges := loc.parts, loc.worksheet, loc.table, loc.source, loc.name, loc.others
 	if tablePath == "" || table.locked {
 		return nil, fmt.Errorf("table does not have editable text filter criteria")
 	}

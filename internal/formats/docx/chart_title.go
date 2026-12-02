@@ -191,6 +191,7 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 		title          string
 		values         []string
 		series         []ChartSeriesPreview
+		cachedSeries   []ChartSeriesPreview
 		readOnlyReason string
 	}
 	previews := map[string]chartPreview{}
@@ -224,7 +225,9 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 							for i, point := range entry.points {
 								series.Values[i] = point.text.String()
 							}
-							if len(available.series) == 1 && available.workbook == nil {
+							if available.readOnlyReason != "" {
+								preview.cachedSeries = append(preview.cachedSeries, series)
+							} else if len(available.series) == 1 && available.workbook == nil {
 								preview.values = series.Values
 							} else {
 								preview.series = append(preview.series, series)
@@ -243,6 +246,7 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 					run.Object.ChartFrame, _ = inlineChartFrame(t.run, p.document)
 					run.Object.ChartValues = preview.values
 					run.Object.ChartSeries = preview.series
+					run.Object.ChartCachedSeries = preview.cachedSeries
 					run.Object.ChartValueReadOnly = preview.readOnlyReason
 				}
 			}

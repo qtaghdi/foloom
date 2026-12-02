@@ -55,8 +55,8 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 | 워크시트 관리 | 탭에서 추가·이름 변경·삭제, MCP에서 `add_sheet`, `rename_sheet`, `delete_sheet` 각각 한 건씩 요청 | 자동 참조 갱신, 시트 이동·복사 |
 | 셀, 수식, 범위, 기본 서식 | 사람 및 AI 작업 저장, cached value와 browser preview 구분, native 재계산 요청 | Excel fixture와 native 재계산 증거 |
 | 행과 열 삽입 및 삭제 | 사람 editor와 AI 작업 경로 | 구조 편집 fixture 확대 |
-| 이미지 | 기존 이미지 표시·이동·크기·삭제와 드로잉 없는 시트의 PNG·JPEG 삽입 | 기존 드로잉이 있는 시트에 추가 삽입 및 Excel 직접 검증 |
-| 차트 | 선택 유형 preview, 이동, 크기, 삭제, AI 제목 변경 | type, series, axis, legend, style, 렌더링 확대 |
+| 이미지 | 기존 이미지 표시·이동·크기·삭제와 로컬 드로잉에 PNG·JPEG 추가 | 공유 관계와 Excel 직접 검증 |
+| 차트 | 세로 막대·꺾은선·원형 작성, 단순 계열의 범주·숫자 참조 수정, 미리보기·이동·크기·삭제 | 복합 차트와 축, 범례, 스타일 및 Excel 직접 검증 |
 | 데이터 유효성 | 리터럴 목록, 정수·숫자 규칙 작성·수정·삭제와 실행 취소, 중단형 규칙의 쓰기 검증 | 참조 목록·수식 규칙 작성·검증, Excel 직접 검증 |
 | 조건부 서식 | 숫자 조건과 단색 채우기 규칙 작성·수정·삭제·실행 취소, 기존 일반 규칙 표시 | 고급 규칙 작성, Excel 직접 검증 |
 | undo와 redo | 서버 소유, 리비전 기반, 제한된 영속 이력 | 무제한 이력이나 audit system이 아님 |
@@ -79,12 +79,33 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 [전송 테스트](../internal/transport/httpapi/server_test.go),
 [호스트 인증](host-compatibility.md)을 참고하세요.
 
+### XLSX 차트 작성과 데이터 범위 편집
+
+**차트** 메뉴에서 같은 시트의 범주·숫자 범위를 선택해 세로 막대,
+꺾은선 또는 원형 차트를 추가합니다. 기존 단순 차트는 계열을 선택해
+범주와 숫자의 참조를 바꿀 수 있습니다. 원본 셀은 그대로 두고 선택한
+계열의 참조와 차트 캐시를 갱신합니다. 편집은 서버 실행 취소 이력에
+포함됩니다. 여러 계열의 새 차트는 MCP에서 작성할 수 있습니다.
+
+MCP `apply_operations`의 단독 `add_chart` 작업에 `sheet`, 기준 `cell`,
+`chart.kind` (`col`, `line`, `pie`) 및 `chart.series`를 지정합니다.
+각 계열은 `categoryRange`와 `valueRange`, 선택적으로 `nameCell`을
+받습니다. `set_chart_series`는 시트, 기존 차트의 기준 셀, `objectId`,
+1부터 시작하는 `chartSeriesIndex`와 새 범위를 사용합니다. 원형은 한
+계열을 지원합니다. 모든 범위는 같은 시트에서 길이가 일치하는 최대
+200개의 행 또는 열 셀로 지정합니다.
+
+이미 연결된 그림과 다른 차트는 그대로 유지됩니다. 외부·공유 관계,
+혼합 차트, 다단계 범주, 계산 결과가 저장되지 않은 수식 및 숫자가
+아닌 값 범위는 지원되는 편집 범위에서 제외합니다.
+
 ### XLSX 그림 삽입
 
 **그림 삽입**에서 시트·기준 셀과 로컬 PNG 또는 JPEG를 선택합니다.
 512 KiB 및 2048 × 2048px 이하를 받아 원래 비율로 제한된 초기 크기에 저장합니다.
-시트에 이미 드로잉이 있으면 그 시트의 기존 이미지나 차트를 보존하고
-새 그림을 거절합니다. 다른 시트의 드로잉 부분은 변경하지 않습니다.
+기존 로컬 드로잉이 있으면 이전 그림과 차트를 유지하며 기준 셀에 새 그림을 추가합니다.
+이미 그림이 있는 기준 셀과 공유·외부 드로잉에는 추가할 수 없습니다. 다른 시트의
+드로잉 부분은 변경하지 않습니다.
 MCP `apply_operations`의 독립 `add_image` 작업은 `sheet`, `cell`,
 데이터 URI 접두사 없는 `imageBase64`를 사용합니다.
 
@@ -140,6 +161,15 @@ MCP `apply_operations`의 `create_table`은 `sheet`, `range`, `tableName`과
 
 **표 필터**에서 범위의 표를 찾고 저장된 텍스트 열의 값을 선택합니다.
 선택한 값과 일치하는 행이 보이며 필터를 지우거나 실행 취소할 수 있습니다.
+같은 화면에서 한 열의 일반 텍스트나 숫자를 기준으로 표를 정렬할 수 있습니다.
+행에 있는 셀 서식은 함께 이동하고 표 밖 셀은 유지됩니다. 범위 변경은
+현재 머리글과 열을 유지하면서 끝 행을 바꿉니다. 열린 텍스트 필터는 먼저
+해제합니다. 정렬을 할 때 수식·이름이 있는 통합 문서와 숨김·병합 등을
+포함하는 범위는 원본과 리비전을 보존하며 거절합니다.
+
+MCP의 `sort_table`은 `sheet`, `tableName`, `tableSort: {column, descending}`을
+받습니다. `resize_table`은 `sheet`, `tableName`, 새 `range`를 받습니다.
+
 MCP의 `set_table_filter`는 `sheet`, `tableName`과
 `tableFilter: {column, values}`를 받습니다. 열 번호는 표 안에서 1부터
 시작합니다. `clear_table_filter`는 이름을 지정하고 필터 단추를 유지합니다.
@@ -160,6 +190,19 @@ Power Query, 콘텐츠 타입으로 선언한 데이터 모델입니다. 쓰기 
 실행 호환성은 이 검사 범위 밖입니다.
 [Power Query Custom XML 명세](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-qdeff/41c5ab1e-6fcc-4355-9543-3125b01bed19)와
 [Excel 데이터 모델 part 명세](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2e8ec4ac-000c-46e0-a1a7-8f7cb5b4e862)를 참고했습니다.
+
+### XLSX 로컬 피벗
+
+**피벗 만들기**에서 저장된 원본 범위의 머리글을 불러옵니다. 행·열·값과
+선택 필터를 정하고 비어 있는 별도 워크시트에 합계 또는 개수 보고서를
+작성합니다. 새 파일에는 현재 표시값과 표준 XLSX 피벗·캐시 정의가 함께
+저장됩니다. 이미 피벗이나 캐시가 있는 파일은 그대로 보존합니다. 원본
+값을 바꾼 뒤 새로 고침은 호환 스프레드시트 앱에서 수행합니다.
+
+MCP의 독립 `create_pivot` 작업은 `sheet`, `range`, 그리고
+`pivot: {outputSheet, rows, columns, values, filter, aggregate}`를 사용합니다.
+각 필드 번호는 원본 범위 안에서 1부터 시작합니다. `filter`는 생략할 수 있고
+`aggregate`는 `sum` 또는 `count`입니다.
 
 ## 변환 정책
 

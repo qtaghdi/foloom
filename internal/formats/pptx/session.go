@@ -153,23 +153,8 @@ func (s *Session) snapshot() Snapshot {
 		for j, run := range slide.runs {
 			runs[j] = run.text
 		}
-		objects := make([]Object, len(slide.objects))
-		for j, object := range slide.objects {
-			objects[j] = object.Object
-			if object.Preview != nil {
-				preview := *object.Preview
-				objects[j].Preview = &preview
-			}
-			if info := object.Authoring; info != nil {
-				clone := *info
-				if info.Style != nil {
-					style := *info.Style
-					clone.Style = &style
-				}
-				objects[j].Authoring = &clone
-			}
-		}
-		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects, Layout: slide.layoutID, CanChangeLayout: slide.canChangeLayout, Background: slide.background}
+
+		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: snapshotObjects(slide.objects), GroupedObjects: snapshotObjects(slide.groupedObjects), Layout: slide.layoutID, CanChangeLayout: slide.canChangeLayout, Background: slide.background}
 		if len(slide.notes.runs) > 0 {
 			notes := &SpeakerNotes{Runs: make([]string, len(slide.notes.runs)), Editable: slide.notes.editable && !s.signed}
 			for j, run := range slide.notes.runs {
@@ -188,6 +173,27 @@ func (s *Session) snapshot() Snapshot {
 		snapshot.SlideSize = &size
 	}
 	return snapshot
+}
+
+func snapshotObjects(parts []objectPart) []Object {
+	objects := make([]Object, len(parts))
+	for index, part := range parts {
+		objects[index] = part.Object
+		if part.Preview != nil {
+			preview := *part.Preview
+			preview.TextRuns = slices.Clone(part.Preview.TextRuns)
+			objects[index].Preview = &preview
+		}
+		if info := part.Authoring; info != nil {
+			clone := *info
+			if info.Style != nil {
+				style := *info.Style
+				clone.Style = &style
+			}
+			objects[index].Authoring = &clone
+		}
+	}
+	return objects
 }
 
 func (s *Session) Download(ctx context.Context, revision int) ([]byte, error) {

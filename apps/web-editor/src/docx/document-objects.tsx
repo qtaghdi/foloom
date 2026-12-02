@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
+import { scopedDocumentURL } from '../transport/document-scope';
 import type { ShapeOperation, MathOperation, MathMatrix, Paragraph, Run, Snapshot } from './contracts';
 import { utf8Length } from './validation';
 
@@ -8,7 +9,7 @@ const labels:Record<NonNullable<Run['object']>['kind'],string> = {
   control:'콘텐츠 컨트롤',embedded:'내장 개체',drawing:'그리기 개체',footnote:'각주',endnote:'미주',tracked_insert:'추적 삽입',tracked_delete:'추적 삭제',tracked_format:'추적 서식 변경',
 };
 
-export function ObjectPreview(props:{object:NonNullable<Run['object']>}) {
+export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: string}) {
   const label=()=>{
     const object=props.object;
     const name=labels[object.kind];
@@ -46,6 +47,22 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>}) {
       </span>
     }</Show>
     <Show when={props.object.text}>{text=><span classList={{'font-serif':props.object.kind==='math','block whitespace-pre-wrap':['toc','figure_list','table_list'].includes(props.object.kind)}}>{text()}</span>}</Show>
+    <Show when={props.object.embedded}>{embedded=>
+      <span class="block min-w-0" data-docx-embedded>
+        <Show when={embedded().raster}>
+          <img class="mb-1 block max-h-32 max-w-full object-contain" loading="lazy"
+            src={scopedDocumentURL(`/api/docx/picture?id=${encodeURIComponent(props.runID)}`)} alt="문서에 저장된 개체 미리보기"/>
+        </Show>
+        <span class="block break-all">{embedded().name ?? embedded().program ?? (embedded().kind==='link'?'연결된 개체':'OLE 개체')}</span>
+        <Show when={embedded().kind==='package' && embedded().format && embedded().name} fallback={<span class="block text-xs text-slate-600">
+          {embedded().kind==='link'?'외부 링크는 열지 않습니다.':'원본 개체는 별도 로컬 앱에서 확인하세요.'}
+        </span>}>
+          <span class="block text-xs text-slate-600">{embedded().format==='docx'?'Writer 또는 Word':embedded().format==='xlsx'?'Calc 또는 Excel':'Impress 또는 PowerPoint'}에서 사본을 열 수 있습니다.</span>
+          <a class={`mt-1 inline-block ${buttonClass}`} href={scopedDocumentURL(`/api/docx/embedded?id=${encodeURIComponent(props.runID)}`)}
+            download={embedded().name}>개체 사본 다운로드</a>
+        </Show>
+      </span>
+    }</Show>
     <Show when={props.object.smartArt}>{diagram=>
       <>
         <span role="list" aria-label="SmartArt 항목" class="block">

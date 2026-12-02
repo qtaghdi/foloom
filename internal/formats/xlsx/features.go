@@ -66,7 +66,7 @@ func inspectFeatureWarnings(content []byte) ([]FeatureWarning, bool, error) {
 	features := []string{"formula calculation", "charts", "images", "conditional formatting", "data validation", "external links", "macros", externalDataFeature}
 	messages := map[string]string{
 		"formula calculation":    "formula expressions are stored; potentially stale formula values are removed after edits, and browser results are previews until native recalculation",
-		"charts":                 "chart previews can be moved, resized, or deleted, and AI operations can update existing chart titles",
+		"charts":                 "basic charts can be created and their series ranges edited; supported previews can be moved, resized, or deleted",
 		"images":                 "images can be moved, resized, or deleted in the browser and are written back to the workbook",
 		"conditional formatting": "conditional formatting is preserved, with common cell, text, rank, color scale, and data bar rules rendered in the browser",
 		"data validation":        "data validation is preserved, with inline and range lists, literal number and date rules, and custom formulas active in the browser",

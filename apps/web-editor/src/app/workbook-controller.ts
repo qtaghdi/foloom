@@ -16,8 +16,11 @@ import type {
   WorksheetOperation,
   RuleOperation,
   AddWorkbookImageOperation,
+  WorkbookChartOperation,
   CreateTableOperation,
+  CreatePivotOperation,
   TableFilterOperation,
+  TableManagementOperation,
 } from '../contracts';
 import type { SpreadsheetEngine } from '../spreadsheet-engine';
 import { historyContentChanges } from '../spreadsheet/history-content';
@@ -137,6 +140,10 @@ export class WorkbookController {
   }
 
   async readRules(sheet: string, range: string) {
+    return (await this.readRangeAtRevision(sheet, range)).data;
+  }
+
+  async readRangeAtRevision(sheet: string, range: string) {
     const snapshot = this.snapshot;
     if (!snapshot || this.exclusiveWritePending || this.pendingWrites || this.recoveryRequired) throw new Error(source('finishRuleWork'));
     const data = await this.client.readRange(sheet, range);
@@ -145,26 +152,42 @@ export class WorkbookController {
       this.snapshot?.id !== confirmed.id || this.revision !== confirmed.revision || confirmed.revision !== snapshot.revision) {
       throw new Error(source('ruleSnapshotChanged'));
     }
-    return data;
+    return { data, revision: confirmed.revision };
   }
 
-  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | AddWorkbookImageOperation): Promise<void> {
+  async readChartSources(sheet: string) {
+    const revision = this.revision;
+    const documentId = this.snapshot?.id;
+    if (!documentId || this.exclusiveWritePending || this.pendingWrites || this.recoveryRequired) throw new Error(source('finishRuleWork'));
+    const [objects, confirmed] = await Promise.all([this.client.readSheetObjects(sheet), this.client.getWorkbook()]);
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
+      this.snapshot?.id !== documentId || this.revision !== revision || confirmed.id !== documentId || confirmed.revision !== revision) {
+      throw new Error(source('ruleSnapshotChanged'));
+    }
+    return { charts: objects.charts ?? [], revision };
+  }
+
+  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | TableManagementOperation | CreatePivotOperation | AddWorkbookImageOperation | WorkbookChartOperation, expectedRevision?: number): Promise<void> {
     if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
       this.fileActionBusy || !this.snapshot || !this.engine) throw new Error(source('finishRuleWork'));
     await this.engine.finishEditing?.();
     if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites || this.fileActionBusy) {
       throw new Error(source('finishRuleWork'));
     }
+    if (expectedRevision !== undefined && this.revision !== expectedRevision) throw new Error(source('ruleSnapshotChanged'));
     this.exclusiveWritePending = true;
     this.engine.setHistoryBusy?.(true);
     this.syncHistoryControls();
     this.view.clearError();
-    this.view.showRevision(source(operation.type === 'add_image' ? 'workbookPictureSaving' : 'tableName' in operation ? 'workbookTableSaving' : 'savingWorkbookRule'), this.revision, 'pending');
+    const drawing = operation.type === 'add_image' || operation.type === 'add_chart' || operation.type === 'set_chart_series';
+    const savingMessage = operation.type === 'add_image' ? 'workbookPictureSaving' : drawing ? 'workbookChartSaving'
+      : 'tableName' in operation ? 'workbookTableSaving' : 'savingWorkbookRule';
+    this.view.showRevision(source(savingMessage), this.revision, 'pending');
     let accepted = false;
     try {
       const result = await this.client.applyOperations(this.revision, [operation]);
       accepted = true;
-      if (!await this.refreshWorksheetPreview(result.workbook, operation.type === 'add_image' ? operation.sheet : undefined)) throw new Error(source('ruleSaveRefreshFailed'));
+      if (!await this.refreshWorksheetPreview(result.workbook, operation.type === 'create_pivot' ? operation.pivot.outputSheet : drawing ? operation.sheet : undefined)) throw new Error(source('ruleSaveRefreshFailed'));
       this.view.showRevision('Saved', this.revision, 'success');
     } catch (error) {
       if (!accepted && error instanceof WorkbookRequestError && error.status === 400) {

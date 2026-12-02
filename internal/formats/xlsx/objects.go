@@ -130,6 +130,7 @@ type packageRelationship struct {
 	ID     string `xml:"Id,attr"`
 	Target string `xml:"Target,attr"`
 	Type   string `xml:"Type,attr"`
+	Mode   string `xml:"TargetMode,attr"`
 }
 
 type packageRelationships struct {
@@ -301,7 +302,8 @@ func (s *Session) readSheetChartsLocked(sheet string) ([]SheetChart, error) {
 			Width:   min(maxSheetObjectDimension, max(1, width)),
 			Height:  min(maxSheetObjectDimension, max(1, height)),
 		}
-		for _, series := range block.Series[:min(len(block.Series), maxChartSeries)] {
+		stylesOnly := chartStylesOnly(parts, chartPath)
+		for seriesIndex, series := range block.Series[:min(len(block.Series), maxChartSeries)] {
 			name := series.Text.Value
 			if name == "" {
 				values := s.chartReferenceValues(series.Text.String.Formula)
@@ -326,7 +328,15 @@ func (s *Session) readSheetChartsLocked(sheet string) ([]SheetChart, error) {
 				}
 			}
 			if len(values) > 0 {
-				item.Series = append(item.Series, ChartSeries{Name: truncateText(name, maxChartLabelBytes), Categories: categories, Values: values})
+				preview := ChartSeries{Name: truncateText(name, maxChartLabelBytes), Categories: categories, Values: values}
+				categoryRange := chartLocalReference(s, sheet, categoryFormula)
+				valueRange := chartLocalReference(s, sheet, series.Values.Number.Formula)
+				if categoryRange != "" && valueRange != "" && stylesOnly {
+					preview.SourceIndex = seriesIndex + 1
+					preview.CategoryRange = categoryRange
+					preview.ValueRange = valueRange
+				}
+				item.Series = append(item.Series, preview)
 			}
 		}
 		if len(item.Series) > 0 {

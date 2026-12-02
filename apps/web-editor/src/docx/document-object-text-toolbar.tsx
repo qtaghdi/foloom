@@ -245,6 +245,17 @@ export function DocumentObjectTextToolbar(props:{
           <Show when={run.object?.chartValueReadOnlyReason === 'internalSeriesReferences'}>
             <p role="status" class="basis-full text-slate-600">{t('docxInternalChartSeriesReadOnly')}</p>
           </Show>
+          <Show when={run.object?.chartCachedSeries}>{entries=>
+            <div class="min-w-0 basis-full rounded border border-slate-200 p-2" aria-label="저장된 읽기 전용 차트 값" role="region">
+              <p class="font-medium">저장된 차트 값</p>
+              <dl class="mt-1 grid gap-1">
+                <For each={entries()}>{(entry,index)=><div class="grid min-w-0 gap-0.5">
+                  <dt>{entry.name || `계열 ${index()+1}`}</dt>
+                  <dd class="break-all text-slate-600">{entry.values.join(', ')}</dd>
+                </div>}</For>
+              </dl>
+            </div>
+          }</Show>
           <Show when={run.object?.chartSeries?.[series()]?.values??run.object?.chartValues}>{values=>
             <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
               event.preventDefault();
