@@ -804,7 +804,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if editable {
 					if tocBookmarks == nil {
 						index := readBookmarks(root)
-						tocBookmarks = paginatedTOCBookmarks(body, &index)
+						tocBookmarks = paginatedTOCBookmarks(body, &index, styles)
 					}
 					editable = paginatedTOC.canRefresh(tocBookmarks)
 				}
