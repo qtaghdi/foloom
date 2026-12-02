@@ -21,6 +21,8 @@ const snapshotSchema = z.object({
   readOnly: z.boolean(),
   canUndo: z.boolean().default(false),
   canRedo: z.boolean().default(false),
+  layouts: z.array(z.object({ id: z.number().int().positive(), name: z.string().optional(),
+    type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
   slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional() })),
 });
@@ -29,7 +31,7 @@ type Snapshot = z.infer<typeof snapshotSchema>;
 type TextEdit = { slide: number; run: number; expectedText: string; text: string };
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
-type StructureEdit = { structure: { append: true } | { delete: number } };
+type StructureEdit = { structure: { append: true; layout?: number } | { delete: number } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
 type Edit = TextEdit | ObjectEdit | OrderEdit | NoteEdit;
@@ -64,6 +66,7 @@ function PresentationEditor() {
   const [draft, setDraft] = createSignal<Record<string, Edit>>({});
   const [selectedObject, setSelectedObject] = createSignal<number>();
   const [busy, setBusy] = createSignal(false);
+  const [selectedLayout, setSelectedLayout] = createSignal<number>();
   const [presenting, setPresenting] = createSignal(false);
   const [message, setMessage] = createSignal('');
   const [error, setError] = createSignal('');
@@ -222,7 +225,10 @@ function PresentationEditor() {
     const base = snapshot();
     if (!base || base.readOnly || busy() || dirty()) return;
     const count = base.slides.length;
-    if (action === 'append') await commit(base, { operations: [{ structure: { append: true } }] }, count + 1);
+    if (action === 'append') {
+      const layout = base.layouts.find(item => item.id === selectedLayout())?.id;
+      await commit(base, { operations: [{ structure: { append: true, layout } }] }, count + 1);
+    }
     else if (count > 1 && window.confirm(`슬라이드 ${currentSlide()} 삭제를 저장할까요?`)) {
       await commit(base, { operations: [{ structure: { delete: currentSlide() } }] }, Math.min(currentSlide(), count - 1));
     }
@@ -302,6 +308,21 @@ function PresentationEditor() {
                 <button type="button" class={button} disabled={busy() || !slideOrder().length || dirty()} onClick={() => void changeStructure('append')}>{t('slideAdd')}</button>
               </Show>
             </div>
+            <Show when={!deck().readOnly && deck().layouts.length > 1}>
+              <label class="mb-2 grid gap-1 text-xs">{t('slideAddLayout')}
+                <select aria-label={t('slideAddLayout')} class="min-h-9 min-w-0 rounded-md border border-slate-300 bg-white px-2"
+                  disabled={busy() || dirty()}
+                  value={deck().layouts.some(layout => layout.id === selectedLayout()) ? selectedLayout() : ''}
+                  onChange={event => setSelectedLayout(Number(event.currentTarget.value) || undefined)}>
+                  <option value="">{t('slideAddLayoutAutomatic')}</option>
+                  <For each={deck().layouts}>{layout =>
+                    <option value={layout.id}>{t('slideAddLayoutOption', {
+                      layout: layout.name || layout.type || t('slideAddLayoutUnnamed', { number: layout.id }), master: layout.master,
+                    })}</option>
+                  }</For>
+                </select>
+              </label>
+            </Show>
             <div class="presentation-slides">
               <For each={slideOrder()}>{(number, index) => {
                 const item = () => deck().slides[number - 1];

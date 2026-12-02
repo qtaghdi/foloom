@@ -26,14 +26,15 @@ var starter []byte
 var ErrConflict = errors.New("프레젠테이션이 변경되었습니다. 다시 연 다음 변경 사항을 확인하세요")
 
 type Snapshot struct {
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Revision  int        `json:"revision"`
-	Slides    []Slide    `json:"slides"`
-	ReadOnly  bool       `json:"readOnly"`
-	SlideSize *SlideSize `json:"slideSize,omitempty"`
-	CanUndo   bool       `json:"canUndo"`
-	CanRedo   bool       `json:"canRedo"`
+	ID        string        `json:"id"`
+	Name      string        `json:"name"`
+	Revision  int           `json:"revision"`
+	Slides    []Slide       `json:"slides"`
+	ReadOnly  bool          `json:"readOnly"`
+	SlideSize *SlideSize    `json:"slideSize,omitempty"`
+	Layouts   []SlideLayout `json:"layouts,omitempty"`
+	CanUndo   bool          `json:"canUndo"`
+	CanRedo   bool          `json:"canRedo"`
 }
 
 type SlideSize struct {
@@ -67,6 +68,7 @@ type Session struct {
 	slides       []slidePart
 	signed       bool
 	size         SlideSize
+	layouts      []registeredLayout
 	closed       bool
 	history      presentationHistory
 }
@@ -95,7 +97,7 @@ func Open(ctx context.Context, filename string) (*Session, error) {
 		return nil, err
 	}
 	return &Session{id: hex.EncodeToString(id[:]), filename: real, revision: 1,
-		data: data, checksum: sha256.Sum256(data), slides: slides, signed: metadata.signed, size: metadata.size}, nil
+		data: data, checksum: sha256.Sum256(data), slides: slides, signed: metadata.signed, size: metadata.size, layouts: metadata.layouts}, nil
 }
 
 func Create(ctx context.Context, filename string) (*Session, error) {
@@ -120,7 +122,7 @@ func Create(ctx context.Context, filename string) (*Session, error) {
 		return nil, err
 	}
 	return &Session{id: hex.EncodeToString(id[:]), filename: filename, revision: 1, data: starter,
-		checksum: sha256.Sum256(starter), slides: slides, signed: metadata.signed, size: metadata.size}, nil
+		checksum: sha256.Sum256(starter), slides: slides, signed: metadata.signed, size: metadata.size, layouts: metadata.layouts}, nil
 }
 
 func (s *Session) Path() string { return s.filename }
@@ -140,6 +142,7 @@ func (s *Session) Close() {
 	s.closed = true
 	s.data = nil
 	s.slides = nil
+	s.layouts = nil
 	s.history = presentationHistory{}
 }
 
@@ -177,6 +180,9 @@ func (s *Session) snapshot() Snapshot {
 	}
 	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed,
 		CanUndo: s.history.canUndo(), CanRedo: s.history.canRedo()}
+	for _, layout := range s.layouts {
+		snapshot.Layouts = append(snapshot.Layouts, layout.SlideLayout)
+	}
 	if s.size.WidthEMU > 0 {
 		size := s.size
 		snapshot.SlideSize = &size
@@ -386,7 +392,7 @@ func (s *Session) replaceCandidate(ctx context.Context, candidate []byte) error 
 		return err
 	}
 	s.data, s.checksum, s.slides = candidate, sha256.Sum256(candidate), slides
-	s.signed, s.size = metadata.signed, metadata.size
+	s.signed, s.size, s.layouts = metadata.signed, metadata.size, metadata.layouts
 	s.revision++
 	return nil
 }

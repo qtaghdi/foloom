@@ -24,12 +24,14 @@ const (
 type SlideStructureEdit struct {
 	Append bool `json:"append,omitempty"`
 	Delete int  `json:"delete,omitempty"`
+	Layout int  `json:"layout,omitempty" jsonschema:"Optional layout ID from the existing document revision when appending"`
 }
 
 type slideStructure struct {
 	archive       *zip.Reader
 	parts         map[string]*zip.File
 	slides        []slidePart
+	layouts       []registeredLayout
 	main          string
 	mainRels      string
 	properties    string
@@ -72,7 +74,7 @@ type structureReference struct {
 }
 
 func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, error) {
-	if edit.Append == (edit.Delete != 0) || edit.Delete < 0 {
+	if edit.Append == (edit.Delete != 0) || edit.Delete < 0 || edit.Layout < 0 || (!edit.Append && edit.Layout != 0) {
 		return nil, fmt.Errorf("슬라이드 한 장 추가 또는 삭제를 지정하세요")
 	}
 	structure, err := openSlideStructure(data)
@@ -82,7 +84,7 @@ func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, erro
 	var plan structureParts
 	count := len(structure.slides)
 	if edit.Append {
-		plan, err = structure.planAppend()
+		plan, err = structure.planAppend(edit.Layout)
 		count++
 	} else {
 		plan, err = structure.planDelete(edit.Delete)
@@ -183,7 +185,7 @@ func openSlideStructure(data []byte) (*slideStructure, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &slideStructure{archive: archive, parts: parts, slides: slides, main: main, mainRels: mainRels,
+	return &slideStructure{archive: archive, parts: parts, slides: slides, layouts: metadata.layouts, main: main, mainRels: mainRels,
 		properties: properties, presentation: presentation, relationships: relationships, contentTypes: contentTypes, slideIDs: spans,
 		identities: deck.Lists[0].Identities, rels: rels, referencedBy: references}, nil
 }
@@ -217,14 +219,26 @@ func partRelationshipsName(name string) string {
 	return path.Join(path.Dir(name), "_rels", path.Base(name)+".rels")
 }
 
-func (s *slideStructure) planAppend() (structureParts, error) {
+func (s *slideStructure) planAppend(choice int) (structureParts, error) {
 	if len(s.slides) >= 300 {
 		return structureParts{}, fmt.Errorf("PPTX 슬라이드 개수 한도에 도달했습니다")
 	}
-	last := s.slides[len(s.slides)-1].name
-	layout, err := s.reusableLayout(last, false)
-	if err != nil {
-		return structureParts{}, err
+	var layout string
+	if choice > 0 {
+		if choice > len(s.layouts) {
+			return structureParts{}, fmt.Errorf("현재 프레젠테이션의 레이아웃을 선택하세요")
+		}
+		layout = s.layouts[choice-1].part
+		if err := validateStructureRoot(s.parts[layout], "sldLayout"); err != nil {
+			return structureParts{}, err
+		}
+	} else {
+		last := s.slides[len(s.slides)-1].name
+		var err error
+		layout, err = s.reusableLayout(last, false)
+		if err != nil {
+			return structureParts{}, err
+		}
 	}
 	partName, relID, err := s.availableSlideIdentity()
 	if err != nil {

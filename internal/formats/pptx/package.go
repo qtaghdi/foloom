@@ -39,8 +39,9 @@ type slidePart struct {
 }
 
 type packageMetadata struct {
-	signed bool
-	size   SlideSize
+	signed  bool
+	size    SlideSize
+	layouts []registeredLayout
 }
 
 func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error) {
@@ -123,7 +124,7 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		slides = append(slides, slidePart{name: name, runs: runs, objects: objects})
 	}
 	attachSpeakerNotes(parts, slides)
-	return reader, slides, packageMetadata{signed: signed, size: size}, nil
+	return reader, slides, packageMetadata{signed: signed, size: size, layouts: loadRegisteredLayouts(parts, main)}, nil
 }
 
 func validName(name string) bool {
