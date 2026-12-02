@@ -34,6 +34,11 @@ DOCX_COMPATIBILITY_OUTPUT=/tmp/docx-candidate-unique make docx-compatibility-tes
 실패하여 기존 자료를 덮어쓰지 않습니다. 결과 파일은 사용자 문서가 없는 합성
 자료이며 생성된 출력과 스크린샷은 커밋하지 않습니다.
 
+사용자 XML이 연결된 평문 컨트롤은 표시값과 XML 텍스트, 기존 ID·잠금·관계,
+비대상 ZIP 부분을 대조합니다. 저장 후 두 값이 함께 바뀌는지 확인하고 공유
+저장소, 기존 값 불일치, 보호 범위 요청은 파일과 리비전이 유지되는지 확인합니다.
+Writer가 별도 사본에 보존한 연결도 Foloom에서 다시 편집합니다.
+
 ## 기능별 지원표
 
 `보존`은 현재 합성 fixture 또는 adapter 검사가 다룬 범위이며 모든 외부 문서에

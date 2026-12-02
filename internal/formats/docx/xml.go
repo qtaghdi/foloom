@@ -368,9 +368,13 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				}
 				if r.is("sdt") && reviewable && p.parent == body && !p.has("ins") && !p.has("del") &&
 					!p.has("fldSimple") && !p.has("fldChar") && !p.has("moveFrom") && !p.has("moveTo") {
-					if texts, value := plainControlText(r, root.source); len(texts) != 0 {
-						run.Object.Text, run.Object.Editable = value, true
-						targets[run.ID] = target{node: r, text: value, paragraph: p, kind: "update_control_text", textStories: [][]*node{texts}}
+					if texts, value, bound := plainControlText(r, root.source); len(texts) != 0 {
+						kind := "update_control_text"
+						if bound {
+							kind = "bound_control_text"
+						}
+						run.Object.Text, run.Object.Editable = value, !bound
+						targets[run.ID] = target{node: r, text: value, paragraph: p, kind: kind, textStories: [][]*node{texts}}
 					} else if date, _ := dateControlNodes(r, root.source); date != nil {
 						targets[run.ID] = target{node: r, text: strings.TrimSuffix(date.attr("fullDate"), controlDateSuffix), paragraph: p, kind: "update_control_date"}
 					} else if choice := choiceControlNodes(r, root.source); choice != nil {

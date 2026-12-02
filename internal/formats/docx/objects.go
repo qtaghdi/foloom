@@ -24,6 +24,7 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	BoundControl            bool                  `json:"boundControl,omitempty"`
 	ControlLock             string                `json:"controlLock,omitempty"`
 	UnwrapEditable          bool                  `json:"unwrapEditable,omitempty"`
 	MoveShapeUp             bool                  `json:"moveShapeUp,omitempty"`

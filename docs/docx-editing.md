@@ -1624,9 +1624,18 @@ UTF-8 1 KiB까지 지원합니다. 저장한 개체를 같은 도구에서 골�
 바꿉니다. HTTP·MCP는 `update_control_text`에 컨트롤 run ID, 현재 문자열
 `expectedText`와 새 `text`를 보냅니다. 컨트롤 ID와 원본 속성·서식은 유지합니다.
 여러 텍스트 run이 있으면 공통된 앞뒤 문자열은 기존 서식 구간에 남고, 새로 입력한 부분은
-변경 시작 위치의 서식을 따릅니다. 내용 잠금, 데이터 연결, 자리표시자와 복합 컨트롤은 보호합니다.
+변경 시작 위치의 서식을 따릅니다. 내용 잠금, 자리표시자와 복합 컨트롤은 보호합니다.
 [Word 콘텐츠 컨트롤 구조](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sdtcontentrun)를
 사용합니다.
+
+기존 평문 컨트롤이 문서 내부의 사용자 XML에 연결되어 있다면, 고유한 저장소 ID와
+절대 요소 경로로 연결을 확인한 뒤 표시 텍스트와 XML 값을 한 번에 저장합니다.
+HTTP·MCP는 `boundControl: true`가 표시된 run에 같은 `update_control_text`를
+사용합니다. 기존 XML 관계와 컨트롤 ID, 삭제 잠금, 서식을 유지하고 실행 취소하면
+두 값이 함께 복원됩니다. 한 컨트롤만 쓰는 로컬 저장소와 표시값이 일치하는
+스키마 참조가 없는 평문 요소를 지원합니다. 공유 저장소, 반복 구역, 날짜·목록
+바인딩, 속성이나 조건식이 포함된 경로, 값 잠금 및 표시값이 다른 경우는
+읽기 전용으로 보존합니다. [Word 사용자 XML 바인딩](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.databinding).
 
 삽입의 `콘텐츠 컨트롤 편집`에서 잠금이 해제된 평문 컨트롤을 선택하고
 `내용을 유지하고 컨트롤 제거`를 누른 뒤 저장합니다. 컨트롤 안의 기존 텍스트
@@ -1663,7 +1672,7 @@ HTTP·MCP는 본문 문단 ID에 `insert_control_date`, ISO 날짜 `text`와 선
 지원되는 날짜와 드롭다운에서 삭제 잠금(`sdtLocked`)은 **콘텐츠 컨트롤 편집**에
 표시되며 기존 잠금과 ID를 유지하면서 값을 바꿀 수 있습니다. 값 잠금
 (`contentLocked`, `sdtContentLocked`)은 읽기 전용으로 표시됩니다. 반복 구역,
-바인딩 및 알 수 없는 잠금 표현은 보호합니다. [Word 콘텐츠 컨트롤 잠금 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.lock).
+날짜·드롭다운 바인딩 및 알 수 없는 잠금 표현은 보호합니다. [Word 콘텐츠 컨트롤 잠금 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.lock).
 Chrome과 MCP에서 값을 저장하고 잠긴 항목이 그대로인지 확인했습니다. LibreOffice
 Writer 재저장 뒤 두 잠금과 값이 유지됐고, Writer가 여러 run으로 나눈
 드롭다운 선택값도 Foloom에서 다시 바꿀 수 있었습니다.

@@ -167,6 +167,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	headers := s.pkg.headerFooterCatalog(targets)
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
+	s.pkg.projectBoundControlEdits(blocks, targetsByID)
 	projectLineDeletes(blocks, targetsByID, settings, settingsErr)
 	projectShapeAnchorOffsets(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectTextBoxEdits(blocks, targetsByID, s.pkg.document, settings, settingsErr)
@@ -352,6 +353,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var revisionDate string
 	var chartCounts map[string]int
 	var controlIDs map[int64]bool
+	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
 		if op.ControlDateFormat != "" && (op.Type != "insert_control_date" || wordNumericDateLayouts[op.ControlDateFormat] == "") {
@@ -1195,7 +1197,8 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.EndTargetID != "" || op.Paragraphs != nil {
 			return nil, fmt.Errorf("unexpected paragraph fields on text operation")
 		}
-		if !ok || t.kind != op.Type || t.kind == "embedded_preview" || seen[op.TargetID] {
+		bound := op.Type == "update_control_text" && t.kind == "bound_control_text"
+		if !ok || t.kind != op.Type && !bound || t.kind == "embedded_preview" || seen[op.TargetID] {
 			return nil, fmt.Errorf("unsupported, duplicate or stale DOCX target")
 		}
 		seen[op.TargetID] = true
@@ -1212,6 +1215,22 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		}
 		if !validInlineText(op.Text) {
 			return nil, fmt.Errorf("DOCX text exceeds 64 KiB or contains unsupported control characters")
+		}
+		if bound {
+			if boundLeaves == nil {
+				boundLeaves = s.pkg.boundControlLeaves(targets)
+			}
+			leaf, available := boundLeaves[op.TargetID]
+			if !available {
+				return nil, fmt.Errorf("protected or unsupported DOCX bound content control")
+			}
+			if op.Text != t.text {
+				updated, err := leaf.update(op.Text)
+				if err != nil {
+					return nil, err
+				}
+				parts[leaf.part] = updated
+			}
 		}
 		if op.Text == t.text {
 			continue

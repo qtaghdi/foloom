@@ -1111,6 +1111,7 @@ export const catalog = {
   "workbenchDOCX": {"ko": "본문을 작성하고 문단과 표를 편집합니다.", "en": "Write and edit paragraphs and tables.", "ja": "本文を作成し、段落や表を編集できます。", "zh-CN": "撰写正文，编辑段落和表格。"},
   "workbenchXLSX": {"ko": "셀과 수식을 편집하고 시트를 관리합니다.", "en": "Edit cells and formulas and manage sheets.", "ja": "セルや数式を編集し、シートを管理できます。", "zh-CN": "编辑单元格和公式，管理工作表。"},
   "workbenchPPTX": {"ko": "슬라이드 텍스트, 순서와 개체 위치를 편집합니다.", "en": "Edit slide text, order, and object placement.", "ja": "スライドのテキスト、順序、オブジェクトの配置を編集できます。", "zh-CN": "编辑幻灯片文字、顺序和对象位置。"},
+  "docxBoundControlValue": {"ko": "저장하면 이 컨트롤과 문서에 연결된 XML 값이 함께 바뀝니다.", "en": "Saving updates this control and its linked XML value in the document.", "ja": "保存すると、このコントロールと文書内のリンクされた XML 値が更新されます。", "zh-CN": "保存时会同时更新此控件和文档中与其关联的 XML 值。"},
   "docxControlChoiceField": {"ko": "콘텐츠 컨트롤 선택", "en": "Content control choice", "ja": "コンテンツ コントロールの選択", "zh-CN": "内容控件选项"},
   "docxControlRemoveLocked": {"ko": "이 콘텐츠 컨트롤은 제거할 수 없습니다.", "en": "This content control cannot be removed.", "ja": "このコンテンツ コントロールは削除できません。", "zh-CN": "无法删除此内容控件。"},
   "docxControlContentsLocked": {"ko": "이 콘텐츠 컨트롤의 값은 편집할 수 없습니다.", "en": "The value of this content control cannot be edited.", "ja": "このコンテンツ コントロールの値は編集できません。", "zh-CN": "无法编辑此内容控件的值。"},
