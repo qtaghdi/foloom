@@ -4,6 +4,7 @@ import { t } from '../i18n';
 import type { ControlDateFormat, ObjectTextOperation, Paragraph, ShapeOperation, Snapshot } from './contracts';
 import { utf8Length, validChartValue } from './validation';
 import { DocumentChartForm } from './document-chart-form';
+import { paragraphs } from './paragraphs';
 
 const objectLabels={
   control:{title:'콘텐츠 컨트롤 편집',select:'편집할 콘텐츠 컨트롤',name:'컨트롤',text:'콘텐츠 컨트롤 텍스트'},
@@ -27,11 +28,16 @@ export function DocumentObjectTextToolbar(props:{
   const newChoices=()=>choiceDraft().split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
   const currentChoice=()=>newChoices().includes(initialChoice())?initialChoice():newChoices()[0]??'';
   const labels=()=>objectLabels[props.kind];
-  const objects=()=>props.snapshot?.blocks.flatMap(block=>block.type==='paragraph'
-    ? block.paragraph.runs.filter(run=>run.object?.kind===props.kind&&
+  const objects=()=>{
+    const snapshot=props.snapshot;
+    if(!snapshot)return [];
+    const source=props.kind==='chart'
+      ? paragraphs(snapshot).map(({paragraph})=>paragraph)
+      : snapshot.blocks.flatMap(block=>block.type==='paragraph'?[block.paragraph]:[]);
+    return source.flatMap(paragraph=>paragraph.runs.filter(run=>run.object?.kind===props.kind&&
       (run.object.editable||props.kind==='control'&&run.object.controlLock||
-        props.kind==='chart'&&(run.object.deleteEditable||run.object.chartValueReadOnlyReason)))
-    : []).slice(0,200)??[];
+        props.kind==='chart'&&(run.object.deleteEditable||run.object.chartValueReadOnlyReason)))).slice(0,200);
+  };
   const selected=()=>objects().find(run=>run.id===id());
   const disabled=()=>props.pending||props.disabled;
   const maxBytes=()=>props.kind==='chart'?256:1024;
@@ -279,13 +285,13 @@ export function DocumentObjectTextToolbar(props:{
               const input=event.currentTarget.elements.namedItem('chartWidth') as HTMLInputElement;
               if(input.value===(frame().widthEmu/12700).toFixed(2))return;
               const chartWidthEmu=Math.round(input.valueAsNumber*12700);
-              if(!Number.isFinite(chartWidthEmu)||chartWidthEmu<9525||chartWidthEmu>18288000||
+              if(!Number.isFinite(chartWidthEmu)||chartWidthEmu<9525||chartWidthEmu>(frame().maxWidthEmu??18288000)||
                 chartWidthEmu===frame().widthEmu)return;
               const accepted=props.onApply({type:'resize_chart',targetId:run.id,chartWidthEmu});
               setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
             }}>
               <label class="flex min-w-0 flex-col gap-1">차트 너비 (pt)
-                <input name="chartWidth" type="number" min=".75" max="1440" step="any" required
+                <input name="chartWidth" type="number" min=".75" max={(frame().maxWidthEmu??18288000)/12700} step="any" required
                   value={(frame().widthEmu/12700).toFixed(2)} disabled={disabled()}
                   class="min-h-11 w-24 rounded border border-slate-300 px-2"/>
               </label>

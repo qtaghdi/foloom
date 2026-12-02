@@ -42,6 +42,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | 형식과 사용 시나리오 | 확인 항목 | 상세 기준 |
 | --- | --- | --- |
 | DOCX 본문과 검토 | 문단·표·서식·목록·구역·참조, 초안 및 저장 이력, 문서 보호, 차트와 수식, Writer 재저장 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX 표 셀 차트 | 셀 폭 제한, 제목·너비·배치 제거, 격자·옆 셀·그리기 ID·계열 값 보존, Writer PDF와 재저장 | [DOCX 품질 검증](docx-quality.md#writer-표-셀-차트-편집) |
 | DOCX 구조 수식 | 지원 본문 인라인 분수·제곱근·행렬·중첩 수식의 선택·삭제·재열기·실행 취소, Writer 표시 수식의 내부 값 편집·전용 문단 이동과 래퍼·정렬 보존, 앞뒤 run과 보호된 수식·범위, Writer PDF와 재저장 | [고급 개체 QA](docx-quality.md#고급-개체-qa) |
 | DOCX 인라인 텍스트 상자 | 지원 상자의 크기 유지, 전용 문단 이동, 상자만 삭제 및 실행 취소, 혼합 문단의 앞뒤 텍스트, Writer 고정 상자의 DrawingML·VML 동시 크기 변경, 불일치 거절, Writer PDF와 다시 재저장 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 선 및 부동 도형 | Chrome의 기본 선 크기 변경·삭제 및 정확한 실행 취소, Writer PDF·DOCX에서 대상과 비교 선을 대조합니다. 브라우저·MCP에서 지원 부동 도형의 위치만 이동하고, Writer가 재저장한 대체 선의 읽기 전용 표시와 쓰기 거절을 확인합니다. | [DOCX 편집](docx-editing.md) |

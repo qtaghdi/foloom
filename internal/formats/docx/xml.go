@@ -161,6 +161,7 @@ func escapeText(s string) string {
 
 type target struct {
 	mathDeleteEditable         bool
+	chartWidthLimit            int
 	bodyControlInsertable      bool
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
@@ -265,8 +266,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	var figureBookmarks *bookmarkIndex
 	var referenceRanges map[*node]bool
 	var referenceRangesChecked, referenceRangesValid bool
-	var paragraph func(*node, bool, bool, string) Paragraph
-	paragraph = func(p *node, allowed, allowCellCaption bool, kind string) Paragraph {
+	var chartRanges map[*node]bool
+	var chartRangesChecked, chartRangesValid bool
+	var paragraph func(*node, bool, bool, string, int) Paragraph
+	paragraph = func(p *node, allowed, allowCellCaption bool, kind string, chartWidthLimit int) Paragraph {
 		allowed = allowed && !protected[p]
 		if strings.TrimSpace(p.text.String()) != "" {
 			allowed = false
@@ -568,9 +571,12 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
 					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "smartart_text"}
 				}
-				if run.Object != nil && run.Object.Kind == "chart" && allowed && !protected[r] && p.parent == body &&
+				if run.Object != nil && run.Object.Kind == "chart" && allowed && !protected[r] &&
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
-					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "chart"}
+					chart := target{node: r, run: r, paragraph: p, kind: "chart", chartWidthLimit: chartWidthLimit}
+					if p.parent == body || chartInSupportedCell(chart, root.source, styles, &out) {
+						targets[run.ID] = chart
+					}
 				}
 				if run.Object != nil && run.Object.Rectangle != nil && allowed && !protected[r] && p.parent == body &&
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) &&
@@ -793,7 +799,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		paginatedTOC := linkedPaginatedTOC(child)
 		switch {
 		case child.is("p"):
-			p := paragraph(child, true, false, "replace_run_text")
+			p := paragraph(child, true, false, "replace_run_text", 0)
 			if !protected[child] && p.StructureEditable && canEditBlockControl(child) {
 				target := targets[p.ID]
 				target.bodyControlInsertable = true
@@ -804,7 +810,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			bodyParagraphs[child] = &p
 		case child.is("tbl"):
 			block := Block{ID: id(), Type: "table", Rows: []Row{}}
-			_, block.TableEditable = simpleTable(child)
+			grid, simple := simpleTable(child)
+			block.TableEditable = simple
 			block.PrependParagraph = leadingBodyTable(child)
 			if block.TableEditable {
 				block.TableFigureOrderProtected = tableHasFigureCaptions(child)
@@ -850,6 +857,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 			cellCaptions := allowed && captionGrid && captionRangesValid && !captionRange[child] && !child.has("tblpPr")
 			nativeCaptionMoves := allowed && captionMoves.allowsNativeTable(child)
+			var chartWidths []int
+			if allowed && simple && !protected[child] && child.has("drawing") {
+				if !chartRangesChecked {
+					chartRanges, chartRangesValid = bodyRangeBlocks(body)
+					chartRangesValid = chartRangesValid && !body.has("permStart") && !body.has("permEnd")
+					chartRangesChecked = true
+				}
+				if chartRangesValid && !chartRanges[child] {
+					chartWidths = chartTableColumnWidths(child, grid)
+				}
+			}
 			for _, row := range child.children {
 				if !row.is("tr") {
 					continue
@@ -863,9 +881,13 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 						continue
 					}
 					c := Cell{ID: id(), Paragraphs: []Paragraph{}}
+					chartWidthLimit := 0
+					if variableHeight && len(chartWidths) > len(r.Cells) {
+						chartWidthLimit = chartWidths[len(r.Cells)]
+					}
 					for _, p := range cell.children {
 						if p.is("p") {
-							c.Paragraphs = append(c.Paragraphs, paragraph(p, allowed, allowCellCaption, "replace_cell_text"))
+							c.Paragraphs = append(c.Paragraphs, paragraph(p, allowed, allowCellCaption, "replace_cell_text", chartWidthLimit))
 						} else if !p.is("tcPr") {
 							unsupported = true
 						}

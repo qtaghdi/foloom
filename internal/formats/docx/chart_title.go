@@ -204,10 +204,9 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 		readOnlyReason string
 	}
 	previews := map[string]chartPreview{}
-	for index := range blocks {
-		paragraph := blocks[index].Paragraph
+	project := func(paragraph *Paragraph) {
 		if paragraph == nil {
-			continue
+			return
 		}
 		for i := range paragraph.Runs {
 			run := &paragraph.Runs[i]
@@ -258,8 +257,23 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 				run.Object.Editable = editable
 				if editable {
 					run.Object.ChartFrame, _ = inlineChartFrame(t.run, p.document)
+					if run.Object.ChartFrame != nil {
+						run.Object.ChartFrame.MaxWidthEMU = t.chartWidthLimit
+					}
 					run.Object.ChartValues = preview.values
 					run.Object.ChartSeries = preview.series
+				}
+			}
+		}
+	}
+	for i := range blocks {
+		block := &blocks[i]
+		project(block.Paragraph)
+		for j := range block.Rows {
+			for k := range block.Rows[j].Cells {
+				cell := &block.Rows[j].Cells[k]
+				for l := range cell.Paragraphs {
+					project(&cell.Paragraphs[l])
 				}
 			}
 		}

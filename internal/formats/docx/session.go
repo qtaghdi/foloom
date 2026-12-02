@@ -688,7 +688,13 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			return nil, fmt.Errorf("unexpected DOCX chart value")
 		}
 		if op.Type == "update_chart_title" || op.Type == "resize_chart" || op.Type == "update_chart_value" || op.Type == "delete_chart" {
-			t := targets[op.TargetID]
+			if layoutTargets == nil {
+				_, layoutTargets, _, err = s.pkg.inspectWithPreservedParagraphMoves(root, s.id, s.revision)
+				if err != nil {
+					return nil, err
+				}
+			}
+			t := layoutTargets[op.TargetID]
 			if t.kind != "chart" || seen[op.TargetID] ||
 				op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||

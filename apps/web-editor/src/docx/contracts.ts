@@ -18,6 +18,7 @@ const picturePlacementSchema=z.enum(['inline','floating_left','floating_center',
 const pictureRotationSchema=z.union([z.literal(0),z.literal(90),z.literal(180),z.literal(270)]);
 const chartFrameSchema=z.object({
   widthEmu:z.number().int().min(1).max(18288000),heightEmu:z.number().int().min(1).max(18288000),
+  maxWidthEmu:z.number().int().min(9525).max(18288000).optional(),
 });
 const rectangleSchema=z.object({
   widthEmu:z.number().int().min(1).max(18288000),heightEmu:z.number().int().min(1).max(18288000),
