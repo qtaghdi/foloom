@@ -71,3 +71,48 @@ func TestImportedPlainShapePreviewIsIndependentOfAuthoring(t *testing.T) {
 		})
 	}
 }
+
+func TestImportedMixedTextRunsKeepOrderAndStyles(t *testing.T) {
+	const second = `<draw:r><draw:rPr sz="1800" i="1"><draw:solidFill><draw:srgbClr val="2244A0"/></draw:solidFill><draw:latin typeface="Liberation Sans"/></draw:rPr><draw:t> followed</draw:t></draw:r>`
+	for _, test := range []struct {
+		name string
+		run  string
+		want bool
+	}{
+		{"two explicit runs", second, true},
+		{"a run inherits its color", strings.Replace(second, `<draw:solidFill><draw:srgbClr val="2244A0"/></draw:solidFill>`, "", 1), false},
+		{"an empty run has no target", strings.Replace(second, `<draw:t> followed</draw:t>`, `<draw:t/>`, 1), false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			shape := strings.Replace(importedPlainShape, `</draw:p>`, test.run+`</draw:p>`, 1)
+			data := []byte(`<deck:sld xmlns:deck="` + presentationNS + `" xmlns:draw="` + drawingNS + `"><deck:cSld><deck:spTree>` + shape + `</deck:spTree></deck:cSld></deck:sld>`)
+			objects, err := scanSlideObjects(data)
+			if err != nil || len(objects) != 1 {
+				t.Fatalf("cannot parse objects: %v, %+v", err, objects)
+			}
+			tree, err := inspectAuthoringTree(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runs, err := scanSlide(data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tree.attach(objects)
+			tree.attachPreview(objects, runs, data)
+			preview := objects[0].Preview
+			if !test.want {
+				if preview != nil {
+					t.Fatalf("partly resolved text got a preview: %+v", preview)
+				}
+				return
+			}
+			if preview == nil || preview.Run != 0 || len(preview.TextRuns) != 2 ||
+				preview.TextRuns[0] != (ObjectTextPreview{Run: 1, Text: TextStyle{Size: 25, Bold: true}, TextColor: "#871955", FontFamily: "Arial"}) ||
+				preview.TextRuns[1] != (ObjectTextPreview{Run: 2, Text: TextStyle{Size: 18, Italic: true}, TextColor: "#2244A0", FontFamily: "Liberation Sans"}) ||
+				runs[1].text != " followed" || objects[0].Authoring != nil {
+				t.Fatalf("wrong mixed visual or authoring permission: %+v", objects[0])
+			}
+		})
+	}
+}

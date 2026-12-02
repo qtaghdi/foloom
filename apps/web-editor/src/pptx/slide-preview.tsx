@@ -10,6 +10,12 @@ export const placementStyle = (bounds: Geometry, size: SlideSize) => ({
   height: `${100 * bounds.cy / size.heightEmu}%`,
 });
 
+export function previewTextRunNumbers(object: SlideObject): number[] {
+  const preview = object.preview;
+  if (!preview || preview.kind === 'picture') return [];
+  return preview.textRuns?.map(run => run.run) ?? (preview.run ? [preview.run] : []);
+}
+
 export function PreviewVisual(props: {
   object: SlideObject;
   size: SlideSize;
@@ -41,7 +47,7 @@ export function PreviewVisual(props: {
       'font-weight': text.bold ? 700 : 400,
       'font-style': text.italic ? 'italic' : 'normal',
     }}>
-      <Show when={preview.run}>{run =>
+      <Show when={preview.run || preview.textRuns?.length}>
         <div class="presentation-native-shape-text" style={{
           'padding-left': inlineWidth(preview.insets[0]),
           'padding-top': inlineWidth(preview.insets[1]),
@@ -50,8 +56,20 @@ export function PreviewVisual(props: {
           'text-align': preview.horizontal ?? 'start',
           'justify-content': preview.vertical ?? 'start',
           'white-space': preview.noWrap ? 'pre' : 'pre-wrap',
-        }}><span>{props.text(run())}</span></div>
-      }</Show>
+        }}>
+          <span><Show when={preview.textRuns} fallback={preview.run ? props.text(preview.run) : ''}>{runs =>
+            <For each={runs()}>{run =>
+              <span style={{
+                color: run.textColor,
+                'font-family': `"${run.fontFamily}", Arial, sans-serif`,
+                'font-size': inlineWidth(run.text.size * 12700),
+                'font-weight': run.text.bold ? 700 : 400,
+                'font-style': run.text.italic ? 'italic' : 'normal',
+              }}>{props.text(run.run)}</span>
+            }</For>
+          }</Show></span>
+        </div>
+      </Show>
     </div>;
   }}</Show>;
 }

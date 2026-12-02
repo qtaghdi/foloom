@@ -12,19 +12,27 @@ import (
 	"strings"
 )
 
+type ObjectTextPreview struct {
+	Run        int       `json:"run"`
+	Text       TextStyle `json:"text"`
+	TextColor  string    `json:"textColor"`
+	FontFamily string    `json:"fontFamily"`
+}
+
 type ObjectPreview struct {
-	Kind        string    `json:"kind"`
-	Run         int       `json:"run,omitempty"`
-	Text        TextStyle `json:"text,omitempty"`
-	Fill        string    `json:"fill,omitempty"`
-	Stroke      string    `json:"stroke,omitempty"`
-	StrokeWidth int       `json:"strokeWidth,omitempty"`
-	TextColor   string    `json:"textColor,omitempty"`
-	FontFamily  string    `json:"fontFamily,omitempty"`
-	Insets      [4]int    `json:"insets,omitempty"`
-	Horizontal  string    `json:"horizontal,omitempty"`
-	Vertical    string    `json:"vertical,omitempty"`
-	NoWrap      bool      `json:"noWrap,omitempty"`
+	Kind        string              `json:"kind"`
+	TextRuns    []ObjectTextPreview `json:"textRuns,omitempty"`
+	Run         int                 `json:"run,omitempty"`
+	Text        TextStyle           `json:"text,omitempty"`
+	Fill        string              `json:"fill,omitempty"`
+	Stroke      string              `json:"stroke,omitempty"`
+	StrokeWidth int                 `json:"strokeWidth,omitempty"`
+	TextColor   string              `json:"textColor,omitempty"`
+	FontFamily  string              `json:"fontFamily,omitempty"`
+	Insets      [4]int              `json:"insets,omitempty"`
+	Horizontal  string              `json:"horizontal,omitempty"`
+	Vertical    string              `json:"vertical,omitempty"`
+	NoWrap      bool                `json:"noWrap,omitempty"`
 }
 
 // Appearance is independent of editing permission. Unsupported OOXML stays a layout box.
@@ -55,10 +63,17 @@ func (tree authoringTree) attachPreview(objects []objectPart, runs []textRun, da
 		}
 		if member.runs > 0 {
 			i := sort.Search(len(runs), func(i int) bool { return runs[i].start >= member.span.start })
-			if i == len(runs) || runs[i].end > member.span.end {
+			end := i + member.runs
+			if end > len(runs) || runs[end-1].end > member.span.end ||
+				end < len(runs) && runs[end].start < member.span.end {
 				continue
 			}
-			appearance.Run = i + 1
+			if len(appearance.TextRuns) == 0 {
+				appearance.Run = i + 1
+			}
+			for index := range appearance.TextRuns {
+				appearance.TextRuns[index].Run = i + index + 1
+			}
 		}
 		objects[pos].Preview = appearance
 	}

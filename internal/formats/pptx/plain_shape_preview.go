@@ -8,10 +8,18 @@ import (
 )
 
 type plainShapeScan struct {
-	appearance             ObjectPreview
-	invalid                bool
-	fill, line, preset     bool
-	style, size, textColor bool
+	appearance         ObjectPreview
+	invalid            bool
+	fill, line, preset bool
+	style              bool
+	runs               []plainRunScan
+}
+
+const maxShapePreviewRuns = 32
+
+type plainRunScan struct {
+	style               ObjectTextPreview
+	direct, size, color bool
 }
 
 func newPlainShapeScan() *plainShapeScan {
@@ -103,24 +111,34 @@ func (s *plainShapeScan) visit(path []xml.Name, node xml.StartElement) {
 	case "txBody/p/pPr/lnSpc/spcPct":
 		s.invalid = unqualifiedAttr(node, "val") != "100000"
 		return
+	case "txBody/p/r":
+		if len(s.runs) == maxShapePreviewRuns {
+			s.invalid = true
+			return
+		}
+		s.runs = append(s.runs, plainRunScan{style: ObjectTextPreview{Text: TextStyle{Size: 18}, TextColor: "#000000"}})
+		return
 	case "txBody/p/r/rPr":
-		s.invalid = !knownPreviewAttributes(node, s.textAttribute)
+		run := &s.runs[len(s.runs)-1]
+		s.invalid = run.direct || !knownPreviewAttributes(node, run.textAttribute)
+		run.direct = true
 		return
 	case "txBody/p/r/rPr/latin":
 		family := unqualifiedAttr(node, "typeface")
 		s.invalid = len(family) == 0 || len(family) > 64 || strings.ContainsFunc(family, func(char rune) bool {
 			return !(unicode.IsLetter(char) || unicode.IsDigit(char) || char == ' ' || char == '-')
 		})
-		s.appearance.FontFamily = family
+		s.runs[len(s.runs)-1].style.FontFamily = family
 		return
 	case "txBody/p/r/rPr/solidFill/srgbClr":
-		s.textColor = true
-		s.appearance.TextColor = previewRGB(unqualifiedAttr(node, "val"))
-		s.invalid = s.appearance.TextColor == ""
+		run := &s.runs[len(s.runs)-1]
+		run.style.TextColor = previewRGB(unqualifiedAttr(node, "val"))
+		s.invalid = run.color || run.style.TextColor == ""
+		run.color = true
 		return
 	case "spPr", "spPr/prstGeom/avLst", "spPr/solidFill", "spPr/ln/solidFill", "spPr/effectLst",
 		"txBody", "txBody/bodyPr/noAutofit", "txBody/lstStyle", "txBody/p", "txBody/p/pPr/buNone", "txBody/p/pPr/lnSpc",
-		"txBody/p/r", "txBody/p/r/t", "txBody/p/r/rPr/solidFill", "txBody/p/r/rPr/effectLst", "txBody/p/r/rPr/uFillTx":
+		"txBody/p/r/t", "txBody/p/r/rPr/solidFill", "txBody/p/r/rPr/effectLst", "txBody/p/r/rPr/uFillTx":
 		// Any unsupported descendant, including a color modifier, is refused.
 		return
 	case "txBody/p/endParaRPr", "txBody/p/endParaRPr/solidFill", "txBody/p/endParaRPr/solidFill/srgbClr",
@@ -208,22 +226,22 @@ func (s *plainShapeScan) paragraphAttribute(name, value string) bool {
 	return (name == "indent" || name == "marL" || name == "marR") && value == "0"
 }
 
-func (s *plainShapeScan) textAttribute(name, value string) bool {
+func (run *plainRunScan) textAttribute(name, value string) bool {
 	switch name {
 	case "sz":
 		size, err := strconv.Atoi(value)
 		if err != nil || size%100 != 0 || size < 600 || size > 7200 {
 			return false
 		}
-		s.size = true
-		s.appearance.Text.Size = size / 100
+		run.size = true
+		run.style.Text.Size = size / 100
 		return true
 	case "b", "i":
 		on := value == "1" || value == "true"
 		if name == "b" {
-			s.appearance.Text.Bold = on
+			run.style.Text.Bold = on
 		} else {
-			s.appearance.Text.Italic = on
+			run.style.Text.Italic = on
 		}
 		return on || value == "0" || value == "false"
 	case "lang", "altLang", "dirty", "err":
@@ -240,11 +258,24 @@ func (s *plainShapeScan) textAttribute(name, value string) bool {
 func (member canvasMember) plainAppearance() *ObjectPreview {
 	scan := member.preview
 	if scan == nil || scan.invalid || !scan.preset || !scan.fill || !scan.line ||
-		member.paragraphs > 1 || member.runs > 1 || member.runs == 1 && (member.styles != 1 || !scan.size ||
-		scan.style && (!scan.textColor || scan.appearance.FontFamily == "")) {
+		member.paragraphs > 1 || member.runs != len(scan.runs) {
 		return nil
 	}
 	result := scan.appearance
+	for _, run := range scan.runs {
+		// A run with inherited font or paint stays in the fallback. Resolve
+		// all runs together so the reader never sees only part of the text.
+		if !run.direct || !run.size || scan.style && (!run.color || run.style.FontFamily == "") ||
+			len(scan.runs) > 1 && (!run.color || run.style.FontFamily == "") {
+			return nil
+		}
+		result.TextRuns = append(result.TextRuns, run.style)
+	}
+	if len(result.TextRuns) == 1 {
+		run := result.TextRuns[0]
+		result.Text, result.TextColor, result.FontFamily = run.Text, run.TextColor, run.FontFamily
+		result.TextRuns = nil
+	}
 	switch {
 	case member.preset == "rect" && member.textBox:
 		result.Kind = "textBox"

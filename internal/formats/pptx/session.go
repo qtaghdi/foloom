@@ -158,6 +158,7 @@ func (s *Session) snapshot() Snapshot {
 			objects[j] = object.Object
 			if object.Preview != nil {
 				preview := *object.Preview
+				preview.TextRuns = slices.Clone(object.Preview.TextRuns)
 				objects[j].Preview = &preview
 			}
 			if info := object.Authoring; info != nil {
