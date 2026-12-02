@@ -113,12 +113,28 @@ type ListInfo struct {
 	Levels []ListLevelInfo `json:"levels"`
 }
 type ListLevelInfo struct {
-	Level   int    `json:"level"`
-	Kind    string `json:"kind"`
-	Text    string `json:"text"`
-	Start   int    `json:"start"`
-	Legal   bool   `json:"legal,omitempty"`
-	Restart *int   `json:"restart,omitempty"`
+	Level   int              `json:"level"`
+	Kind    string           `json:"kind"`
+	Text    string           `json:"text"`
+	Start   int              `json:"start"`
+	Legal   bool             `json:"legal,omitempty"`
+	Restart *int             `json:"restart,omitempty"`
+	Layout  *ListLevelLayout `json:"layout,omitempty"`
+}
+
+type ListLevelLayout struct {
+	Left    int    `json:"left"`
+	Hanging int    `json:"hanging"`
+	Align   string `json:"align"`
+	Suffix  string `json:"suffix"`
+	Tab     *int   `json:"tab,omitempty"`
+}
+
+type ListIndent struct {
+	Left        *int `json:"left,omitempty"`
+	Hanging     *int `json:"hanging,omitempty"`
+	FirstLine   *int `json:"firstLine,omitempty"`
+	Unsupported bool `json:"unsupported,omitempty"`
 }
 type Paragraph struct {
 	SmartArtInsertable bool                 `json:"smartArtInsertable,omitempty"`
@@ -149,6 +165,9 @@ type Paragraph struct {
 	ID                 string               `json:"id"`
 	Runs               []Run                `json:"runs"`
 	Layout             *ParagraphLayout     `json:"layout,omitempty"`
+
+	InheritedListIndent *ListIndent `json:"inheritedListIndent,omitempty"`
+	DirectListIndent    *ListIndent `json:"directListIndent,omitempty"`
 }
 
 type Cell struct {

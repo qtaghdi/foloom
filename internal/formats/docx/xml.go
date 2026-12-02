@@ -277,7 +277,9 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		var baseRun Run
 		directRun(&baseRun, styles.defaults.child("rPrDefault").child("rPr"))
 		listID, listLevel := -1, 0
+		var inheritedListIndent *ListIndent
 		applyParagraph := func(props *node) {
+			inheritedListIndent = cascadeListIndent(inheritedListIndent, paragraphListIndent(props.child("ind")))
 			if numbering := props.child("numPr"); numbering != nil {
 				// Direct formatting can override the level while inheriting the
 				// numbering instance from the paragraph's style, or vice versa.
@@ -308,8 +310,12 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			out.List = &ParagraphList{ID: listID}
 			if listID != 0 {
 				out.List.Level = listLevel
+				if listInt(props.child("numPr").child("numId").attr("val"), 0) == 0 {
+					out.InheritedListIndent = inheritedListIndent
+				}
 			}
 		}
+		out.DirectListIndent = paragraphListIndent(props.child("ind"))
 		out.OutlineOverride = paragraphOutlineLevel(props)
 		if hasParagraphLayout(layout) {
 			out.Layout = &layout

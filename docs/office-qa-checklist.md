@@ -52,7 +52,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX Writer의 부동 그림 | Writer에서 재저장한 위아래 감싸기 그림의 가로·세로 위치 변경, 감싸기·그림 파일·관계 유지, Chrome 재열기·실행 취소, MCP 범위 밖 요청 거절, Writer PDF에서 그림과 뒤 문단의 좌표 비교 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 표의 그림과 캡션 | 같은 셀에서 그림과 번호 캡션을 함께 이동하고, 옆 셀·외부 번호 순서·그림 관계·원본 바이트 및 Writer 재저장 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 원격 서식과 스타일 | 두 Chrome 탭의 run 분리 후 안정된 문단 커서, 가져온 문단·글자 스타일의 독립 글꼴, 서식 커서의 라틴 문자와 한글, 상속·직접 서식·Writer 재저장 확인 | [DOCX 품질 검증](docx-quality.md) |
-| DOCX 목록·소수점 탭 | 가져온 스타일의 목록 ID와 직접 단계의 조합, 여러 항목과 하위 항목의 이동·재번호·실행 취소, 번호 재개·해제, 영문·독문 소수점, 좁은 화면 및 Writer PDF의 실제 정렬 확인 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX 목록·소수점 탭 | 가져온 스타일의 목록 ID와 직접 단계의 조합, 여러 항목과 하위 항목의 이동·재번호·실행 취소, 번호 재개·해제, 사용자 지정 목록의 번호 기준점과 탭·줄바꿈 위치, 영문·독문 소수점, 좁은 화면 및 Writer PDF의 실제 정렬 확인 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 참조와 검토 | Writer의 복합 REF·PAGEREF와 북마크 이동·갱신·연결 해제, 평문·북마크 연결 목차 제목 갱신과 기존 쪽 번호 보존, 링크 안 PAGEREF의 명령과 결과 보존 및 다른 북마크 대상·잠금 거절, Word의 분할 참조 명령과 숨은 북마크 및 결과 서식, 여러 본문 문단의 주석 범위, 이동·분리 후 이전 AI 검토 위치와 활동 목록의 본문 노출 여부, Writer 재저장과 원본 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX 콘텐츠 컨트롤 | 날짜 표시 형식과 날짜·드롭다운의 삭제 잠금 및 값 잠금을 구분하고, 내용 잠금 거절, ID·값 보존과 Writer 분할 텍스트 재편집, 확인된 사용자 XML과 표시 텍스트의 동시 저장·실행 취소 및 공유 바인딩 거절 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 확인란 | 데스크톱·좁은 브라우저와 MCP에서 생성·상태 전환·실행 취소, 잠금·오래된 상태 거절, Writer PDF 표시와 재저장한 확인란 재편집 | [DOCX 품질 검증](docx-quality.md) |

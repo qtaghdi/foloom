@@ -291,6 +291,18 @@ export class StructureDraft {
       }
       const previousTabs=p.layout?.tabs??[];
       p.format=merged;if(format.list!==undefined)p.list=format.list;if(format.styleId!==undefined)p.styleId=format.styleId;p.layout={...p.layout,...format};
+      if (format.list !== undefined) p.inheritedListIndent = undefined;
+      if (format.left !== undefined || format.firstLine !== undefined || format.hanging !== undefined) {
+        const applyIndent = (previous: Paragraph['directListIndent']) => {
+          const indent = {...previous};
+          if (format.left !== undefined) indent.left = format.left;
+          if (format.firstLine !== undefined) { indent.firstLine = format.firstLine; delete indent.hanging; }
+          if (format.hanging !== undefined) { indent.hanging = format.hanging; delete indent.firstLine; }
+          return indent;
+        };
+        p.directListIndent = applyIndent(p.directListIndent);
+        if (p.inheritedListIndent) p.inheritedListIndent = applyIndent(p.inheritedListIndent);
+      }
       if(format.tabs) {
         const current=new Map((previousTabs).map(tab=>[tab.position,tab]));
         for(const tab of merged.tabs??[]){if(tab.align==='clear')current.delete(tab.position);else current.set(tab.position,tab);}

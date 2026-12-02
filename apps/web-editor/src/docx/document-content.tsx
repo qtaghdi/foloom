@@ -1,5 +1,6 @@
 import { runFont, splitRunFonts } from './run-fonts';
 import { TabText, layoutTabCharacters } from './tab-layout';
+import { listParagraphGeometry } from './lists';
 import { resolveHeaderText } from './document-header-footer';
 import { defaultHeaderFooterDistance, previewPageLayout, sectionPaper, singleColumnSectionBreak, topBindingSpace, type PreviewPageLayout } from './sections';
 import { t, localizeMessage, source } from '../i18n';
@@ -118,12 +119,16 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     target?.focus({preventScroll:true});
     target?.scrollIntoView({block:'center'});
   };
-  const paragraph = (p: Paragraph, kind: TextOperation['type'], key: string) => <section
+  const listCatalog = createMemo(() => new Map(props.snapshot.lists?.map(list => [list.id, list.levels])));
+  const paragraph = (p: Paragraph, kind: TextOperation['type'], key: string) => {
+    const geometry = createMemo(() => listParagraphGeometry(p, p.draftListLayout ?? listCatalog().get(p.list?.id ?? 0)?.find(level => level.level === (p.list?.level ?? 0))?.layout));
+    const left = () => (geometry()?.left ?? p.layout?.left ?? (p.listLabel ? 720 + (p.list?.level ?? 0) * 360 : 0)) / 20;
+    return <section
     data-docx-tab-stops={JSON.stringify(p.layout?.tabs??[])} contentEditable={p.structureEditable ? undefined : false} class="docx-paragraph relative min-h-[1.35em] min-w-0" id={`docx-paragraph-${key}`} data-docx-paragraph={p.id} tabindex={-1}
     style={{
-      'margin-left': p.layout?.left===undefined?p.listLabel?`${36+(p.list?.level??0)*18}pt`:undefined:`${p.layout.left/20}pt`,
+      'margin-left': `${left()}pt`,
       'margin-right': p.layout?.right===undefined?undefined:`${p.layout.right/20}pt`,
-      'text-indent': p.layout?.hanging!==undefined?`${-p.layout.hanging/20}pt`:p.layout?.firstLine===undefined?p.listLabel?'-18pt':undefined:`${p.layout.firstLine/20}pt`,
+      'text-indent': `${-(geometry()?.hanging ?? p.layout?.hanging ?? (p.layout?.firstLine === undefined ? p.listLabel ? 360 : 0 : -p.layout.firstLine)) / 20}pt`,
       'line-height': p.layout?.line===undefined?undefined:p.layout.lineRule==='exact'?`${p.layout.line/20}pt`:p.layout.lineRule==='atLeast'?`max(1.35em, ${p.layout.line/20}pt)`:String(p.layout.line/240),
       direction: p.layout?.bidi?'rtl':undefined,
       'writing-mode': p.layout?.textDirection==='tbRl'?'vertical-rl':p.layout?.textDirection==='btLr'?'vertical-lr':undefined,
@@ -131,9 +136,9 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
       'margin-block-end': p.layout?.after === undefined ? undefined : `${p.layout.after / 20}pt`,
       'break-after': p.columnBreakAfter ? 'column' : undefined,
     }}>
-    <For each={(p.layout?.tabs??[]).filter(tab=>tab.align==='bar')}>{tab=><span contentEditable={false} aria-hidden="true" class="pointer-events-none absolute top-0 bottom-0 border-l border-slate-500" style={{left:`calc(${tab.position/20}pt - ${p.layout?.left===undefined?p.listLabel?36+(p.list?.level??0)*18:0:p.layout.left/20}pt)`}}/>}</For>
+    <For each={(p.layout?.tabs??[]).filter(tab=>tab.align==='bar')}>{tab=><span contentEditable={false} aria-hidden="true" class="pointer-events-none absolute top-0 bottom-0 border-l border-slate-500" style={{left:`calc(${tab.position/20}pt - ${left()}pt)`}}/>}</For>
     <div class="min-w-0" classList={{ 'pr-12': props.changes.has(key) }} style={{ 'text-align': paragraphAlignment(p) }}>
-    <Show when={p.listLabel}><span data-docx-list-marker contentEditable={false} aria-label={`목록 ${p.listLabel}`} class="inline-block min-w-[18pt] select-none" style={{'text-indent':'0'}}>{p.listLabel}</span></Show>
+    <Show when={p.listLabel}><span data-docx-list-marker data-list-align={geometry()?.align} contentEditable={false} aria-label={`목록 ${p.listLabel}`} class="inline-block select-none whitespace-pre" classList={{'min-w-[18pt]':!geometry()}} style={{'text-indent':'0'}}>{p.listLabel}</span><Show when={geometry()?.suffix==='tab'}><span data-docx-numbering-tab data-list-stop={geometry()?.tab} contentEditable={false} aria-hidden="true" class="inline-block select-none"/></Show><Show when={geometry()?.suffix==='space'}><span contentEditable={false} aria-hidden="true" class="inline-block w-[0.25em] select-none"/></Show></Show>
       <Show when={p.runs.length} fallback={<span aria-hidden="true">&nbsp;</span>}>
         <For each={p.runs}>{(run) => <Show when={run.editable} fallback={<Show when={run.picture?.preview} fallback={<Show when={run.link} fallback={<Show when={run.object} fallback={<span data-docx-text class="whitespace-pre-wrap" style={runStyle(run)} title={t('readOnlyPreservingTheOriginalStructure')}>{run.text || t('unrenderedStructure')}</span>}>{object=>
           object().kind==='tracked_format'
@@ -182,6 +187,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
       </div>}
     </Show>
   </section>;
+  };
   return <>
     <Show when={notice()}><p class="text-sm text-red-800" role="status">{localizeMessage(notice())}</p></Show>
     <div ref={editor} data-continuous-editor role="textbox" aria-multiline="true" aria-readonly={inputLocked()} aria-label={t('docxBodyAndTableEditor')}
