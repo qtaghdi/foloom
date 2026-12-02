@@ -57,7 +57,7 @@ export function previewPageLayout(
  let previous: string|undefined;
  let ordinal=0;
  let nextNumber: number|undefined=1;
- let continuedWithoutRestart=true;
+ let physicalOrderKnown=true;
  let number=0;
  return pages.map((section,index)=>{
   const first=index===0||section?.id!==previous;
@@ -65,18 +65,18 @@ export function previewPageLayout(
   if(first){
    ordinal=0;
    const breakType=section?.breakType;
-   if(section?.pageNumberStart!==undefined){
-    continuedWithoutRestart=false;
-    nextNumber=section.pageNumberStart;
-   }else if(index>0&&breakType!=='nextPage'){
-    if(continuedWithoutRestart&&nextNumber!==undefined&&(breakType==='oddPage'||breakType==='evenPage')){
-     const parity=breakType==='oddPage'?1:0;
-     blankBefore=nextNumber%2!==parity;
-     if(blankBefore)nextNumber++;
-    }else{
+   const parity=breakType==='oddPage'?1:breakType==='evenPage'?0:undefined;
+   if(index>0){
+    if(parity!==undefined&&physicalOrderKnown){
+     // An explicit section number can change PAGE without moving the paper leaf.
+     blankBefore=(number+1)%2!==parity;
+    }else if(breakType!=='nextPage'){
+     physicalOrderKnown=false;
      nextNumber=undefined;
     }
    }
+   if(section?.pageNumberStart!==undefined)nextNumber=section.pageNumberStart;
+   else if(blankBefore&&nextNumber!==undefined)nextNumber++;
   }
   previous=section?.id;
   ordinal++;
