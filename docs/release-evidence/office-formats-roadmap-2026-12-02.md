@@ -15,6 +15,15 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [PPTX 배치 미리보기 #372](https://github.com/qtaghdi/foloom/issues/372) | Chrome 편집 화면과 썸네일에서 기본 텍스트·도형·이미지를 확인했습니다. 끈 위치가 화면과 저장 좌표에 반영됐으며 같은 파일을 Impress로 열어 실행 결과를 비교했습니다. 테마 상속, 그룹, 잘린 이미지, 효과는 별도입니다. |
 | [PPTX 슬라이드 PDF #374](https://github.com/qtaghdi/foloom/issues/374) | Chrome 390px에서 저장본을 미리보고 내려받았습니다. Impress 출력의 12 × 6인치 2페이지에서 배경과 텍스트 순서가 유지됐고 발표자 노트는 제외됐습니다. Escape 포커스 복귀와 원본 바이트 보존을 확인했습니다. |
 
+## 발표, 레이아웃과 확정 편집 추가 확인
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 일반 텍스트 상자 #298](https://github.com/qtaghdi/foloom/issues/298) | Chrome 390px과 MCP에서 250 × 60pt 고정 크기, 전용 문단 앞뒤 이동, 혼합 문단에서 상자만 삭제, 저장·재열기·실행 취소를 확인했습니다. Writer 재저장 뒤 고정 프레임, 대체 개체와 인접 본문을 확인했습니다. 그룹과 부동 상자 편집은 계속 추적합니다. |
+| [XLSX 규칙 표시 #361](https://github.com/qtaghdi/foloom/issues/361) | 겹치는 녹색·호박색 조건 규칙의 우선순위를 바꾸고 Chrome에서 같은 두 셀의 표시색이 바뀌는 것을 확인했습니다. 이 동작은 남아 있는 Excel 재저장 항목과 구분합니다. |
+| [PPTX 레이아웃 #373](https://github.com/qtaghdi/foloom/issues/373) | 등록된 레이아웃으로 장을 추가하고 같은 마스터 안에서 지원 기존 장의 레이아웃을 바꿨습니다. Impress에서 흰색·보라색 배경을 비교했습니다. 기존 장을 바꿀 때 관계의 대상 외 다른 패키지 부분은 유지됩니다. 마스터·테마 직접 편집은 계속 추적합니다. |
+| [PPTX 발표자 노트와 슬라이드 쇼 #374](https://github.com/qtaghdi/foloom/issues/374) | Chrome에서 노트를 수정한 뒤 발표자와 관객 창을 열고 양쪽에서 키보드로 진행했습니다. 관객 창에 노트가 나타나지 않았고 종료 뒤 포커스가 돌아왔습니다. 수정된 OOXML은 대상 노트 부분 하나뿐이며, Impress에서 재저장해 Foloom으로 다시 열었습니다. |
+
 ## 환경과 기능의 후속 검증
 
 - 활성화된 Word·Excel·PowerPoint에서 편집하고 별도 사본을 저장·재열기하는
