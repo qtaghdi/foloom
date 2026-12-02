@@ -126,7 +126,7 @@ Word에서 편집하고 재저장하는
 | 용지·구역·머리글·인쇄 | 용지·여백·구역 경계, 지원 머리글·바닥글, 홀짝·첫 페이지, 일부 쪽 번호 설정과 인쇄를 제공합니다. | Chrome과 LibreOffice PDF에서 단일 단 연속 구역의 같은 쪽 이어쓰기, 다음 단의 쪽 넘김과 뒤따르는 홀짝 빈 쪽을 비교했습니다. 여러 단·복합 설정과 Word 자동 조판은 계속 추적합니다. [#90](https://github.com/qtaghdi/foloom/issues/90), [#93](https://github.com/qtaghdi/foloom/issues/93), [#233](https://github.com/qtaghdi/foloom/pull/233) |
 | 링크·북마크·각주·필드 | 지원 링크·북마크·각주·미주, 일부 상호 참조, 날짜, 제목 목차와 그림·표 목록을 작성하거나 갱신합니다. 기존 내부 링크의 대상을 바꾸고, 번호가 붙은 표 캡션을 작성하거나 지원하는 텍스트 상호 참조의 저장값을 갱신할 수 있습니다. | LibreOffice에서 날짜·목차·번호 목록 및 각주·미주를 재저장했습니다. Writer 목차의 평문 또는 북마크 링크가 있는 항목 제목을 갱신했고, 기존 필드 명령, 쪽 번호 캐시와 목차 컨트롤 보존을 비교했습니다. 복합 참조의 구조 편집과 Word 페이지 번호 재계산은 추적 중입니다. [#95](https://github.com/qtaghdi/foloom/issues/95), [#217](https://github.com/qtaghdi/foloom/pull/217), [#228](https://github.com/qtaghdi/foloom/pull/228), [#236](https://github.com/qtaghdi/foloom/pull/236), [#244](https://github.com/qtaghdi/foloom/pull/244), [#250](https://github.com/qtaghdi/foloom/pull/250), [#253](https://github.com/qtaghdi/foloom/pull/253) |
 | 주석·변경 추적 | 지원 주석과 답글·해결, 텍스트·굵게·기울임·밑줄·취소선·문단 정렬의 변경 기록과 수락·거절을 제공합니다. | 지원하는 Word 변경 기록의 마크업과 원래 서식 복원을 비교했습니다. 복합 변경과 외부 편집기 간 위치 보존은 추적 중입니다. [#96](https://github.com/qtaghdi/foloom/issues/96), [#197](https://github.com/qtaghdi/foloom/pull/197), [#202](https://github.com/qtaghdi/foloom/pull/202), [#231](https://github.com/qtaghdi/foloom/pull/231) |
-| 수식·도형·텍스트 상자·차트·SmartArt·OLE | 단순 수식·사각형과 일부 텍스트 상자·평문 콘텐츠 컨트롤을 편집합니다. 지원 평문 컨트롤을 제거할 때 내용과 서식을 유지합니다. 지원 날짜 컨트롤의 저장 날짜와 화면 표시를 함께 변경합니다. 너비·높이를 지정한 기본 인라인 선을 삽입합니다. 독립 데이터가 있는 원형·세로 막대·선 차트를 만듭니다. 지원 차트의 제목과 크기, 단일·복수 계열의 수치를 변경하고 전용 인라인 차트 문단의 이동과 지원 인라인 배치 삭제를 지원합니다. SmartArt 내부 문구의 형제 순서와 상하 관계를 표시하고, 기본 프로세스를 작성하고 확인된 Basic Process의 문구 편집과 끝 단계 추가·삭제를 지원합니다. | LibreOffice에서 일부 개체를 재저장했습니다. 지원하는 막대·꺾은선 차트에서 내장 XLSX의 숫자 셀과 캐시를 함께 수정하고 나머지 패키지의 보존과 실행 취소를 비교합니다. 링크와 지원 밖의 내장 통합 문서, 복합 배치, 다른 SmartArt 구조 편집, OLE 편집은 추적 중입니다. [#97](https://github.com/qtaghdi/foloom/issues/97), [#207](https://github.com/qtaghdi/foloom/pull/207), [#215](https://github.com/qtaghdi/foloom/pull/215), [#239](https://github.com/qtaghdi/foloom/pull/239), [#245](https://github.com/qtaghdi/foloom/pull/245) |
+| 고급 개체 | [유형별 작성·표시·편집 지원표](docx-editing.md#고급-개체) | [고급 개체 QA](#고급-개체-qa)에서 브라우저, 패키지, Writer, Word 증거와 남은 동작을 확인합니다. [#97](https://github.com/qtaghdi/foloom/issues/97) |
 | 이력·복구·탐색 | 확정 이력과 초안 이력, 내보내기, 복구와 검색·개요를 제공합니다. 원격 복원 작업을 활동에서 확인할 수 있습니다. | Chrome에서 서버 재시작, 확정 복구, 선택과 원격 화면 및 검색 위치를 확인했습니다. 실제 Word 및 보조 입력 검증은 개별 이슈에서 추적합니다. [#86](https://github.com/qtaghdi/foloom/issues/86), [#88](https://github.com/qtaghdi/foloom/issues/88), [#94](https://github.com/qtaghdi/foloom/issues/94), [#98](https://github.com/qtaghdi/foloom/issues/98), [#223](https://github.com/qtaghdi/foloom/pull/223) |
 
 일반 인라인 텍스트 상자는 크기, 이동·삭제, 원본과 이력을 각각 검사합니다.
@@ -146,6 +146,31 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 개체에 다른 형식이나 공유 관계를 거부하고, 허용된 교체에서 대상 부분만 바뀌며
 저장·재열기·실행 취소에 원본과 리비전이 반영되는지 확인합니다.
 [#300](https://github.com/qtaghdi/foloom/issues/300)
+
+## 고급 개체 QA
+
+| 유형 | 실제 진입점과 회귀 근거 | Word 직접 확인 |
+| --- | --- | --- |
+| 인라인·구조 수식 | 삽입의 수식과 MCP `update_math`. OMML, 위치, 주변 XML, 지원 분수·제곱근·행렬·중첩 말단을 비교합니다. [일반 수식](../internal/formats/docx/objects_test.go), [행렬](../internal/formats/docx/matrix_test.go), [중첩 수식](../internal/formats/docx/nested_math_test.go) | 유형별 편집·재저장 검증 남음 |
+| 선·사각형·텍스트 상자·그룹 | 삽입의 도형과 텍스트 상자 도구, 해당 MCP 동작. 단독 문단 이동, 인라인 크기·삭제, 지원 부동 앵커와 보호된 그룹의 원본을 확인합니다. [앵커](../internal/formats/docx/imported_shape_test.go), [고정 상자](../internal/formats/docx/textbox_size_test.go), [Writer 근거](release-evidence/office-formats-roadmap-2026-12-02.md) | 배치·대체 표현을 포함한 유형별 편집·재저장 검증 남음 |
+| 차트·연결 데이터 | 삽입의 차트 편집과 MCP. 고유 drawing ID, 관계, 단일 직접 값, 명시적 내장 XLSX 셀과 캐시, 이동·삭제·실행 취소를 비교합니다. [작성](../internal/formats/docx/chart_insert_test.go), [내장 데이터](../internal/formats/docx/chart_workbook_test.go), [모호한 참조](https://github.com/qtaghdi/foloom/issues/381) | 합성 원형 열기 확인. 타 유형과 직접 편집·재저장 남음. [#97](https://github.com/qtaghdi/foloom/issues/97) |
+| SmartArt | 삽입의 새 프로세스와 문구·단계 도구, MCP. 내부 관계, 논리·표시 동기화, 실행 취소와 Writer 재저장 확인. [구조 검사](../internal/formats/docx/smartart_process_test.go), [작성 검사](../internal/formats/docx/smartart_insert_test.go), [SmartArt 표본](#docx-smartart-구조-검증) | Mac Word 16.115.2에서 열기와 네이티브 개체 인식 확인. 직접 편집·재저장 남음 |
+| 콘텐츠 컨트롤 | 삽입의 컨트롤·반복 구역 도구와 MCP. ID·형식·값·잠금, 저장·거절·실행 취소 확인. [평문](../internal/formats/docx/content_control_test.go), [날짜](../internal/formats/docx/control_date_test.go), [확인란](../internal/formats/docx/control_checkbox_test.go), [#301](https://github.com/qtaghdi/foloom/issues/301) | 유형별 직접 편집·재저장과 반복 구역 구조 비교 남음 |
+| 내장 Office 개체·OLE | 브라우저의 저장된 대체 그림과 사본 다운로드, MCP의 명시적 다운로드·동일 형식 교체. 개체 관계와 외부·공유 쓰기 거절 확인. [내장 개체 검사](../internal/formats/docx/embedded_test.go), [#300](https://github.com/qtaghdi/foloom/issues/300) | 별도 사본은 해당 앱에서 로컬 편집. Word 호스트에서의 OLE 열기·교체 재저장 검증 남음 |
+
+1. 지원하는 각 원본 개체를 먼저 다운로드하고 주변 본문 저장 뒤 대상 part, 관계,
+   공유 데이터와 drawing ID를 비교합니다. 그룹의 계층·테마·감싸기·대체
+   표현과 외부·모호한 차트 참조는 보존 및 쓰기 거절에서 시작합니다.
+2. 작성·수정·이동·크기·삭제는 [개체별 지원표](docx-editing.md#고급-개체)에
+   있는 각각의 경로에서 저장, 재열기, 실행 취소를 확인합니다. 구조 수식의 전체
+   삭제와 SmartArt의 개체 배치·제거, 복합 그룹 조작은 열린
+   [#97](https://github.com/qtaghdi/foloom/issues/97)에서 다룹니다.
+3. Writer가 만든 PDF와 DOCX를 비교하고 Foloom에서 재열기합니다. 지원 범위를
+   벗어난 원본도 별도 사본으로 검증합니다. 활성화된 Word로 문구·값·위치·구조를
+   수정하고 저장·재열기한 뒤 복합 개체가 섞인 파일에서도 part를 대조합니다.
+   [Word 검증 #304](https://github.com/qtaghdi/foloom/issues/304),
+   [SmartArt #299](https://github.com/qtaghdi/foloom/issues/299),
+   [콘텐츠 컨트롤 #301](https://github.com/qtaghdi/foloom/issues/301).
 
 ## native 검증 절차
 
