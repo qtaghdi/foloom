@@ -30,11 +30,11 @@ func TestSlideStructureAppendAndDeletePreserveOtherParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	originalLayout, err := structure.reusableLayout(slides[0].name, true)
+	originalLayout, err := structure.reusableLayout(slides[0].name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	newLayout, err := structure.reusableLayout(slides[1].name, true)
+	newLayout, err := structure.reusableLayout(slides[1].name)
 	if err != nil || newLayout != originalLayout {
 		t.Fatalf("unexpected layout %q, want %q, %v", newLayout, originalLayout, err)
 	}
