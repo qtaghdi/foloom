@@ -33,6 +33,7 @@ type Range struct {
 	ConditionalFormatting []ConditionalFormat       `json:"conditionalFormatting,omitempty"`
 	ConditionalRules      []EditableConditionalRule `json:"conditionalRules,omitempty"`
 	Tables                []TableInfo               `json:"tables,omitempty"`
+	HiddenRows            []int                     `json:"hiddenRows,omitempty"`
 }
 
 type DataValidation struct {
@@ -117,7 +118,7 @@ type ChartSeries struct {
 }
 
 type Operation struct {
-	Type            string           `json:"type" jsonschema:"Operation type: set_cell, set_formula, paste_range, set_format, merge_cells, unmerge_cells, insert_rows, delete_rows, insert_columns, delete_columns, add_sheet, rename_sheet, delete_sheet, set_image, delete_image, set_chart, delete_chart, set_data_validation, delete_data_validation, set_conditional_format, delete_conditional_format, or create_table"`
+	Type            string           `json:"type" jsonschema:"Operation type: set_cell, set_formula, paste_range, set_format, merge_cells, unmerge_cells, insert_rows, delete_rows, insert_columns, delete_columns, add_sheet, rename_sheet, delete_sheet, set_image, delete_image, set_chart, delete_chart, set_data_validation, delete_data_validation, set_conditional_format, delete_conditional_format, create_table, set_table_filter, or clear_table_filter"`
 	Sheet           string           `json:"sheet" jsonschema:"Worksheet name, or new worksheet name for add_sheet"`
 	NewName         string           `json:"newName,omitempty" jsonschema:"Replacement worksheet name for rename_sheet"`
 	Cell            string           `json:"cell,omitempty" jsonschema:"A1-style cell address for a single-cell operation"`
@@ -139,8 +140,9 @@ type Operation struct {
 	Conditional     *ConditionalRule `json:"conditional,omitempty" jsonschema:"Native rule for set_conditional_format"`
 	RulePriority    *int             `json:"rulePriority,omitempty" jsonschema:"Existing conditional rule priority for update or deletion"`
 	ImageBase64     string           `json:"imageBase64,omitempty" jsonschema:"For add_image, PNG or JPEG base64 without a data URI prefix, up to 512 KiB decoded"`
-	TableName       string           `json:"tableName,omitempty" jsonschema:"Unique native table name for create_table"`
+	TableName       string           `json:"tableName,omitempty" jsonschema:"Unique native table name for table operations"`
 	TableAutoFilter *bool            `json:"tableAutoFilter,omitempty" jsonschema:"Include native filter buttons when creating a table; defaults to true"`
+	TableFilter     *TableFilter     `json:"tableFilter,omitempty" jsonschema:"Literal text selection for set_table_filter"`
 }
 
 type CellFormat struct {

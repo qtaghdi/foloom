@@ -59,7 +59,8 @@ export interface WorkbookRange {
   validations?: DataValidation[];
   conditionalFormatting?: ConditionalFormat[];
   conditionalRules?: EditableConditionalRule[];
-  tables?: Array<{name: string; range: string; style?: string}>;
+  tables?: TableInfo[];
+  hiddenRows?: number[];
 }
 
 export interface DataValidation {
@@ -192,6 +193,21 @@ export type ConditionalOperation =
   | { type: 'set_conditional_format'; sheet: string; range: string; rulePriority?: number; conditional: ConditionalRule }
   | { type: 'delete_conditional_format'; sheet: string; range: string; rulePriority: number };
 export type AddWorkbookImageOperation = { type: 'add_image'; sheet: string; cell: string; imageBase64: string };
+export interface TableFilter {
+  column: number;
+  values: string[];
+}
+export interface TableInfo {
+  name: string;
+  range: string;
+  style?: string;
+  filterable?: boolean;
+  filter?: TableFilter;
+}
+export type TableFilterOperation =
+  | { type: 'set_table_filter'; sheet: string; tableName: string; tableFilter: TableFilter }
+  | { type: 'clear_table_filter'; sheet: string; tableName: string };
+
 export type CreateTableOperation = { type: 'create_table'; sheet: string; range: string; tableName: string; tableAutoFilter: boolean };
 export type RuleOperation = ValidationOperation | ConditionalOperation;
 
@@ -201,6 +217,7 @@ export type WorkbookOperation =
   | RuleOperation
   | CreateTableOperation
   | AddWorkbookImageOperation
+  | TableFilterOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })
   | (CellOperation & { type: 'set_formula'; formula: string })
   | (RangeOperation & { type: 'paste_range'; cells: CellInput[][] })

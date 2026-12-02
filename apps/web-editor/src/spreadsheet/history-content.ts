@@ -18,6 +18,7 @@ export function historyContentChanges(before: Preview, after: Preview): HistoryC
     if (oldRange.sheet !== nextRange.sheet || oldRange.ref !== nextRange.ref ||
         !same(oldRange.merges, nextRange.merges) || !same(oldRange.validations, nextRange.validations) ||
         !same(oldRange.conditionalFormatting, nextRange.conditionalFormatting) || !same(oldRange.tables, nextRange.tables) ||
+        !same(oldRange.hiddenRows, nextRange.hiddenRows) ||
         oldRange.rows.length !== nextRange.rows.length) return;
     const cells: CellChange[] = [];
     for (const [rowIndex, oldRow] of oldRange.rows.entries()) {

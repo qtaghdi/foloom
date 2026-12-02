@@ -162,3 +162,51 @@ func TestXLSXNativeTableBrowserAndMCP(t *testing.T) {
 		t.Fatalf("unchecked filter appeared in OOXML: %s %v", content, err)
 	}
 }
+
+func TestXLSXNativeTableFilterBrowserAndMCP(t *testing.T) {
+	api, path := newSecurityServer(t)
+	defer api.Close()
+	workbook := openWorkspaceFile(t, api, path)
+	writePath := "/api/operations?document=" + workbook.ID
+	for _, body := range []string{
+		`{"baseRevision":1,"operations":[{"type":"paste_range","sheet":"Sheet1","range":"A1:A3","cells":[[{"value":"Product"}],[{"value":"Alpha"}],[{"value":"Beta"}]]}]}`,
+		`{"baseRevision":2,"operations":[{"type":"create_table","sheet":"Sheet1","range":"A1:A3","tableName":"InventoryTable"}]}`,
+	} {
+		if result := workspaceRequest(api, http.MethodPost, writePath, body); result.Code != http.StatusOK {
+			t.Fatalf("prepare table: %d %s", result.Code, result.Body)
+		}
+	}
+	ctx := context.Background()
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	server, err := api.mcpServer().Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "filter-qa", Version: "1"}, nil).Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	filtered, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "apply_operations", Arguments: map[string]any{
+		"documentId": workbook.ID, "baseRevision": 3,
+		"operations": []xlsx.Operation{{Type: "set_table_filter", Sheet: "Sheet1", TableName: "InventoryTable",
+			TableFilter: &xlsx.TableFilter{Column: 1, Values: []string{"Alpha"}}}},
+	}})
+	if err != nil || filtered.IsError {
+		t.Fatalf("MCP table filter: %+v %v", filtered, err)
+	}
+	readPath := "/api/range?sheet=Sheet1&range=A1:A3&document=" + workbook.ID
+	read := workspaceRequest(api, http.MethodGet, readPath, "")
+	if read.Code != http.StatusOK || !bytes.Contains(read.Body.Bytes(), []byte(`"hiddenRows":[3]`)) {
+		t.Fatalf("browser read: %d %s", read.Code, read.Body)
+	}
+	clear := `{"baseRevision":4,"operations":[{"type":"clear_table_filter","sheet":"Sheet1","tableName":"InventoryTable"}]}`
+	if result := workspaceRequest(api, http.MethodPost, writePath, clear); result.Code != http.StatusOK {
+		t.Fatalf("clear browser filter: %d %s", result.Code, result.Body)
+	}
+	read = workspaceRequest(api, http.MethodGet, readPath, "")
+	if read.Code != http.StatusOK || bytes.Contains(read.Body.Bytes(), []byte(`"hiddenRows"`)) {
+		t.Fatalf("browser read after clear: %d %s", read.Code, read.Body)
+	}
+}

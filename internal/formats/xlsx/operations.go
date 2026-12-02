@@ -18,13 +18,13 @@ func (s *Session) validateOperation(op Operation) error {
 	if (op.Conditional != nil || op.RulePriority != nil) && !isConditionalOperation(op.Type) {
 		return fmt.Errorf("%w: rule payload does not match the operation", ErrConditionalFormatting)
 	}
-	if (op.TableName != "" || op.TableAutoFilter != nil) && op.Type != "create_table" {
+	if (op.TableName != "" || op.TableAutoFilter != nil || op.TableFilter != nil) && op.Type != "create_table" && !isTableFilterOperation(op.Type) {
 		return fmt.Errorf("table payload does not match operation")
 	}
 	if isWorksheetOperation(op.Type) {
 		return s.validateWorksheetOperation(op)
 	}
-	if op.Type != "set_cell" && op.Type != "set_formula" && op.Type != "paste_range" && op.Type != "set_format" && op.Type != "merge_cells" && op.Type != "unmerge_cells" && !isStructuralOperation(op.Type) && !isObjectOperation(op.Type) && !isValidationOperation(op.Type) && !isConditionalOperation(op.Type) && op.Type != "create_table" {
+	if op.Type != "set_cell" && op.Type != "set_formula" && op.Type != "paste_range" && op.Type != "set_format" && op.Type != "merge_cells" && op.Type != "unmerge_cells" && !isStructuralOperation(op.Type) && !isObjectOperation(op.Type) && !isValidationOperation(op.Type) && !isConditionalOperation(op.Type) && op.Type != "create_table" && !isTableFilterOperation(op.Type) {
 		return fmt.Errorf("unsupported type %q", op.Type)
 	}
 	if !s.hasSheet(op.Sheet) {
@@ -35,6 +35,9 @@ func (s *Session) validateOperation(op Operation) error {
 	}
 	if isConditionalOperation(op.Type) {
 		return validateConditionalOperation(op)
+	}
+	if isTableFilterOperation(op.Type) {
+		return validateTableFilter(op)
 	}
 	if op.Type == "create_table" {
 		return s.validateTableCreation(op)

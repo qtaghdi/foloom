@@ -136,8 +136,15 @@ MCP `apply_operations`의 `set_conditional_format`은 `sheet`, `range`와
 MCP `apply_operations`의 `create_table`은 `sheet`, `range`, `tableName`과
 선택적인 `tableAutoFilter`를 받습니다. 범위에는 서로 다른 텍스트 머리글과
 최소 한 데이터 행이 필요합니다. 기존 표, 시트 필터·정렬 범위, 병합 및
-배열 수식과 겹치는 범위를 거부합니다. 기존 표의 범위 변경, 브라우저
-필터 조건과 정렬은 후속 범위입니다.
+배열 수식과 겹치는 범위를 거부합니다.
+
+**표 필터**에서 범위의 표를 찾고 저장된 텍스트 열의 값을 선택합니다.
+선택한 값과 일치하는 행이 보이며 필터를 지우거나 실행 취소할 수 있습니다.
+MCP의 `set_table_filter`는 `sheet`, `tableName`과
+`tableFilter: {column, values}`를 받습니다. 열 번호는 표 안에서 1부터
+시작합니다. `clear_table_filter`는 이름을 지정하고 필터 단추를 유지합니다.
+숫자·빈 셀·수식 열, 고급 필터, 다른 표와 공유하는 행 및 임의로 숨긴 행의
+필터 수정은 제한합니다. 기존 표의 범위 변경과 정렬은 후속 범위입니다.
 
 ### XLSX 외부 데이터
 

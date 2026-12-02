@@ -1321,7 +1321,16 @@ export const catalog = {
   "workbookTableFilter": {"ko":"필터 단추 포함","en":"Include filter buttons","ja":"フィルターボタンを含める","zh-CN":"包含筛选按钮"},
   "workbookTableHeaders": {"ko":"첫 행에는 서로 다른 텍스트 머리글을 입력하세요.","en":"Enter a different text header in each cell of the first row.","ja":"最初の行の各セルに異なるテキスト見出しを入力します。","zh-CN":"在第一行的每个单元格中输入不同的文本标题。"},
   "workbookTableSaving": {"ko":"표 저장 중","en":"Saving table","ja":"テーブルを保存中","zh-CN":"正在保存表格"},
-  "workbookTableSaved": {"ko":"표를 저장했습니다.","en":"Table saved.","ja":"テーブルを保存しました。","zh-CN":"已保存表格。"}
+  "workbookTableSaved": {"ko":"표를 저장했습니다.","en":"Table saved.","ja":"テーブルを保存しました。","zh-CN":"已保存表格。"},
+  "workbookTableFilterTitle": {"ko":"표 필터","en":"Table filter","ja":"テーブルのフィルター","zh-CN":"表格筛选"},
+  "workbookTableLoadFilters": {"ko":"범위의 표 찾기","en":"Find tables in range","ja":"範囲内のテーブルを探す","zh-CN":"查找区域内的表格"},
+  "workbookTableFilterMissing": {"ko":"이 범위에 텍스트 필터를 편집할 수 있는 표가 없습니다.","en":"There are no tables with editable text filters in this range.","ja":"この範囲にテキストフィルターを編集できるテーブルがありません。","zh-CN":"此区域没有可编辑文本筛选器的表格。"},
+  "workbookTableFilterColumn": {"ko":"필터 열","en":"Filter column","ja":"フィルター列","zh-CN":"筛选列"},
+  "workbookTableFilterValues": {"ko":"유지할 텍스트 값","en":"Text values to keep","ja":"表示するテキスト値","zh-CN":"要保留的文本值"},
+  "workbookTableFilterApply": {"ko":"필터 적용","en":"Apply filter","ja":"フィルターを適用","zh-CN":"应用筛选"},
+  "workbookTableFilterClear": {"ko":"필터 지우기","en":"Clear filter","ja":"フィルターをクリア","zh-CN":"清除筛选"},
+  "workbookTableFilterSaved": {"ko":"표 필터를 저장했습니다.","en":"Table filter saved.","ja":"テーブルのフィルターを保存しました。","zh-CN":"已保存表格筛选。"},
+  "workbookTableFilterCleared": {"ko":"표 필터를 지웠습니다.","en":"Table filter cleared.","ja":"テーブルのフィルターをクリアしました。","zh-CN":"已清除表格筛选。"}
 } as const;
 export type MessageKey = keyof typeof catalog;
 export type Locale = keyof (typeof catalog)[MessageKey];
