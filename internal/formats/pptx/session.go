@@ -261,7 +261,8 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	seen := make(map[[2]int]bool)
 	seenObjects := make(map[[2]uint32]bool)
 	seenNotes := make(map[[2]int]bool)
-	noteSizeChanges := make(map[int]int)
+	type noteSizeDelta struct{ decoded, escaped int }
+	noteSizeChanges := make(map[int]noteSizeDelta)
 	var reorderSeen bool
 	for _, op := range operations {
 		if op.Structure != nil || op.Authoring != nil {
@@ -297,7 +298,10 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 			}
 			if run.text != op.Note.ExpectedText {
 				patches[slide.notes.name] = append(patches[slide.notes.name], run)
-				noteSizeChanges[op.Slide] += len(run.text) - len(op.Note.ExpectedText)
+				delta := noteSizeChanges[op.Slide]
+				delta.decoded += len(run.text) - len(op.Note.ExpectedText)
+				delta.escaped += len(escapedXML(run.text)) - (run.end - run.start)
+				noteSizeChanges[op.Slide] = delta
 			}
 			continue
 		}
@@ -345,7 +349,11 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	if len(noteSizeChanges) > 0 {
 		var total int
 		for i, slide := range s.slides {
-			size := noteSizeChanges[i+1]
+			delta := noteSizeChanges[i+1]
+			if delta.escaped != 0 && slide.notes.rawSize+delta.escaped > maxWritableNotesXML {
+				return Snapshot{}, fmt.Errorf("발표자 노트의 XML 용량 한도를 확인하세요")
+			}
+			size := delta.decoded
 			for _, run := range slide.notes.runs {
 				size += len(run.text)
 			}

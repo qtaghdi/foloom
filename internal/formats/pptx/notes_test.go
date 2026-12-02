@@ -91,3 +91,30 @@ func TestSpeakerNotesProtectSlideAndPackage(t *testing.T) {
 		})
 	}
 }
+
+func TestSpeakerNotesRejectEscapedWriteThatWouldBecomeReadOnly(t *testing.T) {
+	ctx := context.Background()
+	initial := editStructureFixture(t, noteFixture(t, "second.xml"), "ppt/notesSlides/notes.xml", func(data string) string {
+		return strings.Replace(data, "<p:cSld>", "<p:cSld><!--"+strings.Repeat("x", maxWritableNotesXML-len(data)-16)+"-->", 1)
+	})
+	file := filepath.Join(t.TempDir(), "Notes limit.pptx")
+	if err := os.WriteFile(file, initial, 0600); err != nil {
+		t.Fatal(err)
+	}
+	session, err := Open(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base, _ := session.Snapshot()
+	if notes := base.Slides[1].Notes; notes == nil || !notes.Editable {
+		t.Fatal("fixture must be editable before expanding escaped markup")
+	}
+	if _, err := session.Apply(ctx, base.Revision, []Operation{{Slide: 2, Note: &SpeakerNotesEdit{
+		Run: 1, ExpectedText: "Before & ready", Text: strings.Repeat("&", 4096),
+	}}}); err == nil {
+		t.Fatal("oversized escaped note was accepted")
+	}
+	if disk, err := os.ReadFile(file); err != nil || !bytes.Equal(disk, initial) {
+		t.Fatalf("rejected edit changed original: %v", err)
+	}
+}

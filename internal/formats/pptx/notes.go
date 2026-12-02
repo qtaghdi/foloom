@@ -12,8 +12,9 @@ import (
 )
 
 const (
-	maxNotesSlideBytes = 32 << 10
-	maxNotesDeckBytes  = 128 << 10
+	maxNotesSlideBytes  = 32 << 10
+	maxNotesDeckBytes   = 128 << 10
+	maxWritableNotesXML = 384 << 10
 )
 
 type SpeakerNotes struct {
@@ -31,6 +32,7 @@ type notesPart struct {
 	name     string
 	runs     []textRun
 	editable bool
+	rawSize  int
 }
 
 func uniqueRelatedPart(rels []relationship, name, kind string) string {
@@ -90,8 +92,9 @@ func attachSpeakerNotes(parts map[string]*zip.File, slides []slidePart) {
 		}
 		resultBytes += size
 		slide.notes.runs = runs
+		slide.notes.rawSize = len(raw)
 		rels, err := readRelationships(parts[partRelationshipsName(slide.notes.name)])
-		slide.notes.editable = supported && len(raw) <= 384<<10 && err == nil && owners[slide.notes.name] == 1 &&
+		slide.notes.editable = supported && len(raw) <= maxWritableNotesXML && err == nil && owners[slide.notes.name] == 1 &&
 			uniqueRelatedPart(rels, slide.notes.name, "slide") == slide.name
 	}
 }
