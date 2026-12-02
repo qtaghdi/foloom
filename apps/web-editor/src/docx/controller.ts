@@ -264,6 +264,26 @@ export class DocumentController {
         return block;
       });
     }
+    if(draft?.type==='move_picture_caption_previous_cell'||draft?.type==='move_picture_caption_next_cell'){
+      const previous=draft.type==='move_picture_caption_previous_cell';
+      blocks=blocks.map(block=>{
+        if(block.type!=='table')return block;
+        const rows=block.rows.map(row=>{
+          const sourceIndex=row.cells.findIndex(cell=>cell.paragraphs[0]?.runs.some(run=>run.id===draft.targetId));
+          const source=row.cells[sourceIndex];
+          if(!source)return row;
+          const picture=source.paragraphs[0]?.runs.find(run=>run.id===draft.targetId)?.picture;
+          const destinationIndex=sourceIndex+(previous?-1:1);
+          const destination=row.cells[destinationIndex];
+          if(!destination||!(previous?picture?.moveCaptionPreviousCell:picture?.moveCaptionNextCell))return row;
+          const cells=row.cells.slice();
+          cells[sourceIndex]={...source,paragraphs:destination.paragraphs};
+          cells[destinationIndex]={...destination,paragraphs:source.paragraphs};
+          return {...row,cells};
+        });
+        return {...block,rows};
+      });
+    }
     const defaultTabStop=this.standaloneDraft?.type==='update_default_tab_stop'
       ? this.standaloneDraft.defaultTabStop : snapshot.defaultTabStop;
     return {...snapshot,blocks,defaultTabStop,evenAndOddHeaders:this.headerParityDraft??this.snapshot?.evenAndOddHeaders,sections:this.sections()};

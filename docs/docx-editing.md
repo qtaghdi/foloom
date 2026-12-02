@@ -1232,9 +1232,18 @@ Word 번호 필드와 그림은 유지됩니다. HTTP·MCP에서는 그림 run I
 두 문단을 함께 옮깁니다. 같은 본문 구역 또는 같은 셀의 인접한 일반 문단
 한 개를 기준으로 이동합니다. Writer가 번호 필드를 여러 run으로 나눈
 캡션도 완결된 필드와 대응 북마크를 확인한 뒤 옮깁니다. 번호·대체 텍스트·
-그림 파일·상호 참조를 유지하고 다른 셀, 구역 경계, 보호된 문단은 건너지
-않습니다. HTTP·MCP는 이동 가능 방향이 표시된 현재 그림 run ID에
-`move_picture_caption_up` 또는 `move_picture_caption_down` 한 건을 받습니다.
+그림 파일·상호 참조를 유지합니다. HTTP·MCP는 이동 가능 방향이 표시된
+현재 그림 run ID에 `move_picture_caption_up` 또는
+`move_picture_caption_down` 한 건을 받습니다.
+
+고정 폭 단순 표의 한 셀에 그림과 캡션만 있으면 같은 행의 바로 옆 빈 셀로
+옮길 수 있습니다. 양쪽 셀의 너비와 속성이 같아야 합니다. 그림 편집에서
+`그림과 캡션을 이전 셀로` 또는 `그림과 캡션을 다음 셀로`를 선택해 저장합니다.
+자리만 바뀌고 번호·필드·북마크는 유지됩니다. 자동 너비, 고정 행 높이,
+채워진 셀, 보호된 구조, 다른 행이나 구역으로의 이동은 제외됩니다.
+HTTP·MCP는 `moveCaptionPreviousCell` 또는 `moveCaptionNextCell`이 표시된
+현재 그림 run ID에 `move_picture_caption_previous_cell` 또는
+`move_picture_caption_next_cell` 한 건을 받습니다.
 
 ### 인쇄와 PDF 저장
 
