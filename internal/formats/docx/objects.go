@@ -131,6 +131,31 @@ func previewFraction(math *node, strict bool) *MathFraction {
 	return &MathFraction{Numerator: numerator, Denominator: denominator}
 }
 
+// Removing a whole equation must not discard formatting or any other
+// payload that remains safe to preserve during a narrower text edit.
+func removableStructuredMath(math *node) bool {
+	if !plainMatrixElement(math, "oMath", 1) {
+		return false
+	}
+	outer := math.children[0]
+	switch outer.name.Local {
+	case "f":
+		num, den := nestedFractionNodes(outer)
+		if nestedLeaf(num) != nil && nestedLeaf(den) != nil {
+			return true
+		}
+	case "rad":
+		if nestedLeaf(nestedRootNode(outer)) != nil {
+			return true
+		}
+	case "m":
+		_, valid := plainMatrixCells(math)
+		return valid
+	}
+	_, num, den := nestedMathNodes(math)
+	return num != nil && den != nil
+}
+
 func objectPreview(n *node) *ObjectInfo {
 	if group := shapeGroupObject(n); group != nil {
 		return group
@@ -242,7 +267,7 @@ func mathReplacement(data []byte, t target, edit MathEdit) (replacement, error) 
 		return nestedLeafReplacement(data, t, edit.NestedLeaf)
 	}
 	if edit.Action == "delete" {
-		if t.kind != "math_object" || !editableMath(t.node) || strings.Contains(string(data[t.node.start:t.node.end]), "<!--") || edit.Expression != "" {
+		if t.kind != "math_object" || !t.mathDeleteEditable || edit.Expression != "" {
 			return replacement{}, fmt.Errorf("invalid DOCX equation removal")
 		}
 		return replacement{t.node.start, t.node.end, nil}, nil

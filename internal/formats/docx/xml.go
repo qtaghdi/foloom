@@ -159,6 +159,7 @@ func escapeText(s string) string {
 }
 
 type target struct {
+	mathDeleteEditable         bool
 	bodyControlInsertable      bool
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
@@ -249,6 +250,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	squareWrapChecked := false
 	var picturePage PageLayout
 	picturePageChecked, picturePageValid := false, false
+	var mathRanges map[*node]bool
+	var mathRangesChecked, mathRangesValid bool
 	var paragraph func(*node, bool, bool, string) Paragraph
 	paragraph = func(p *node, allowed, allowCellCaption bool, kind string) Paragraph {
 		allowed = allowed && !protected[p]
@@ -277,7 +280,9 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		var baseRun Run
 		directRun(&baseRun, styles.defaults.child("rPrDefault").child("rPr"))
 		listID, listLevel := -1, 0
+		var inheritedListIndent *ListIndent
 		applyParagraph := func(props *node) {
+			inheritedListIndent = cascadeListIndent(inheritedListIndent, paragraphListIndent(props.child("ind")))
 			if numbering := props.child("numPr"); numbering != nil {
 				// Direct formatting can override the level while inheriting the
 				// numbering instance from the paragraph's style, or vice versa.
@@ -308,8 +313,12 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			out.List = &ParagraphList{ID: listID}
 			if listID != 0 {
 				out.List.Level = listLevel
+				if listInt(props.child("numPr").child("numId").attr("val"), 0) == 0 {
+					out.InheritedListIndent = inheritedListIndent
+				}
 			}
 		}
+		out.DirectListIndent = paragraphListIndent(props.child("ind"))
 		out.OutlineOverride = paragraphOutlineLevel(props)
 		if hasParagraphLayout(layout) {
 			out.Layout = &layout
@@ -373,8 +382,16 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					continue
 				}
 				run := Run{ID: id(), Text: textContent(r), Object: objectPreview(r)}
-				if run.Object != nil && run.Object.Kind == "math" && run.Object.Editable && allowed && !protected[r] && !strings.Contains(string(root.source[r.start:r.end]), "<!--") {
-					targets[run.ID] = target{node: r, paragraph: p, kind: "math_object"}
+				if run.Object != nil && run.Object.Kind == "math" && run.Object.Editable && allowed && !protected[r] && !bytes.Contains(root.source[r.start:r.end], []byte("<!--")) {
+					run.Object.DeleteEditable = editableMath(r)
+					if p.parent == body && removableStructuredMath(r) {
+						if !mathRangesChecked {
+							mathRanges, mathRangesValid = contentControlRanges(body)
+							mathRangesChecked = true
+						}
+						run.Object.DeleteEditable = mathRangesValid && !mathRanges[p]
+					}
+					targets[run.ID] = target{node: r, paragraph: p, kind: "math_object", mathDeleteEditable: run.Object.DeleteEditable}
 				}
 				if run.Object != nil && run.Object.Editable && targets[run.ID].kind != "math_object" {
 					run.Object.Editable = false

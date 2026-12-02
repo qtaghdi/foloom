@@ -3,6 +3,7 @@ package docx
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -74,6 +75,48 @@ func tocParagraphRuns(paragraph *node) []*node {
 	return runs
 }
 
+func tocTextItem(item *node, kind string) bool {
+	return item.is(kind) && len(item.children) == 0 && plainTextAttributes(item)
+}
+
+func tocPageResult(items []*node, anchor string) *node {
+	if len(items) == 1 && tocTextItem(items[0], "t") && items[0].text.Len() != 0 {
+		return items[0]
+	}
+	// Word can store the page as a complex PAGEREF nested in the entry link.
+	// Preserve the instruction and result while refreshing only the label.
+	if len(items) < 5 || len(items) > 20 ||
+		!tocFieldMarker(items[0].parent, "begin") ||
+		!tocFieldMarker(items[len(items)-3].parent, "separate") ||
+		!tocFieldMarker(items[len(items)-1].parent, "end") {
+		return nil
+	}
+	result := singleFieldRun(items[len(items)-2].parent, "t")
+	if result == nil || !plainTextAttributes(result) || result.text.Len() == 0 {
+		return nil
+	}
+	var code strings.Builder
+	for _, item := range items[1 : len(items)-3] {
+		if singleFieldRun(item.parent, "instrText") != item || !plainTextAttributes(item) ||
+			code.Len()+item.text.Len() > 1024 {
+			return nil
+		}
+		code.WriteString(item.text.String())
+	}
+	fields := strings.Fields(strings.ToUpper(code.String()))
+	if len(fields) < 2 || fields[0] != "PAGEREF" || !strings.EqualFold(fields[1], anchor) {
+		return nil
+	}
+	switches := fields[2:]
+	if len(switches) > 0 && switches[0] == `\H` {
+		switches = switches[1:]
+	}
+	if len(switches) == 0 || len(switches) == 2 && switches[0] == `\*` && switches[1] == "MERGEFORMAT" {
+		return result
+	}
+	return nil
+}
+
 func nativeTOCEntry(link *node) (paginatedTOCEntry, bool) {
 	var entry paginatedTOCEntry
 	if !link.is("hyperlink") || strings.TrimSpace(link.text.String()) != "" {
@@ -100,27 +143,40 @@ func nativeTOCEntry(link *node) (paginatedTOCEntry, bool) {
 		}
 		items = append(items, children...)
 	}
-	if len(items) != 3 || !items[0].is("t") || !items[1].is("tab") || !items[2].is("t") {
+	if len(items) < 3 || !tocTextItem(items[0], "t") || items[0].text.Len() == 0 ||
+		!tocTextItem(items[1], "tab") || strings.TrimSpace(items[1].text.String()) != "" {
 		return entry, false
 	}
-	for _, item := range items {
-		if len(item.children) != 0 || !plainTextAttributes(item) {
-			return entry, false
-		}
-	}
-	if items[0].text.Len() == 0 || items[2].text.Len() == 0 || strings.TrimSpace(items[1].text.String()) != "" {
-		return entry, false
-	}
-	entry.label, entry.page = items[0], items[2]
-	return entry, true
+	entry.label, entry.page = items[0], tocPageResult(items[2:], entry.anchor)
+	return entry, entry.page != nil
 }
 
-// Writer's native cache keeps the outer field, separate linked paragraphs and
-// page values. Refresh labels by their bookmark rather than by their position.
+func paginatedTOCProperties(properties *node) bool {
+	if len(properties.children) == 1 {
+		return properties.children[0].is("docPartObj")
+	}
+	if len(properties.children) != 2 || countChild(properties, "id") != 1 {
+		return false
+	}
+	id := properties.child("id")
+	if len(id.children) != 0 || strings.TrimSpace(id.text.String()) != "" {
+		return false
+	}
+	for _, attr := range id.attrs {
+		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "val") {
+			return false
+		}
+	}
+	_, err := strconv.ParseInt(id.attr("val"), 10, 32)
+	return err == nil
+}
+
+// Refresh labels by their bookmark while keeping the linked paragraphs,
+// field instructions and cached page numbers in their native structure.
 func linkedPaginatedTOC(control *node) *paginatedTOC {
 	contents := control.child("sdtContent")
 	if !isTOCGallery(control) || !control.parent.is("body") || !control.parent.parent.is("document") ||
-		len(control.children) != 2 || len(control.child("sdtPr").children) != 1 ||
+		len(control.children) != 2 || !paginatedTOCProperties(control.child("sdtPr")) ||
 		contents == nil || len(contents.children) < 2 || len(contents.children) > 513 ||
 		strings.Contains(string(control.parent.parent.source[control.start:control.end]), "<!--") {
 		return nil
@@ -135,6 +191,14 @@ func linkedPaginatedTOC(control *node) *paginatedTOC {
 		}
 		toc.title = title.text.String()
 		paragraphs = paragraphs[1:]
+	}
+	last := tocParagraphRuns(paragraphs[len(paragraphs)-1])
+	separateEnd := len(last) == 1 && tocFieldMarker(last[0], "end")
+	if separateEnd {
+		paragraphs = paragraphs[:len(paragraphs)-1]
+	}
+	if len(paragraphs) == 0 {
+		return nil
 	}
 	for i, paragraph := range paragraphs {
 		runs := tocParagraphRuns(paragraph)
@@ -159,7 +223,7 @@ func linkedPaginatedTOC(control *node) *paginatedTOC {
 			}
 			runs = runs[2:]
 		}
-		if i == len(paragraphs)-1 {
+		if i == len(paragraphs)-1 && !separateEnd {
 			if len(runs) != 2 || !tocFieldMarker(runs[1], "end") {
 				return nil
 			}

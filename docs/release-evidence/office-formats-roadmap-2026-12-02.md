@@ -155,6 +155,19 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [SmartArt 신규 작성 #299](https://github.com/qtaghdi/foloom/issues/299) | 빈 DOCX에 Basic Process를 넣고 Chrome 1440px·390px와 MCP에서 문구 수정, 마지막 단계 추가·삭제, 실행 취소를 확인했습니다. Writer에서 2·3·12단계의 색과 문구, 네이티브 파트와 재저장본의 Foloom 재열기를 확인했습니다. Mac Word 16.115.2가 2·12단계와 한글·긴 문구를 읽고 SmartArt로 표시했습니다. Word 직접 편집과 재저장은 남습니다. |
 | [XLSX 정의 이름 드롭다운 #361](https://github.com/qtaghdi/foloom/issues/361) | Calc가 저장한 이름을 읽어 다른 시트의 로컬 열을 목록으로 표시했습니다. 쉼표가 있는 항목, 원본 변경 뒤 유효한 선택, 잘못된 입력 거절, 규칙 대상 변경, XLSX 다운로드·재열기에서 값과 관계를 확인했습니다. MCP는 원본과 대상 변경을 한 배치의 최종 값으로 검증했습니다. Excel 직접 편집은 남습니다. |
 
+## 문서 구조와 피벗 개수 집계
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 목차 PAGEREF #95](https://github.com/qtaghdi/foloom/issues/95) | Writer에서 만든 두 쪽짜리 파일에 각 목차 링크와 같은 북마크를 가리키는 PAGEREF를 넣었습니다. Chrome 1200px·390px와 MCP에서 본문 제목 수정, 목차 제목 갱신, 기존 1·2쪽 유지와 연속 실행 취소를 확인했습니다. 필드 명령·기존 결과·링크는 바뀌지 않았습니다. Writer 재저장본의 PDF와 Mac Word 16.115.2에서 갱신한 제목과 기존 쪽 번호를 확인했습니다. 다른 북마크를 가리키거나 잠긴 필드는 파일 변경 없이 거절했습니다. |
+| [DOCX 번호 목록 배치 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 1440px·390px와 Writer PDF를 비교해 왼쪽·가운데·오른쪽 번호 기준점, 명시적 첫 줄 탭, 줄바꿈 들여쓰기 위치와 문단의 직접 설정을 확인했습니다. Chrome과 MCP의 본문 편집은 번호 정의와 스타일 part를 보존했고 실행 취소로 원본 바이트를 복구했습니다. |
+| [DOCX 수식 삭제 #97](https://github.com/qtaghdi/foloom/issues/97) | Chrome 1440px·390px와 MCP에서 분수·제곱근·행렬·중첩 수식 네 개를 각각 선택해 삭제했습니다. 주변 문구 및 서식, 보호 수식과 다른 DOCX 파트를 확인했습니다. 실행 취소로 원본 바이트를 복구했고 Writer PDF와 재저장본에는 보호 수식 한 개와 주변 문구가 유지됐습니다. |
+| [XLSX 피벗 Count #365](https://github.com/qtaghdi/foloom/issues/365) | Chrome 1160px·390px와 MCP에서 Count→Sum→Count와 집계 새로 고침을 확인했습니다. 문자열·숫자 0·false를 각각 하나로 세고 빈 셀은 제외했으며, 값이 모두 빈 그룹은 유지했습니다. 다운로드와 Calc 재저장본에서 Count 4와 별도 Sum 27을 확인했습니다. |
+| [DOCX 같은 문서의 목록 붙여넣기 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 1440px·390px에서 같은 문서의 두 목록 항목과 하위를 키보드로 복사해 일반 문단 앞에 붙였습니다. 원래 문단 ID·스타일·번호 정의를 유지하고 새 ID를 발급했습니다. 부분 선택과 보호 경계는 기본 붙여넣기로 처리했습니다. Writer 재저장본에서 앞의 복사본은 1·1.1과 2·2.1, 원래 목록은 3–6, 별도 목록은 10을 유지했고 실행 취소로 원본 바이트를 복구했습니다. |
+| [DOCX 인라인 SmartArt 삭제 #97 #299](https://github.com/qtaghdi/foloom/issues/97) | Word 원본과 Writer 재저장본의 인라인 Basic Process를 Chrome 1440px·390px와 MCP에서 선택해 삭제했습니다. 본문에서 선택한 배치만 제거했고 주변 서식과 원본 다이어그램 파트 및 관계는 유지했습니다. Writer PDF와 재열기에서 개체는 사라지고 주변 글자는 유지됐습니다. 다른 배치가 같은 파트를 가리키거나 잠긴 경우 보호하며, 실행 취소로 원본 바이트를 복구했습니다. |
+| [XLSX 기존 Calc의 Count 새로 고침 #365](https://github.com/qtaghdi/foloom/issues/365) | Calc가 만든 독립 고정 범위 개수 피벗을 Chrome과 MCP에서 새로 고쳤습니다. 기존 캐시에 있는 문자열과 빈 값이 바뀔 때 Count가 3→4→3이 됐고 별도 Sum 39와 빈 그룹의 표시를 유지했습니다. 해당 보고서와 레코드의 필요한 값만 바뀌었으며 Calc 재저장에서 다시 확인했습니다. 공유 캐시·새 캐시 값·수식 입력은 보호했습니다. |
+| [DOCX 페이지 번호 미리보기 #90](https://github.com/qtaghdi/foloom/issues/90) | Chrome 1200px·390px에서 구역 1의 3·4·5와 구역 2의 vii·viii를 표시했습니다. 구역 2를 알파벳 27에서 시작하도록 바꾸자 AA·BB가 표시됐고 저장·재열기·정확한 실행 취소를 확인했습니다. Writer 재저장 PDF에서 같은 쪽 번호와 첫 쪽·홀짝 바닥글이 유지됐습니다. Writer가 조판하는 전체 쪽 수는 브라우저의 명시적 쪽 묶음과 다를 수 있어 NUMPAGES 위치를 별도로 표시합니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |

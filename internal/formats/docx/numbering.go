@@ -20,6 +20,7 @@ type listLevel struct {
 	start   int
 	legal   bool
 	restart *int
+	layout  *ListLevelLayout
 }
 
 type numberingCatalog struct {
@@ -40,7 +41,7 @@ func readListLevel(n *node) listLevel {
 	start := listInt(n.child("start").attr("val"), 1)
 	legal := n.child("isLgl")
 	level := listLevel{kind: n.child("numFmt").attr("val"), text: n.child("lvlText").attr("val"),
-		style: n.child("pStyle").attr("val"), start: start, legal: legal != nil && onOff(legal.attr("val"), true)}
+		style: n.child("pStyle").attr("val"), start: start, legal: legal != nil && onOff(legal.attr("val"), true), layout: readListLevelLayout(n)}
 	index := listInt(n.attr("ilvl"), 0)
 	restart := listInt(n.child("lvlRestart").attr("val"), -1)
 	if restart >= 0 && restart <= min(index, 7) {
@@ -415,7 +416,7 @@ func listCatalog(c numberingCatalog) []ListInfo {
 		info := ListInfo{ID: id, Levels: []ListLevelInfo{}}
 		for level := 0; level <= 8; level++ {
 			if definition, ok := c.levels[id][level]; ok {
-				info.Levels = append(info.Levels, ListLevelInfo{Level: level, Kind: definition.kind, Text: definition.text, Start: definition.start, Legal: definition.legal, Restart: definition.restart})
+				info.Levels = append(info.Levels, ListLevelInfo{Level: level, Kind: definition.kind, Text: definition.text, Start: definition.start, Legal: definition.legal, Restart: definition.restart, Layout: definition.layout})
 			}
 		}
 		result = append(result, info)

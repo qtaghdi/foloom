@@ -99,19 +99,27 @@ export function DocumentSmartArtStructureToolbar(props: {
   const processes = () => props.snapshot?.blocks.flatMap(block => block.type==='paragraph'
     ? block.paragraph.runs.flatMap(run => {
       const process = run.object?.smartArt;
-      return process?.processEdit ? [{id:run.id, items:process.items, actions:process.processEdit}] : [];
+      const deleteEditable = run.object?.deleteEditable;
+      return process&&(process.processEdit||deleteEditable)
+        ? [{id:run.id, items:process.items, actions:process.processEdit, deleteEditable}] : [];
     }) : []) ?? [];
   const selected = () => processes().find(process=>process.id===selectedID());
   const submit = (action:'append'|'delete_last', label?:string) => {
     const target=selected(), expectedLast=target?.items.at(-1);
     if(props.disabled||!target||expectedLast===undefined) return;
-    if(action==='append'&&(!target.actions.append||!label||utf8Length(label)>48)) {
+    if(action==='append'&&(!target.actions?.append||!label||utf8Length(label)>48)) {
       setError('새 단계의 문구를 UTF-8 48바이트 이하로 입력하세요.');
       return;
     }
-    if(action==='delete_last'&&!target.actions.deleteLast) return;
+    if(action==='delete_last'&&!target.actions?.deleteLast) return;
     const accepted=props.onApply({type:'update_smartart_structure',targetId:target.id,smartArtStructure:{action,expectedLast,label}});
     setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+  };
+  const deletePlacement = () => {
+    const target = selected();
+    if (props.disabled || !target?.deleteEditable) return;
+    const accepted = props.onApply({type:'delete_smartart', targetId:target.id});
+    setError(accepted ? '' : '다른 초안을 먼저 저장하거나 실행 취소하세요.');
   };
   return <Show when={processes().length}>
     <details class="min-w-0 shrink-0 border-b border-slate-200 bg-stone-50 px-3 text-xs sm:px-6">
@@ -126,7 +134,7 @@ export function DocumentSmartArtStructureToolbar(props: {
         </label>
         <Show when={selected()} keyed>{process=>
           <>
-            <Show when={process.actions.append}>
+            <Show when={process.actions?.append}>
               <form class="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event=>{
                 event.preventDefault();
                 const value=(event.currentTarget.elements.namedItem('newProcessStep') as HTMLInputElement).value.trim().replace(/\s+/g,' ');
@@ -139,8 +147,11 @@ export function DocumentSmartArtStructureToolbar(props: {
                 <button type="submit" class={buttonClass} disabled={props.disabled}>끝에 단계 추가</button>
               </form>
             </Show>
-            <button type="button" class={buttonClass} disabled={props.disabled||!process.actions.deleteLast}
+            <button type="button" class={buttonClass} disabled={props.disabled||!process.actions?.deleteLast}
               onClick={()=>submit('delete_last')}>마지막 단계 삭제</button>
+            <Show when={process.deleteEditable}>
+              <button type="button" class={buttonClass} disabled={props.disabled} onClick={deletePlacement}>SmartArt 개체 삭제</button>
+            </Show>
             <p class="text-slate-600">마지막 단계 {process.items.at(-1)}</p>
           </>
         }</Show>

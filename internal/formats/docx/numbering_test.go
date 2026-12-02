@@ -155,6 +155,40 @@ func TestImportedListLabelsUseEachLevelsNumberFormat(t *testing.T) {
 	}
 }
 
+func TestImportedListLevelOnlyProjectsKnownHorizontalGeometry(t *testing.T) {
+	const geometry = `<w:lvlJc w:val="end"/><w:suff w:val="tab"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="2000"/></w:tabs><w:ind w:start="2400" w:hanging="720"/></w:pPr>`
+	read := func(fragment string) *ListLevelLayout {
+		n, err := parseXML([]byte(`<w:lvl xmlns:w="` + wordNS + `">` + fragment + `</w:lvl>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return readListLevel(n).layout
+	}
+	layout := read(geometry)
+	if layout == nil || layout.Left != 2400 || layout.Hanging != 720 || layout.Align != "right" || layout.Suffix != "tab" || layout.Tab == nil || *layout.Tab != 2000 {
+		t.Fatalf("incorrect native numbering layout: %+v", layout)
+	}
+	for _, incompatible := range []string{
+		strings.Replace(geometry, `w:hanging="720"`, `w:hangingChars="200" w:hanging="720"`, 1),
+		strings.Replace(geometry, `w:val="end"`, `w:val="justify"`, 1),
+		strings.Replace(geometry, `w:val="num"`, `w:val="right"`, 1),
+		strings.Replace(geometry, `</w:pPr>`, `<w:bidi/></w:pPr>`, 1),
+	} {
+		if read(incompatible) != nil {
+			t.Fatalf("unexpected geometry for unsupported layout %s", incompatible)
+		}
+	}
+	settings, err := parseXML([]byte(`<w:settings xmlns:w="` + wordNS + `"><w:compat><w:doNotUseIndentAsNumberingTabStop/></w:compat></w:settings>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists := []ListInfo{{Levels: []ListLevelInfo{{Layout: layout}, {Layout: &ListLevelLayout{Suffix: "space"}}}}}
+	omitUnsupportedListTabPreview(lists, settings)
+	if lists[0].Levels[0].Layout != nil || lists[0].Levels[1].Layout == nil {
+		t.Fatalf("unsupported compatibility option affected the wrong levels: %+v", lists)
+	}
+}
+
 func TestImportedListRestartsOnlyAtConfiguredLevels(t *testing.T) {
 	root, err := parseXML([]byte(`<w:numbering xmlns:w="` + wordNS + `">
 		<w:abstractNum w:abstractNumId="1">

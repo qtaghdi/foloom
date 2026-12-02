@@ -1,4 +1,4 @@
-import { parseClipboardHTML, clipboardHTML, type PasteMode, type ClipboardParagraph } from './clipboard';
+import { parseClipboardHTML, clipboardHTML, type PasteMode, type ClipboardParagraph, type LocalListClipboard } from './clipboard';
 import type { Snapshot, Run, TextOperation } from './contracts';
 import { readTextSelection, restoreTextSelection, targetTextSelection, type TextSelection } from './selection';
 import { validateRunText } from './validation';
@@ -18,8 +18,11 @@ type InputCallbacks = {
   pasteMode: () => PasteMode;
   pasteRich: (selection: TextSelection, paragraphs: ClipboardParagraph[]) => boolean;
   richText: (selection: TextSelection) => ClipboardParagraph[] | undefined;
+  listClipboard?: LocalListClipboard;
   notice: (message: 'protected' | 'invalid' | 'clipboard' | '') => void;
 };
+
+const localListType = 'application/x-foloom-docx-list';
 
 // Native selection and within-run text input remain browser-owned. Structural
 // edits cross formatting boundaries through the same revision-safe draft model.
@@ -155,15 +158,18 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
       event.preventDefault(); if (callbacks.saving() || composition) return;
       const range=selection();if (!range || !event.clipboardData) return;
       const html=event.clipboardData.getData('text/html');
-      const rich=!pasteAsPlain && callbacks.pasteMode()==='basic' && html ? parseClipboardHTML(html,root().ownerDocument) : undefined;
+      const text=event.clipboardData.getData('text/plain');
+      const keepFormatting = !pasteAsPlain && callbacks.pasteMode()==='basic';
+      const token = keepFormatting && callbacks.listClipboard ? event.clipboardData.getData(localListType) : '';
+      if (token && callbacks.listClipboard?.paste(range, token, text)) { callbacks.notice(''); return; }
+      const rich=keepFormatting && html ? parseClipboardHTML(html,root().ownerDocument) : undefined;
       if (rich) {
         if (!callbacks.pasteRich(range,rich.paragraphs)) callbacks.notice('protected');
-        else callbacks.notice(rich.stripped?'clipboard':'');
+        else callbacks.notice(rich.stripped || token ? 'clipboard' : '');
         return;
       }
-      const text=event.clipboardData.getData('text/plain');
       if (!text) {callbacks.notice('clipboard');return;}
-      if (apply(range,text.replace(/\r\n?/g,'\n')) && html && callbacks.pasteMode()==='basic') callbacks.notice('clipboard');
+      if (apply(range,text.replace(/\r\n?/g,'\n')) && keepFormatting && (html || token)) callbacks.notice('clipboard');
     },
     copy(event: ClipboardEvent) {
       if (!eligible(event)) return;
@@ -177,6 +183,10 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
         if (rich) event.clipboardData.setData('text/html',clipboardHTML(rich));
         event.clipboardData.setData('text/plain',text);
       } catch {callbacks.notice('clipboard');}
+      try {
+        const token = callbacks.listClipboard?.copy(range, text);
+        if (token) event.clipboardData.setData(localListType, token);
+      } catch { /* Standard clipboard formats remain available. */ }
     },
     cut(event: ClipboardEvent) {
       if (!eligible(event)) return;

@@ -188,8 +188,13 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 				continue
 			}
 			for _, run := range block.Paragraph.Runs {
-				if run.Object != nil && run.Object.RepeatSection != nil {
-					repeat := run.Object.RepeatSection
+				if run.Object == nil {
+					continue
+				}
+				if run.Object.Kind == "math" {
+					run.Object.DeleteEditable = false
+				}
+				if repeat := run.Object.RepeatSection; repeat != nil {
 					repeat.Editable, repeat.StructuralEditable = false, false
 				}
 			}
@@ -240,7 +245,9 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 			}
 		}
 	}
-	return Snapshot{Protection: s.pkg.protection, Lists: listCatalog(numbering), Comments: s.pkg.projectComments(root, blocks), TrackedChanges: root.has("ins") || root.has("del") || root.has("moveFrom") || root.has("moveTo") || root.has("rPrChange") || root.has("pPrChange"), Bookmarks: bookmarks, EvenAndOddHeaders: parity, DefaultTabStop: defaultTabStop, Sections: sections, Styles: s.pkg.styleCatalog(), History: history, ID: s.id, Name: filepath.Base(s.path), Revision: s.revision, Sequence: s.sequence, Blocks: blocks, Page: pageLayout(root.child("body")), Warnings: warnings}, nil
+	lists := listCatalog(numbering)
+	omitUnsupportedListTabPreview(lists, settings)
+	return Snapshot{Protection: s.pkg.protection, Lists: lists, Comments: s.pkg.projectComments(root, blocks), TrackedChanges: root.has("ins") || root.has("del") || root.has("moveFrom") || root.has("moveTo") || root.has("rPrChange") || root.has("pPrChange"), Bookmarks: bookmarks, EvenAndOddHeaders: parity, DefaultTabStop: defaultTabStop, Sections: sections, Styles: s.pkg.styleCatalog(), History: history, ID: s.id, Name: filepath.Base(s.path), Revision: s.revision, Sequence: s.sequence, Blocks: blocks, Page: pageLayout(root.child("body")), Warnings: warnings}, nil
 }
 
 type replacement struct {
@@ -587,6 +594,17 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 				return nil, err
 			}
 			edit, err := s.pkg.insertSmartArt(t.paragraph, op.SmartArtInsert.Labels, id, parts)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, edit)
+			continue
+		}
+		if op.Type == "delete_smartart" {
+			if len(input.Operations) != 1 || !reflect.DeepEqual(op, Operation{Type: op.Type, TargetID: op.TargetID}) {
+				return nil, fmt.Errorf("DOCX SmartArt placement deletion requires a standalone operation")
+			}
+			edit, err := s.pkg.deleteSmartArtPlacement(targets[op.TargetID])
 			if err != nil {
 				return nil, err
 			}

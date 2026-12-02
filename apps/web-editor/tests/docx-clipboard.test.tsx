@@ -65,6 +65,43 @@ it('keeps prefix and suffix source formatting separate from pasted character sty
  expect(runs).toEqual([{sourceId:'r',text:'prefix '},{sourceId:'r',text:'new',style:{bold:false,italic:true,color:'#112233'}},{sourceId:'r',text:'suffix'}]);
 });
 
+it('copies whole local list trees without inheriting the destination style or reusing the source identity', () => {
+ const rows = [
+  {text:'plain target'}, {text:'root',id:4,level:0}, {text:'child',id:4,level:1}, {text:'next root',id:4,level:0},
+  {text:'other list',id:8,level:0}, {text:'protected'}, {text:'different group'},
+ ];
+ const level = (level:number) => ({level,kind:'decimal',text:level===0?'%1.':'%1.%2.',start:1});
+ const snapshot:Snapshot = {id:'s',name:'x.docx',revision:1,sequence:0,warnings:[],lists:[
+  {id:4,levels:[level(0),level(1)]},{id:8,levels:[level(0)]},
+ ],blocks:rows.map((row,index)=>({id:`p${index}`,type:'paragraph',paragraph:{
+  id:`p${index}`,structureEditable:index!==5,styleId:row.id?'ListStyle':undefined,
+  list:row.id?{id:row.id,level:row.level}:undefined,
+  runs:[{id:`r${index}`,text:row.text,editable:index!==5,bold:index===2,italic:false}],
+ }}))};
+ const draft = new StructureDraft(snapshot);
+ const caret = (index:number,offset=0) => ({anchor:{runId:`r${index}`,offset},focus:{runId:`r${index}`,offset}});
+ const selected = {anchor:{runId:'r2',offset:5},focus:{runId:'r1',offset:0}};
+ expect(draft.copyLocalList({anchor:{runId:'r1',offset:0},focus:{runId:'r1',offset:4}},'root')).toBeUndefined();
+ const text = draft.selectedText(selected)!;
+ const token = draft.copyLocalList(selected,text)!;
+ expect(token).toBeTruthy();
+ expect(draft.pasteLocalList(caret(3),token,text)).toBeUndefined();
+ expect(draft.pasteLocalList(caret(6),token,text)).toBeUndefined();
+ expect(draft.pasteLocalList(caret(0,1),token,text)).toBeUndefined();
+ expect(draft.pasteLocalList(caret(0),token,'other text')).toBeUndefined();
+ expect(new StructureDraft(snapshot).pasteLocalList(caret(0),token,text)).toBeUndefined();
+ expect(draft.pasteLocalList(caret(0),token,text)).toBeTruthy();
+ const plan = draft.operations()[0]!.paragraphs;
+ expect(plan.slice(0,5).map(p=>[p.sourceId,p.newIdentity??false])).toEqual([
+  ['p1',true],['p2',true],['p0',false],['p1',false],['p2',false],
+ ]);
+ expect(draft.snapshot().blocks.slice(0,5).map(block=>block.type==='paragraph'&&[
+  block.paragraph.styleId,block.paragraph.list?.level,block.paragraph.listLabel,
+ ])).toEqual([
+  ['ListStyle',0,'1.'], ['ListStyle',1,'1.1.'], [undefined,undefined,undefined], ['ListStyle',0,'2.'], ['ListStyle',1,'2.1.'],
+ ]);
+});
+
 it('scopes text-only paste to one active keyboard shortcut', () => {
  const root=document.createElement('div');
  root.innerHTML='<span data-docx-run="r">start</span>';
