@@ -111,6 +111,37 @@ it('restores a reverse selection through multiple committed splits at separate p
   expect(restoreSplitHistorySelection(protectedSplit,undone,backward)).toBeUndefined();
 });
 
+it('keeps backward selection across a committed split inside the same table cell', () => {
+  const paragraph = (id:string, text:string, anchor?:string) => {
+    const entry = block(id,text,anchor);
+    if (entry.type !== 'paragraph') throw new Error('expected paragraph fixture');
+    return entry.paragraph;
+  };
+  const neighbor = paragraph('neighbor','Unchanged neighbor','00000008');
+  const joinedTable: Snapshot['blocks'][number] = {type:'table',id:'table',rows:[{height:380,cells:[
+    {id:'a',paragraphs:[paragraph('joined','A😀BC한글')]}, {id:'b',paragraphs:[neighbor]},
+  ]}]};
+  const splitTable = {...joinedTable,rows:[{height:380,cells:[
+    {id:'a-next',paragraphs:[paragraph('left','A😀'),paragraph('right','BC한글','00000009')]},
+    {id:'b-next',paragraphs:[neighbor]},
+  ]}]};
+  const split = {...original,revision:2,blocks:[original.blocks[0]!,splitTable]};
+  const joined = {...split,revision:3,blocks:[original.blocks[0]!,joinedTable]};
+  const selected = {anchor:{runId:'right-r',offset:3},focus:{runId:'left-r',offset:1}};
+  const recovered = {anchor:{runId:'joined-r',offset:6},focus:{runId:'joined-r',offset:1}};
+  expect(restoreSplitHistorySelection(split,joined,selected)).toEqual(recovered);
+  expect(restoreSplitHistorySelection(joined,{...split,revision:4},recovered)).toEqual(selected);
+  const [a,b] = joinedTable.rows[0]!.cells;
+  const rejects = [
+    {...joinedTable,rows:[{height:390,cells:[a!,b!]}]},
+    {...joinedTable,rows:[{height:380,cells:[b!,a!]}]},
+    {...joinedTable,rows:[{height:380,cells:[a!,{id:'b',paragraphs:[paragraph('changed','Unexpected','00000008')]}]}]},
+  ];
+  for (const table of rejects) {
+    expect(restoreSplitHistorySelection(split,{...joined,blocks:[original.blocks[0]!,table]},selected)).toBeUndefined();
+  }
+});
+
 it('follows intact AI review text through a move and removes the link after a split or merge', () => {
   const after: Snapshot = {...original, revision:2, blocks:[
     original.blocks[0]!, block('b2','Original plus changed tail','00000002'),
