@@ -150,7 +150,7 @@ export const snapshotSchema = z.object({
   lists:z.array(listInfoSchema).max(500).optional(),
   trackedChanges:z.boolean().optional(),
   comments:z.array(z.object({id:z.string(),author:z.string(),date:z.string().optional(),text:z.string(),paragraphId:z.string().optional(),locationUnavailable:z.enum(['missing_reference','ambiguous_markers','unsupported_story','invalid_range']).optional(),parentId:z.string().optional(),resolved:z.boolean().optional(),resolutionEditable:z.boolean().optional()})).max(100).optional(),
-  bookmarks:z.array(z.object({figure:z.boolean().optional(),table:z.boolean().optional(),name:bookmarkName,paragraphId:z.string(),renameEditable:z.boolean().optional(),textReference:z.boolean().optional(),numberReference:z.boolean().optional()})).max(500).optional(),
+  bookmarks:z.array(z.object({figure:z.boolean().optional(),table:z.boolean().optional(),name:bookmarkName,paragraphId:z.string(),renameEditable:z.boolean().optional(),textReference:z.boolean().optional(),pageReference:z.boolean().optional(),numberReference:z.boolean().optional()})).max(500).optional(),
   evenAndOddHeaders: z.boolean().optional(),
   defaultTabStop: z.number().int().min(1).max(32767).optional(),
  sections:z.array(sectionSchema).max(128).optional(),

@@ -1374,8 +1374,9 @@ Writer 26.8은 시험 파일을 다시 저장할 때 참조 명령을 합치고 
 [Word 상호 참조](https://support.microsoft.com/en-us/word/create-a-cross-reference)와
 [필드 결과 서식](https://support.microsoft.com/en-us/word/format-field-results)을 참고하세요.
 
-같은 메뉴의 `쪽 번호 상호 참조 삽입`에서 평문 북마크를 선택하면 Word PAGEREF
-필드를 추가합니다. HTTP·MCP는 문단 ID에
+같은 메뉴의 `쪽 번호 상호 참조 삽입`은 평문 범위 북마크와 본문 한 위치를
+표시하는 점 북마크를 대상으로 Word PAGEREF 필드를 추가합니다. 위치만 표시하는
+북마크는 텍스트·목록 번호 참조의 범위 조건을 충족하지 않습니다. HTTP·MCP는 문단 ID에
 `reference: { action: "insert_bookmark_page_ref", bookmark }`를 적용합니다.
 브라우저에서 미계산 상태를 확인하고 대상 문단으로 이동할 수 있습니다. Word에서
 필드를 업데이트하면 조판된 쪽 번호가 표시됩니다. 북마크 이름을 바꾸면

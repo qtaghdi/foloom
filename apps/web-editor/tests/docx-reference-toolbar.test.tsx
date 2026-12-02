@@ -41,3 +41,30 @@ it('describes cached page numbers for each list update action', () => {
     host.remove();
   }
 });
+
+it('offers point bookmarks for page references and leaves them out of text references', () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const onApply = vi.fn(() => true);
+  const dispose = render(() => <DocumentReferenceToolbar
+    target={{ id: 'source', runs: [] }} figures={[]} tables={[]} links={[]} notes={[]} referenceLists={[]}
+    dateFields={[]} pendingReferences={[]} bookmarks={[
+      { name: 'Point', paragraphId: 'target', pageReference: true },
+      { name: 'Text', paragraphId: 'range', textReference: true },
+    ]} pending={false} disabled={false} onApply={onApply}
+  />, host);
+  try {
+    const action = host.querySelector<HTMLSelectElement>('[aria-label="참조 작업"]')!;
+    const choices = () => [...host.querySelector<HTMLSelectElement>('[aria-label="상호 참조할 북마크"]')!.options]
+      .map(option => option.value);
+    action.value = 'reference';
+    action.dispatchEvent(new Event('change'));
+    expect(choices()).toEqual(['Text']);
+    action.value = 'pageReference';
+    action.dispatchEvent(new Event('change'));
+    expect(choices()).toEqual(['Point', 'Text']);
+  } finally {
+    dispose();
+    host.remove();
+  }
+});
