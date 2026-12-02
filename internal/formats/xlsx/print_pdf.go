@@ -6,27 +6,19 @@ import (
 	"context"
 	"encoding/xml"
 	"errors"
-	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/qtaghdi/foloom/internal/localoffice"
 	"github.com/xuri/excelize/v2"
 )
 
-const MaxPrintPDFBytes = 32 << 20
-
 var (
 	ErrPrintUnsupported = errors.New("XLSX print settings or contents need manual review in a spreadsheet app")
-	ErrPrintUnavailable = errors.New("LibreOffice Calc is required to export XLSX as PDF")
-	ErrPrintBusy        = errors.New("another XLSX PDF export is in progress")
-	printSlot           = make(chan struct{}, 1)
-	printFunction       = regexp.MustCompile(`(?i)([a-z_][a-z0-9_.]*)\s*\(`)
+	printFunction       = regexp.MustCompile(`(?i)([\p{L}_][\p{L}\p{N}_.]*)\s*\(`)
 )
 
 type PrintSheet struct {
@@ -55,20 +47,15 @@ func InspectPrintPlan(content []byte) (PrintPlan, error) {
 	if err != nil {
 		return plan, err
 	}
-	if hasAdvancedExternalData(archive) {
+	if hasAdvancedExternalData(archive) || localoffice.ValidateStaticPackage(archive) != nil {
 		return plan, ErrPrintUnsupported
 	}
 	for _, part := range archive.File {
 		name := strings.ToLower(part.Name)
-		switch {
-		case strings.HasPrefix(name, "xl/drawings/"), strings.HasPrefix(name, "xl/charts/"):
+		if strings.HasPrefix(name, "xl/drawings/") || strings.HasPrefix(name, "xl/charts/") {
 			plan.HasDrawings = true
-		case strings.HasPrefix(name, "xl/externallinks/"), strings.HasPrefix(name, "xl/embeddings/"),
-			strings.HasPrefix(name, "xl/activex/"), strings.HasPrefix(name, "xl/webextensions/"),
-			strings.HasPrefix(name, "xl/macrosheets/"), strings.Contains(name, "vbaproject"):
-			return plan, ErrPrintUnsupported
 		}
-		if strings.HasSuffix(name, ".rels") || (strings.HasPrefix(name, "xl/") && strings.HasSuffix(name, ".xml")) {
+		if strings.HasPrefix(name, "xl/") && strings.HasSuffix(name, ".xml") {
 			if err := inspectPrintXML(part, &plan); err != nil {
 				return plan, err
 			}
@@ -141,26 +128,6 @@ func inspectPrintXML(part *zip.File, plan *PrintPlan) error {
 		if !ok {
 			continue
 		}
-		if start.Name.Local == "Relationship" {
-			for _, attribute := range start.Attr {
-				value := strings.ToLower(attribute.Value)
-				switch attribute.Name.Local {
-				case "TargetMode":
-					if value != "" && value != "internal" {
-						return ErrPrintUnsupported
-					}
-				case "Target":
-					if strings.Contains(value, ":") || strings.HasPrefix(value, "//") || strings.Contains(value, `\`) {
-						return ErrPrintUnsupported
-					}
-				case "Type":
-					if strings.HasSuffix(value, "/oleobject") || strings.HasSuffix(value, "/control") || strings.HasSuffix(value, "/vbaproject") ||
-						strings.HasSuffix(value, "/externallink") || strings.HasSuffix(value, "/webextension") {
-						return ErrPrintUnsupported
-					}
-				}
-			}
-		}
 		switch start.Name.Local {
 		case "f", "formula", "formula1", "formula2", "definedName":
 			var formula string
@@ -191,12 +158,6 @@ func localPrintFormula(formula string) bool {
 // RenderPrintPDF renders the exact committed workbook in a private copy.
 // The caller publishes or downloads the separate result after success.
 func RenderPrintPDF(ctx context.Context, content []byte) ([]byte, error) {
-	select {
-	case printSlot <- struct{}{}:
-		defer func() { <-printSlot }()
-	default:
-		return nil, ErrPrintBusy
-	}
 	plan, err := InspectPrintPlan(content)
 	if err != nil {
 		return nil, err
@@ -207,46 +168,7 @@ func RenderPrintPDF(ctx context.Context, content []byte) ([]byte, error) {
 			return nil, err
 		}
 	}
-	executable, err := localoffice.Executable()
-	if err != nil {
-		return nil, ErrPrintUnavailable
-	}
-	stage, err := os.MkdirTemp("", "foloom-xlsx-print-")
-	if err != nil {
-		return nil, err
-	}
-	defer os.RemoveAll(stage)
-	if err := localoffice.PrepareProfile(stage); err != nil {
-		return nil, err
-	}
-	source := filepath.Join(stage, "workbook.xlsx")
-	if err := os.WriteFile(source, content, 0o600); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	command := exec.CommandContext(ctx, executable, localoffice.ProfileArgument(stage),
-		"--headless", "--convert-to", "pdf:calc_pdf_Export", "--outdir", stage, source)
-	command.Dir = stage
-	if err := command.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("LibreOffice Calc PDF export failed: %w", err)
-	}
-	result, err := os.Open(filepath.Join(stage, "workbook.pdf"))
-	if err != nil {
-		return nil, errors.New("LibreOffice Calc did not produce a PDF")
-	}
-	defer result.Close()
-	pdf, err := io.ReadAll(io.LimitReader(result, MaxPrintPDFBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(pdf) > MaxPrintPDFBytes || !bytes.HasPrefix(pdf, []byte("%PDF-")) || !bytes.HasSuffix(bytes.TrimSpace(pdf), []byte("%%EOF")) {
-		return nil, errors.New("LibreOffice Calc returned an invalid or oversized PDF")
-	}
-	return pdf, nil
+	return localoffice.RenderPDF(ctx, content, ".xlsx", "calc_pdf_Export")
 }
 
 // ExportPrintPDF publishes a complete PDF to a new local path, without opening
@@ -266,17 +188,5 @@ func ExportPrintPDF(ctx context.Context, source, destination string) error {
 	if err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(destination), ".foloom-xlsx-pdf-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(file.Name())
-	_, writeErr := file.Write(pdf)
-	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return os.Link(file.Name(), destination)
+	return localoffice.PublishPDF(ctx, destination, pdf)
 }

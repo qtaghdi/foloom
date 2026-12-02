@@ -1,5 +1,5 @@
 import { FileActions } from './file-actions';
-import { WorkbookPrint } from './workbook-print';
+import { OfficePrint } from './office-print';
 import type { DocumentCheckpoint } from '../transport/document-files';
 import type { DownloadedFile } from '../transport/document-files';
 import { t, localizeMessage, source } from '../i18n';
@@ -22,7 +22,7 @@ export function WorkbookShell(props: { view: AppView; print?: () => DocumentChec
         message={state().externalDataReadOnly && ['ready', 'success'].includes(state().status) ? t('workbookReadOnly') : state().message} status={state().status} onActivity={props.view.activity.toggle} activityOpen={props.view.activity.open()}
         actions={<>
           <Show when={props.save}>{(save) => <FileActions saveID="save-workbook" saveDisabled={Boolean(state().externalDataReadOnly)} disabled={!state().revision || Boolean(state().fileBusy) || ['conflict', 'recovery'].includes(state().status)} downloadAvailable={Boolean(props.download)} onSave={save()} onDownload={async () => props.download?.()}/>}</Show>
-          <Show when={props.print}>{(print) => <WorkbookPrint checkpoint={print()} disabled={Boolean(state().fileBusy) || ['pending', 'conflict', 'recovery'].includes(state().status)}/>}</Show>
+          <Show when={props.print}>{(print) => <OfficePrint format="xlsx" checkpoint={print()} disabled={Boolean(state().fileBusy) || ['pending', 'conflict', 'recovery'].includes(state().status)}/>}</Show>
           <Show when={props.validation}>{(actions) => <WorkbookValidation actions={actions()} disabled={!state().revision || Boolean(state().externalDataReadOnly) || ['pending', 'conflict', 'recovery'].includes(state().status)}/>}</Show>
           <Show when={props.search}>{(search) => <DocumentSearch version={`${state().name}:${state().revision}:${state().status}`} search={search()} hint={t('searchSavedValuesAcrossAllSheetsIgnoringCase')}/>}</Show>
           <Show when={state().presence}><span id="ai-presence" class="max-w-40 truncate text-xs text-teal-800 max-sm:sr-only" role="status" aria-live="polite">{state().presence}</span></Show>

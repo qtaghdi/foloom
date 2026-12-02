@@ -3,19 +3,20 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"strconv"
 
+	"github.com/qtaghdi/foloom/internal/formats/pptx"
 	"github.com/qtaghdi/foloom/internal/formats/xlsx"
+	"github.com/qtaghdi/foloom/internal/localoffice"
 )
 
-func (s *Server) printXLSX(w http.ResponseWriter, r *http.Request) {
+func (s *Server) printOfficePDF(w http.ResponseWriter, r *http.Request) {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
-		writeError(w, http.StatusForbidden, errors.New("XLSX printing is available on the local computer only"))
+		writeError(w, http.StatusForbidden, errors.New("Office PDF export is available on the local computer only"))
 		return
 	}
 	defer r.Body.Close()
@@ -32,8 +33,13 @@ func (s *Server) printXLSX(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err)
 		return
 	}
-	if kind != "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" {
-		writeError(w, http.StatusBadRequest, errors.New("select an XLSX workbook"))
+	presentation := r.URL.Path == "/api/pptx/print-pdf"
+	wantKind := "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+	if presentation {
+		wantKind = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+	}
+	if kind != wantKind {
+		writeError(w, http.StatusBadRequest, errors.New("select a document of the requested format"))
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -48,14 +54,19 @@ func (s *Server) printXLSX(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, plan)
 		return
 	}
-	result, err := xlsx.RenderPrintPDF(r.Context(), content)
+	var result []byte
+	if presentation {
+		result, err = pptx.RenderPrintPDF(r.Context(), content)
+	} else {
+		result, err = xlsx.RenderPrintPDF(r.Context(), content)
+	}
 	switch {
-	case errors.Is(err, xlsx.ErrPrintUnsupported):
+	case errors.Is(err, xlsx.ErrPrintUnsupported), errors.Is(err, localoffice.ErrUnsafe):
 		writeError(w, http.StatusUnprocessableEntity, err)
-	case errors.Is(err, xlsx.ErrPrintUnavailable), errors.Is(err, xlsx.ErrPrintBusy):
+	case errors.Is(err, localoffice.ErrUnavailable), errors.Is(err, localoffice.ErrBusy):
 		writeError(w, http.StatusServiceUnavailable, err)
 	case err != nil:
-		writeError(w, http.StatusBadGateway, fmt.Errorf("XLSX PDF conversion did not finish"))
+		writeError(w, http.StatusBadGateway, errors.New("PDF conversion did not finish"))
 	default:
 		w.Header().Set("Content-Type", "application/pdf")
 		w.Header().Set("Content-Length", strconv.Itoa(len(result)))

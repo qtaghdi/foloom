@@ -3,6 +3,7 @@ import { render } from 'solid-js/web';
 import { z } from 'zod';
 import { downloadSavedDocument, startBrowserDownload } from '../transport/document-files';
 import { connectWorkspaceBridge, publishEditorState } from '../ui/workspace-bridge';
+import { OfficePrint } from '../ui/office-print';
 import { EditorHeader, buttonClass as button, primaryButtonClass as primary } from '../ui/editor-chrome';
 import { initializeI18n, source, t } from '../i18n';
 import { AddSlideObject, EditSlideObject, type AuthoringAction } from './object-authoring';
@@ -274,6 +275,7 @@ function PresentationEditor() {
           <button type="button" class={button} disabled={busy() || !documentID} onClick={() => void refresh()}>{t('presentationRefresh')}</button>
           <button type="button" class={primary} disabled={!dirty() || busy() || snapshot()?.readOnly} onClick={() => void save()}>{t('presentationSave')}</button>
           <button type="button" class={button} disabled={!snapshot() || dirty() || busy()} onClick={() => void download()}>{t('presentationDownload')}</button>
+          <OfficePrint format="pptx" checkpoint={snapshot} disabled={dirty() || busy()} />
         </>}/>
       <Show when={error()}><p role="alert" class="bg-red-50 p-3 text-sm text-red-900">{error()}</p></Show>
       <Show when={snapshot()}>{deck => (
