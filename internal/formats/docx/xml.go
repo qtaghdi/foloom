@@ -681,8 +681,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		return controlRangesValid && !controlRanges[child]
 	}
+	var tocBookmarks *bookmarkIndex
 	for index, child := range body.children {
 		tocCache := writerTOCCache(child)
+		paginatedTOC := linkedPaginatedTOC(child)
 		switch {
 		case child.is("p"):
 			p := paragraph(child, true, false, "replace_run_text")
@@ -758,12 +760,26 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				block.Rows = append(block.Rows, r)
 			}
 			blocks = append(blocks, block)
-		case tocCache != nil:
+		case tocCache != nil || paginatedTOC != nil:
+			var text string
 			editable := canEditBlockControl(child) && !protected[child]
-			object := &ObjectInfo{Kind: "toc", Text: reviewText(textContent(tocCache), 1024), Editable: editable}
+			if paginatedTOC == nil {
+				text = textContent(tocCache)
+			} else {
+				text = paginatedTOC.text()
+				if editable {
+					if tocBookmarks == nil {
+						index := readBookmarks(root)
+						tocBookmarks = &index
+					}
+					_, err := paginatedTOC.updates(tocBookmarks)
+					editable = err == nil
+				}
+			}
+			object := &ObjectInfo{Kind: "toc", Text: reviewText(text, 1024), Editable: editable}
 			block := Paragraph{ID: id(), Runs: []Run{{ID: id(), Text: object.Text, Object: object}}}
 			if editable {
-				targets[block.Runs[0].ID] = target{node: child, paragraph: tocCache.parent, kind: "toc"}
+				targets[block.Runs[0].ID] = target{node: child, kind: "toc"}
 			}
 			blocks = append(blocks, Block{ID: block.ID, Type: "paragraph", Paragraph: &block})
 		case isRepeatSection(child):
