@@ -1542,6 +1542,17 @@ Chrome에서 저장·재열기하고 MCP로도 같은 크기를 적용했습니�
 250×60 pt를 재저장한 뒤 문서의 고정 크기와 상자 안팎 텍스트가 유지됐습니다.
 Writer에서 두 대체 표현을 만든 경우 다시 연 문서에서 크기 편집은 보호합니다.
 
+지원하는 상자만 들어 있는 본문 문단은 **텍스트 상자 위로 이동** 또는
+**텍스트 상자 아래로 이동**으로 인접한 일반 문단과 순서를 바꿀 수 있습니다.
+본문 텍스트와 상자가 한 문단에 있으면 **선택한 텍스트 상자 제거**로 상자만
+지울 수 있습니다. HTTP·MCP는 현재 run ID에 `move_shape_up`,
+`move_shape_down` 또는 `delete_textbox` 한 건을 받습니다. 응답의
+`moveShapeUp`, `moveShapeDown`, `deleteEditable`에서 허용 동작을
+확인합니다. 보호 범위나 관계가 연결된 상자에는 이 동작을 제공하지 않습니다.
+Chrome과 MCP에서 이동·제거·실행 취소를 확인했습니다. Writer 재저장 뒤에도
+문단 순서와 상자 제거 상태가 유지됐습니다.
+
+
 [Word 텍스트 상자 구조](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/9ef316cc-3b39-4765-89ac-f8524fab383b)를 사용합니다.
 
 삽입의 `콘텐츠 컨트롤 편집`에서 새 내용을 입력해 편집 가능한 일반 본문 문단

@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
 import { t } from '../i18n';
-import type { ObjectTextOperation, Paragraph, Snapshot } from './contracts';
+import type { ObjectTextOperation, Paragraph, ShapeOperation, Snapshot } from './contracts';
 import { utf8Length, validChartValue } from './validation';
 import { DocumentChartForm } from './document-chart-form';
 
@@ -17,7 +17,7 @@ export function DocumentObjectTextToolbar(props:{
   kind:'control'|'textbox'|'chart';
   pending:boolean;
   disabled:boolean;
-  onApply:(operation:ObjectTextOperation)=>boolean;
+  onApply:(operation:ObjectTextOperation|Extract<ShapeOperation,{type:'move_shape_up'|'move_shape_down'}>)=>boolean;
 }) {
   const [id,setID]=createSignal(''),[error,setError]=createSignal('');
   const [point,setPoint]=createSignal(0),[series,setSeries]=createSignal(0);
@@ -198,6 +198,23 @@ export function DocumentObjectTextToolbar(props:{
               <span class="basis-full text-slate-600">{t('docxTextBoxFixedSizeHint')}</span>
             </form>
           }</Show>
+          <Show when={props.kind==='textbox'&&(run.object?.moveShapeUp||run.object?.moveShapeDown)}>
+            <For each={([
+              {type:'move_shape_up',enabled:run.object?.moveShapeUp,label:'docxTextBoxMoveUp'},
+              {type:'move_shape_down',enabled:run.object?.moveShapeDown,label:'docxTextBoxMoveDown'},
+            ] as const)}>{action=>
+              <button type="button" class={buttonClass} disabled={disabled()||!action.enabled} onClick={()=>{
+                const accepted=props.onApply({type:action.type,targetId:run.id});
+                setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+              }}>{t(action.label)}</button>
+            }</For>
+          </Show>
+          <Show when={props.kind==='textbox'&&run.object?.deleteEditable}>
+            <button type="button" class={buttonClass} disabled={disabled()} onClick={()=>{
+              const accepted=props.onApply({type:'delete_textbox',targetId:run.id});
+              setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+            }}>{t('docxTextBoxDelete')}</button>
+          </Show>
           <Show when={run.object?.chartFrame}>{frame=>
             <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
               event.preventDefault();

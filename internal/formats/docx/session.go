@@ -166,7 +166,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	projectLineDeletes(blocks, targetsByID, settings, settingsErr)
-	projectTextBoxSizes(blocks, targetsByID, s.pkg.document, settings, settingsErr)
+	projectTextBoxEdits(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectShapeMoves(blocks, targetsByID, settings, settingsErr)
 	for _, kind := range []string{"footnote", "endnote"} {
 		if root.has(kind + "Reference") {
@@ -360,17 +360,26 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.TextBoxSize != nil && op.Type != "resize_textbox" {
 			return nil, fmt.Errorf("unexpected DOCX text-box size")
 		}
-		if op.Type == "resize_textbox" {
-			if len(input.Operations) != 1 || op.TextBoxSize == nil || op.Text != "" || op.ExpectedText != "" ||
+		if op.Type == "resize_textbox" || op.Type == "delete_textbox" {
+			if len(input.Operations) != 1 || op.Type == "resize_textbox" && op.TextBoxSize == nil || op.Text != "" || op.ExpectedText != "" ||
 				op.EndTargetID != "" || op.Paragraphs != nil || op.Image != nil || op.Reference != nil ||
 				op.Comment != nil || op.Math != nil || op.ListDefinition != nil || op.Table != nil ||
 				op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.DefaultTabStop != nil || op.ListStart != nil || op.Alignment != "" ||
 				op.Bold != nil || op.ChartInsert != nil || op.ChartWidthEMU != nil || op.ChartValue != nil ||
 				op.RectangleSize != nil || op.RectangleColors != nil {
-				return nil, fmt.Errorf("invalid DOCX text-box resize fields")
+				return nil, fmt.Errorf("invalid DOCX text-box operation fields")
 			}
-			updated, err := resizeTextBox(targets[op.TargetID], s.pkg.document, *op.TextBoxSize)
+			t := targets[op.TargetID]
+			if op.Type == "delete_textbox" {
+				edit, err := deleteTextBox(t, s.pkg.document)
+				if err != nil {
+					return nil, err
+				}
+				edits = append(edits, edit)
+				continue
+			}
+			updated, err := resizeTextBox(t, s.pkg.document, *op.TextBoxSize)
 			if err != nil {
 				return nil, err
 			}

@@ -106,7 +106,7 @@ func inlineTextBoxSizeNodes(t target, data []byte) *textBoxSizeTarget {
 	return &textBoxSizeTarget{size: TextBoxSizeEdit{WidthEMU: *width, HeightEMU: *height}, outer: outer, inner: inner, autoFit: autoFit}
 }
 
-func projectTextBoxSizes(blocks []Block, targets map[string]target, data []byte, settings *node, settingsErr error) {
+func projectTextBoxEdits(blocks []Block, targets map[string]target, data []byte, settings *node, settingsErr error) {
 	if !allowControlEditsInSettings(settings, settingsErr) {
 		return
 	}
@@ -129,6 +129,7 @@ func projectTextBoxSizes(blocks []Block, targets map[string]target, data []byte,
 			if valid && !ranges[t.paragraph] {
 				if info := inlineTextBoxSizeNodes(t, data); info != nil {
 					run.Object.TextBoxSize = &info.size
+					run.Object.DeleteEditable = canRemoveTextBoxRun(t.node, data)
 				}
 			}
 		}

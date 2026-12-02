@@ -443,7 +443,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					if allowed && !protected[r] && p.parent == body && !boxesLinked {
 						if nodes, text := plainTextBoxStories(stories, root.source); len(nodes) != 0 {
 							run.Object.Text, run.Object.Editable = text, true
-							targets[run.ID] = target{node: r, paragraph: p, text: text, kind: "update_textbox_text", textStories: nodes}
+							targets[run.ID] = target{node: r, run: r, paragraph: p, text: text, kind: "update_textbox_text", textStories: nodes}
 						}
 					}
 				}
