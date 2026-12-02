@@ -19,6 +19,22 @@ export function restoreAnchoredPoint(previous: Snapshot, next: Snapshot, point: 
   if (targets.length!==1) return null;
   const target=targets[0]!.paragraph;
   const index=source.runs.findIndex(run=>run.id===point.runId);
+  const sourceRun=source.runs[index]!;
+  const changedBoundaries=source.runs.length!==target.runs.length||
+    source.runs.some((run,i)=>run.text.length!==target.runs[i]?.text.length);
+  if (changedBoundaries&&source.runs.every(run=>run.editable)&&target.runs.every(run=>run.editable)&&
+    source.runs.map(run=>run.text).join('')===target.runs.map(run=>run.text).join('')) {
+    // Formatting can split or combine runs without moving the selected text.
+    // Keep the original side of a boundary when the new runs still share it.
+    let remaining=source.runs.slice(0,index).reduce((offset,run)=>offset+run.text.length,Math.min(point.offset,sourceRun.text.length));
+    const preferStart=point.offset===0&&index>0;
+    for (const [i,run] of target.runs.entries()) {
+      if (remaining<run.text.length||remaining===run.text.length&&(!preferStart||i===target.runs.length-1)) {
+        return {runId:run.id,offset:remaining};
+      }
+      remaining-=run.text.length;
+    }
+  }
   const run=target.runs[Math.min(index,target.runs.length-1)];
   if (!run?.editable) return null;
   return {runId:run.id,offset:Math.min(point.offset,run.text.length)};

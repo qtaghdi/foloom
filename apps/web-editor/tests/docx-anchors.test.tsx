@@ -40,3 +40,19 @@ it('maps a stable anchor to editable text even if paragraph structure is protect
   ]};
   expect(restoreAnchoredPoint(original, after, {runId:'b-r', offset:2})).toEqual({runId:'b2-r', offset:2});
 });
+
+it('keeps both sides of a native run boundary and logical UTF-16 positions after reformatting', () => {
+  const withRuns=(parts:string[]):Snapshot=>{
+    const value=block('paragraph','','00000003');
+    if(value.type!=='paragraph')throw new Error('expected paragraph fixture');
+    return {...original,blocks:[{...value,paragraph:{...value.paragraph,runs:parts.map((text,i)=>({
+      id:'r'+i,text,editable:true,bold:false,italic:false,
+    }))}}]};
+  };
+  const before=withRuns(['A😀','BC','D']);
+  const after=withRuns(['A','😀','BC','D']);
+  expect(restoreAnchoredPoint(before,after,{runId:'r1',offset:1})).toEqual({runId:'r2',offset:1});
+  expect(restoreAnchoredPoint(before,after,{runId:'r0',offset:3})).toEqual({runId:'r1',offset:2});
+  expect(restoreAnchoredPoint(before,after,{runId:'r1',offset:0})).toEqual({runId:'r2',offset:0});
+  expect(restoreAnchoredPoint(after,withRuns(['A😀BC','D']),{runId:'r2',offset:1})).toEqual({runId:'r0',offset:4});
+});
