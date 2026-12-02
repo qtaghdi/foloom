@@ -21,6 +21,7 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | --- | --- |
 | [DOCX 일반 텍스트 상자 #298](https://github.com/qtaghdi/foloom/issues/298) | Chrome 390px과 MCP에서 250 × 60pt 고정 크기, 전용 문단 앞뒤 이동, 혼합 문단에서 상자만 삭제, 저장·재열기·실행 취소를 확인했습니다. Writer 재저장 뒤 고정 프레임, 대체 개체와 인접 본문을 확인했습니다. 그룹과 부동 상자 편집은 계속 추적합니다. |
 | [XLSX 규칙 표시 #361](https://github.com/qtaghdi/foloom/issues/361) | 겹치는 녹색·호박색 조건 규칙의 우선순위를 바꾸고 Chrome에서 같은 두 셀의 표시색이 바뀌는 것을 확인했습니다. 이 동작은 남아 있는 Excel 재저장 항목과 구분합니다. |
+| [XLSX 구조화 표 #364](https://github.com/qtaghdi/foloom/issues/364) | Chrome에서 저장한 헤더로 표를 만들고 겹치는 표를 거절했으며 실행 취소·다시 실행과 390px 대화상자를 확인했습니다. MCP에서 필터 없는 표도 만들었습니다. Calc 재저장 뒤 표의 범위·이름·열 머리글·자동 필터 part가 유지됐습니다. |
 | [PPTX 레이아웃 #373](https://github.com/qtaghdi/foloom/issues/373) | 등록된 레이아웃으로 장을 추가하고 같은 마스터 안에서 지원 기존 장의 레이아웃을 바꿨습니다. Impress에서 흰색·보라색 배경을 비교했습니다. 기존 장을 바꿀 때 관계의 대상 외 다른 패키지 부분은 유지됩니다. 마스터·테마 직접 편집은 계속 추적합니다. |
 | [PPTX 발표자 노트와 슬라이드 쇼 #374](https://github.com/qtaghdi/foloom/issues/374) | Chrome에서 노트를 수정한 뒤 발표자와 관객 창을 열고 양쪽에서 키보드로 진행했습니다. 관객 창에 노트가 나타나지 않았고 종료 뒤 포커스가 돌아왔습니다. 수정된 OOXML은 대상 노트 부분 하나뿐이며, Impress에서 재저장해 Foloom으로 다시 열었습니다. |
 
