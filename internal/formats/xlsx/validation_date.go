@@ -7,17 +7,15 @@ func (s *Session) uses1904DateSystem() bool {
 	return err == nil && properties.Date1904 != nil && *properties.Date1904
 }
 
-// A literal date rule compares stored serials in the workbook's date system.
-// Dates with a time of day use fractional serials. This read-only policy leaves
-// the native date definition intact and never evaluates a formula operand.
-func nativeLiteralDateValidation(operator, first, second string, allowBlank bool) *ValidationRule {
+// Compare date serials in the workbook's date system, including time fractions.
+// A bound can be a literal or a same-sheet absolute reference to a saved number.
+// The native date definition remains intact and no formula is evaluated.
+func nativeDateValidation(operator, first, second string, allowBlank bool) *ValidationRule {
 	first, second = strings.TrimPrefix(strings.TrimSpace(first), "="), strings.TrimPrefix(strings.TrimSpace(second), "=")
-	if strings.ContainsAny(first+second, "xXpP_") {
-		return nil
+	for _, bound := range []string{first, second} {
+		if strings.ContainsAny(bound, "xXpP_") && canonicalConditionalCell(bound) == "" {
+			return nil
+		}
 	}
-	rule := parseSupportedValidation("decimal", operator, first, second, allowBlank)
-	if rule == nil || rule.hasReferencedBounds() {
-		return nil
-	}
-	return rule
+	return parseSupportedValidation("decimal", operator, first, second, allowBlank)
 }
