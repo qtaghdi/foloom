@@ -27,6 +27,39 @@ MCP에서는 `open_docx`로 두 파일을 각각 연 뒤 `compare_docx`에 `orig
 범위를 담습니다. 저장되지 않은 초안은 원본 비교에 포함되지 않습니다.
 
 
+## 로컬 메일 머지
+
+`foloom merge-docx -preview /path/plan.json`으로 템플릿의 필드 이름, 데이터의 열 제목,
+유효한 매핑, 첫 행의 병합값과 누락·중복을 확인합니다. 매핑을 확정한 뒤
+`foloom merge-docx /path/plan.json`을 실행하면 아직 존재하지 않는 출력 폴더에
+`001.docx`, `002.docx`처럼 데이터 행마다 별도 사본을 만듭니다. 검증에 실패하면
+기존 파일을 덮어쓰지 않습니다. 입력 템플릿과 데이터 파일에도 쓰지 않습니다.
+미리보기는 첫 행의 실제 값을 표시하므로 개인정보가 있는 출력은 공유하지 마세요.
+
+```json
+{
+  "template": "/path/letter.docx",
+  "data": "/path/recipients.xlsx",
+  "sheet": "수신인",
+  "output": "/path/letters",
+  "mappings": [
+    {"field": "Full name", "column": "이름"},
+    {"field": "Address", "column": "주소"}
+  ]
+}
+```
+
+- CSV는 쉼표 구분 UTF-8이며 `sheet`를 생략합니다. XLSX는 `sheet`를 생략하면
+  첫 워크시트를 사용합니다. 두 형식 모두 첫 행이 제목이며 최대 100개 데이터 행과
+  64개 열을 지원합니다. XLSX는 저장된 서식·수식 결과만 읽으며 다시 계산하지 않습니다.
+- 외부 데이터가 연결되지 않은 DOCX 템플릿의 일반 본문·표 문단에서 단순 `MERGEFIELD`
+  및 같은 문단 안에 끝나는 일반 복합 `MERGEFIELD`를 지원합니다. 필드 결과의 서식을
+  새 텍스트에 유지하고 필드 코드는 제거합니다. 잠긴 템플릿, 연결된 데이터 원본,
+  머리글·바닥글 필드, 중첩 필드, `MERGEFORMAT` 외의 스위치는 지원하지 않습니다.
+- 메일 전송, 외부 주소록 연결, 브라우저·MCP에서의 실행은 제공하지 않습니다.
+  합성 CSV·XLSX에서 만든 사본을 Foloom에서 열었고, 두 사본을 LibreOffice Writer에서
+  재저장한 뒤 Foloom에서 다시 열었습니다. Microsoft Word 직접 검증은 남아 있습니다.
+
 ## 새 DOCX 문서
 
 열 파일이 없다면 `foloom -workspace`를 실행하고 터미널에 나온
