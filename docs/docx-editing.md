@@ -786,6 +786,10 @@ HTTP·MCP에서 `define_list`의 `listDefinition: { key, sourceId, level, start 
 단계를 생략하면 최상위 단계인 0을 사용합니다. 새 인스턴스는 복제한
 `abstractNum`으로 다른 목록과 카운터를 분리하고 지정한 단계에만 [Word의 시작값 재정의](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.startoverridenumberingvalue)를 씁니다.
 
+`기존 목록 이어쓰기`에서 목록과 수준을 함께 선택하면 선택한 문단을 해당
+번호 인스턴스에 이어 붙입니다. HTTP·MCP 문단 변경에서는 기존 `list.id`와
+`list.level`을 지정합니다. 기존 번호 정의와 다른 목록은 그대로 유지합니다.
+
 
 ## 문단 탭 위치와 문자
 

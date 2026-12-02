@@ -5,6 +5,7 @@ import { maxListStart } from './lists';
 
 const numberFormats={decimal:'1, 2, 3',upperRoman:'I, II, III',lowerRoman:'i, ii, iii',upperLetter:'A, B, C',lowerLetter:'a, b, c'} as const;
 type NumberFormat=keyof typeof numberFormats;
+const listFormats:Readonly<Record<string,string>>={...numberFormats,bullet:'글머리'};
 
 export function DocumentListToolbar(props:{
   paragraphs:Paragraph[]; lists:NonNullable<Snapshot['lists']>; disabled:boolean;
@@ -37,6 +38,12 @@ export function DocumentListToolbar(props:{
  });
  const available=()=>!props.disabled&&props.paragraphs.length>0;
  const canLevel=(delta:number)=>available()&&props.paragraphs.every(p=>p.list&&(p.list.id||p.list.key)&&(p.list.level??0)+delta>=0&&(p.list.level??0)+delta<=8);
+ const continueList=(select:HTMLSelectElement)=>{
+  const [id,level]=select.value.split(':').map(Number);
+  const source=props.lists.find(list=>list.id===id);
+  if(source?.levels.some(item=>item.level===level))props.onList({id,level});
+  select.value='';
+ };
  return <div role="group" aria-label="목록 서식" class="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-slate-200 bg-white px-4 py-1 text-xs">
   <button type="button" class={buttonClass} disabled={!available()} onClick={()=>props.onList({kind:'bullet'})}>새 글머리 목록</button>
   <button type="button" class={buttonClass} disabled={!available()} onClick={()=>props.onList({kind:format(),start:start(),compound:compound()})}>새 번호 목록</button>
@@ -58,8 +65,11 @@ export function DocumentListToolbar(props:{
       onChange={event=>setCompound(event.currentTarget.checked)}/>
     상위 번호 포함
   </label>
-  <select aria-label="기존 목록 이어쓰기" class="editor-select min-h-11 shrink-0 rounded px-2" disabled={!available()||!props.lists.length} value="" onChange={e=>{const id=Number(e.currentTarget.value);if(id>0)props.onList({id,level:0});e.currentTarget.value='';}}>
-    <option value="">기존 목록 이어쓰기</option><For each={props.lists}>{list=><option value={list.id}>목록 {list.id} ({list.levels[0]?.kind??'기존 서식'})</option>}</For>
+  <select aria-label="기존 목록 이어쓰기" class="editor-select min-h-11 shrink-0 rounded px-2" disabled={!available()||!props.lists.some(list=>list.levels.length)} value="" onChange={event=>continueList(event.currentTarget)}>
+    <option value="">기존 목록 이어쓰기</option>
+    <For each={props.lists.filter(list=>list.levels.length)}>{list=><optgroup label={`목록 ${list.id}`}>
+      <For each={list.levels}>{level=><option value={`${list.id}:${level.level}`}>목록 {list.id} · 수준 {level.level+1} ({listFormats[level.kind]??level.kind})</option>}</For>
+    </optgroup>}</For>
   </select>
   <Show when={restartSource()}>{source=><div role="group" aria-label="기존 목록 번호 다시 시작" class="flex shrink-0 items-center gap-2 border-l border-slate-200 pl-2">
     <label class="flex items-center gap-1">다시 시작할 번호

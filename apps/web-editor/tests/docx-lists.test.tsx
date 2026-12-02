@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { render } from 'solid-js/web';
 import { DocumentController } from '../src/docx/controller';
+import { DocumentListToolbar } from '../src/docx/document-list-toolbar';
 import { StructureDraft } from '../src/docx/structure-draft';
 import { snapshotSchema, type Snapshot } from '../src/docx/contracts';
 import { previewLists } from '../src/docx/lists';
@@ -61,6 +63,29 @@ it('continues existing numbering through table cells and leaves unsupported form
  const result=previewLists(numbered);
  expect(result.blocks[0]?.type==='paragraph'&&result.blocks[0].paragraph.listLabel).toBe('2.');
  expect(result.blocks[1]?.type==='table'&&result.blocks[1].rows[0]?.cells[0]?.paragraphs[0]?.listLabel).toBe('3.');
+});
+
+it('continues a chosen existing list at its selected numbering level', () => {
+  const paragraph = base.blocks[0];
+  if (paragraph?.type !== 'paragraph') throw new Error('missing fixture paragraph');
+  const apply = vi.fn();
+  const container = document.createElement('div');
+  const dispose = render(() => <DocumentListToolbar paragraphs={[paragraph.paragraph]} lists={[{
+    id: 7, levels: [
+      {level: 0, kind: 'decimal', text: '%1.', start: 1},
+      {level: 1, kind: 'decimal', text: '%1.%2.', start: 1},
+    ],
+  }]} disabled={false} onList={apply} onLevel={() => {}} onCompoundRestart={() => {}} />, container);
+  try {
+    const picker = container.querySelector<HTMLSelectElement>('select[aria-label="기존 목록 이어쓰기"]')!;
+    expect(Array.from(picker.options, option => option.value)).toEqual(['', '7:0', '7:1']);
+    picker.value = '7:1';
+    picker.dispatchEvent(new Event('change', {bubbles: true}));
+    expect(apply).toHaveBeenCalledExactlyOnceWith({id: 7, level: 1});
+    expect(picker.value).toBe('');
+  } finally {
+    dispose();
+  }
 });
 
 it('keeps Roman and legal list labels during draft preview', () => {
