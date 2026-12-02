@@ -1,5 +1,17 @@
 // Application-owned copy only. Document content and editor toolbars are not translated.
 export const catalog = {
+  "invalidWorkbookCellValue": {
+    "ko": "유효하지 않은 셀 값",
+    "en": "Invalid cell value",
+    "ja": "無効なセルの値",
+    "zh-CN": "单元格值无效"
+  },
+  "correctWorkbookCellValue": {
+    "ko": "{location}의 이전 값을 복원했습니다. 셀의 데이터 유효성 규칙에 맞는 값을 입력하세요.",
+    "en": "The previous value in {location} was restored. Enter a value that matches the cell’s data validation rule.",
+    "ja": "{location}の以前の値を復元しました。セルの入力規則に合った値を入力してください。",
+    "zh-CN": "已恢复 {location} 的原值。请输入符合该单元格数据验证规则的值。"
+  },
   "clipboardNormalized": {
     "ko": "기본 글자 서식과 텍스트만 붙입니다. 지원하지 않는 링크·그림·목록·서식은 포함하지 않습니다.",
     "en": "Pasting text and basic character formatting only. Unsupported links, images, lists and formatting are not included.",

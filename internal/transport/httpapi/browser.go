@@ -23,6 +23,8 @@ type applyResponse struct {
 	Applied  int           `json:"applied"`
 }
 
+const dataValidationRejected = "data_validation_rejected"
+
 type historyInput struct {
 	DocumentID   string `json:"documentId,omitempty" jsonschema:"Workbook session ID. Required when multiple XLSX files are open."`
 	BaseRevision uint64 `json:"baseRevision" jsonschema:"Current workbook revision"`
@@ -193,6 +195,10 @@ func (s *Server) applyOperations(w http.ResponseWriter, r *http.Request) {
 	defer release()
 	snapshot, err := session.Apply(input.BaseRevision, "human", input.Operations)
 	if err != nil {
+		if errors.Is(err, xlsx.ErrDataValidation) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error(), "code": dataValidationRejected})
+			return
+		}
 		status := http.StatusBadRequest
 		if errors.Is(err, xlsx.ErrRevisionConflict) || errors.Is(err, xlsx.ErrExternalChange) || errors.Is(err, xlsx.ErrWriterBusy) {
 			status = http.StatusConflict

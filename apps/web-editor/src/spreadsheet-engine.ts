@@ -7,6 +7,7 @@ import type {
   WorkbookOperation,
   WorkbookRange,
   WorkbookSnapshot,
+  WorkbookCell,
   ViewportChange,
   HistoryDirection,
   SheetObjects,
@@ -19,6 +20,7 @@ export interface SpreadsheetEngine {
   setHistoryState?(canUndo: boolean, canRedo: boolean): void;
   initialize(snapshot: WorkbookSnapshot, ranges: WorkbookRange[], objects: SheetObjects[]): void;
   applyHistoryCells?(changes: HistoryContentChange[]): boolean;
+  restoreRejectedCell?(sheet: string, cell: WorkbookCell): boolean;
   replaceWorkbook(snapshot: WorkbookSnapshot, ranges: WorkbookRange[], objects: SheetObjects[]): void;
   onCellEdit(listener: (edit: CellEdit) => void): void;
   onRangeEdit(listener: (edit: RangeEdit) => void): void;

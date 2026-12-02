@@ -7,6 +7,96 @@ import (
 	"testing"
 )
 
+func TestTypedControlValuesPreservePresentationMetadata(t *testing.T) {
+	const presentation = `<w15:appearance xmlns:w15="` + wordRepeatNS + `" w15:val="tags"/><w15:color xmlns:w15="` + wordRepeatNS + `" w:val="ff0000"/><w:tabIndex w:val="3"/>`
+	const unchecked = `<w:sdt><w:sdtPr><w:id w:val="44"/><w14:checkbox xmlns:w14="` + word2010NS + `"><w14:checked w14:val="0"/><w14:checkedState w14:val="2612"/><w14:uncheckedState w14:val="2610"/></w14:checkbox></w:sdtPr><w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt>`
+	withPresentation := func(control string) string {
+		return "<w:p>" + strings.Replace(control, "<w:sdtPr>", "<w:sdtPr>"+presentation, 1) + "</w:p>"
+	}
+	choice := strings.Replace(sampleChoiceControl, `w:val="42"`, `w:val="43"`, 1)
+	ctx := context.Background()
+	s, path := withDocument(t, bodyXML(withPresentation(sampleDateControl)+withPresentation(choice)+withPresentation(unchecked)))
+	original := fileBytes(t, path)
+	pkg := s.pkg
+	off, on := false, true
+	edits := []Operation{
+		{Type: "update_control_date", ExpectedText: "2026-11-18", Text: "2032-02-29"},
+		{Type: "update_control_choice", ExpectedText: "대기", Text: "완료 & 검토"},
+		{Type: "update_control_checkbox", Checkbox: &CheckboxEdit{Expected: &off, Checked: &on}},
+	}
+	for i, op := range edits {
+		view := mustSnapshot(t, s)
+		run := view.Blocks[i].Paragraph.Runs[0]
+		if run.Object == nil || !run.Object.Editable {
+			t.Fatalf("presentation metadata hid %s: %+v", op.Type, run)
+		}
+		op.TargetID = run.ID
+		if _, err := s.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{op}}, "human"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopened, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := mustSnapshot(t, reopened)
+	date, dropdown, checkbox := view.Blocks[0].Paragraph.Runs[0].Object, view.Blocks[1].Paragraph.Runs[0].Object, view.Blocks[2].Paragraph.Runs[0].Object
+	if date.DateControl == nil || date.DateControl.Value != "2032-02-29" ||
+		dropdown.ChoiceControl == nil || dropdown.ChoiceControl.Value != "완료 & 검토" ||
+		checkbox.Checkbox == nil || !*checkbox.Checkbox {
+		t.Fatalf("updated native values did not reopen: %+v, %+v, %+v", date, dropdown, checkbox)
+	}
+	for _, nativeID := range []string{"42", "43", "44"} {
+		if !bytes.Contains(reopened.pkg.document, []byte(`<w:id w:val="`+nativeID+`"/>`)) {
+			t.Fatalf("edit changed native identity %s", nativeID)
+		}
+	}
+	if bytes.Count(reopened.pkg.document, []byte(presentation)) != 3 {
+		t.Fatal("edit changed the source presentation markup")
+	}
+	for _, part := range pkg.parts {
+		if part.header.Name != "word/document.xml" && !bytes.Equal(part.data, reopened.pkg.partData(part.header.Name, nil)) {
+			t.Fatalf("edit changed another package part: %s", part.header.Name)
+		}
+	}
+	for range edits {
+		historyRestore(t, reopened, "undo")
+	}
+	if !bytes.Equal(original, fileBytes(t, path)) {
+		t.Fatal("undo did not restore the original file")
+	}
+}
+
+func TestTypedControlRejectsOpaquePresentationMetadata(t *testing.T) {
+	for name, props := range map[string]string{
+		"invalid appearance":    `<e:appearance xmlns:e="` + wordRepeatNS + `" e:val="opaque"/>`,
+		"wrong color namespace": `<e:color xmlns:e="` + wordRepeatNS + `" e:val="ff0000"/>`,
+		"invalid color":         `<e:color xmlns:e="` + wordRepeatNS + `" w:val="F0X237"/>`,
+		"unknown property":      `<e:opaque xmlns:e="` + wordRepeatNS + `" e:val="tags"/>`,
+		"duplicate tab order":   `<w:tabIndex w:val="3"/><w:tabIndex w:val="8"/>`,
+		"invalid tab order":     `<w:tabIndex w:val="-1"/>`,
+		"unknown attribute":     `<w:tabIndex w:val="3" w:unsafe="opaque"/>`,
+		"nested property":       `<w:tabIndex w:val="3"><w:lock w:val="contentLocked"/></w:tabIndex>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			xml := strings.Replace(sampleChoiceControl, "<w:sdtPr>", "<w:sdtPr>"+props, 1)
+			session, filename := withDocument(t, bodyXML("<w:p>"+xml+"</w:p>"))
+			before := fileBytes(t, filename)
+			view := mustSnapshot(t, session)
+			run := view.Blocks[0].Paragraph.Runs[0]
+			if run.Object == nil || run.Object.Editable {
+				t.Fatalf("unsupported presentation exposed a writable control: %+v", run)
+			}
+			input := ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{
+				{Type: "update_control_choice", TargetID: run.ID, ExpectedText: "대기", Text: "완료 & 검토"},
+			}}
+			if _, err := session.Apply(context.Background(), input, "human"); err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+				t.Fatal("unsupported presentation allowed a write")
+			}
+		})
+	}
+}
+
 func TestPlainContentControlUpdatesOnlyItsText(t *testing.T) {
 	ctx := context.Background()
 	control := `<w:sdt><w:sdtPr><w:id w:val="42"/><w:alias w:val="Company"/><w:text/></w:sdtPr><w:sdtContent><w:r><w:rPr><w:b/></w:rPr><w:t>before</w:t></w:r></w:sdtContent></w:sdt>`

@@ -575,6 +575,11 @@ export function DocumentApp() {
               if (changed) setDraftVersion(v => v + 1);
               return changed;
             },
+            pasteTemplate: (...args) => {
+              const changed = controller.pasteListTemplate(...args);
+              if (changed) setDraftVersion(v => v + 1);
+              return changed;
+            },
           }}
           onListLevel={(selection,delta)=>{const changed=controller.changeListLevel(selection,delta);if(changed)setDraftVersion(v=>v+1);return changed;}}
           onMoveBodyParagraph={(direction,selection)=>{const changed=controller.moveBodyParagraph(direction,selection);if(changed)setDraftVersion(v=>v+1);return changed;}}

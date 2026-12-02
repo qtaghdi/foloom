@@ -389,9 +389,11 @@ export class WorkbookController {
     const activityId = `local:${++this.activitySequence}`;
     const location = `${operation.sheet}!${target}`;
     const sheetTarget = 'cell' in operation || 'range' in operation ? { sheet: operation.sheet, range: target } : undefined;
+    const singleCell = !additional.length && (operation.type === 'set_cell' || operation.type === 'set_formula') ? operation.cell : undefined;
     this.saveQueue = this.saveQueue.then(async () => {
       if (this.recoveryRequired || this.disposed) { this.pendingWrites--; return; }
       if (validationChoice) this.view.clearError();
+      else if (singleCell) this.view.clearValidationError();
       this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'pending', title: operation.type === 'set_format' ? '선택 범위 서식 변경' : '문서 변경', location });
       this.view.showRevision(`Saving ${operation.sheet}!${target}…`, this.revision, 'pending');
       const revision = this.revision;
@@ -410,11 +412,19 @@ export class WorkbookController {
         this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'committed', title: operation.type === 'set_format' ? '선택 범위 서식 저장' : '문서 변경 저장', location, sheetTarget, revision: this.revision });
         this.view.showRevision('Saved', this.revision, 'success');
       } catch (error) {
-        if (validationChoice && sheetTarget && error instanceof WorkbookRequestError && error.status === 400 &&
-          await this.reconcileValidationChoice(sheetTarget, revision)) {
-          this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'failed', title: '목록 값 저장 거절', location });
-          this.view.showError(error, this.revision);
-          return;
+        if (singleCell && error instanceof WorkbookRequestError && error.status === 400 &&
+          (validationChoice || error.code === 'data_validation_rejected')) {
+          try {
+            if (await this.reconcileRejectedCell(operation.sheet, singleCell, revision)) {
+              this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'failed', title: source('operationFailed'), location });
+              if (error.code === 'data_validation_rejected') this.view.showValidationError(location, error, revision);
+              else this.view.showError(error, revision);
+              return;
+            }
+          } catch (checkpointError) {
+            this.requireRecovery(checkpointError);
+            return;
+          }
         }
         this.requireRecovery(error);
       } finally {
@@ -425,19 +435,19 @@ export class WorkbookController {
     this.saveQueue = this.saveQueue.catch(() => undefined);
   }
 
-  private async reconcileValidationChoice(target: { sheet: string; range: string }, revision: number): Promise<boolean> {
+  private async reconcileRejectedCell(sheet: string, address: string, revision: number): Promise<boolean> {
     const snapshot = this.snapshot;
-    if (!snapshot || this.pendingWrites !== 1 || this.disposed || this.recoveryRequired) return false;
-    try {
-      const stored = await this.client.readRange(target.sheet, target.range);
-      const confirmed = await this.client.getWorkbook();
-      if (this.disposed || this.recoveryRequired || this.pendingWrites !== 1 || this.revision !== revision ||
-        confirmed.id !== snapshot.id || confirmed.revision !== revision) return false;
-      this.engine?.applyRange(stored);
-      return true;
-    } catch {
-      return false;
-    }
+    if (!snapshot || !this.client.confirmSave || this.pendingWrites !== 1 || this.disposed || this.recoveryRequired) return false;
+    const stored = await this.client.readRange(sheet, address);
+    // Save confirmation checks the revision and on-disk hash, including an
+    // external edit which has not reached this session or its live event feed.
+    await this.client.confirmSave({ id: snapshot.id, name: snapshot.name, revision });
+    if (this.disposed || this.recoveryRequired || this.pendingWrites !== 1 || this.revision !== revision ||
+      this.snapshot?.id !== snapshot.id) return false;
+    const cell = stored.rows[0]?.[0];
+    if (stored.sheet !== sheet || stored.ref !== address || stored.rows.length !== 1 ||
+      stored.rows[0]?.length !== 1 || cell?.address !== address) return false;
+    return this.engine?.restoreRejectedCell?.(sheet, cell) === true;
   }
 
   private queueWorksheetChange(operation: WorksheetOperation): void {

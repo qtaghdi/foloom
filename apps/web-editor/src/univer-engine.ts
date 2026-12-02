@@ -57,6 +57,7 @@ import type {
   WorkbookEvent,
   WorkbookRange,
   WorkbookSnapshot,
+  WorkbookCell,
   WorkbookOperation,
   ViewportChange,
   HistoryDirection,
@@ -392,6 +393,20 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     } finally {
       this.applyingRemote = false;
     }
+  }
+
+  restoreRejectedCell(sheet: string, cell: WorkbookCell): boolean {
+    const workbook = this.workbook;
+    const activeSheet = workbook?.getActiveSheet();
+    const context = this.univer.__getInjector().get(IContextService);
+    if (activeSheet?.getSheetName() === sheet && (workbook?.isCellEditing() ||
+      context.getContextValue(EDITOR_ACTIVATED) || context.getContextValue(FOCUSING_FX_BAR_EDITOR))) {
+      const selection = activeSheet.getActiveRange();
+      const { row, column } = parseCellAddress(cell.address);
+      if (!selection || (row >= selection.getRow() && row < selection.getRow() + selection.getHeight() &&
+        column >= selection.getColumn() && column < selection.getColumn() + selection.getWidth())) return false;
+    }
+    return this.applyHistoryCells([{ sheet, cells: [{ cell: cell.address, formula: cell.formula, value: cell.value === '' ? null : cell.value }] }]);
   }
 
   private hasScrollManager(): boolean {

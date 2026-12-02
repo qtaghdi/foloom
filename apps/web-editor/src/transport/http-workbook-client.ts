@@ -21,7 +21,8 @@ async function requestJSON<T>(url: string, schema: z.ZodType<T>, init?: RequestI
   const body: unknown = await response.json();
   if (!response.ok) {
     const parsedError = errorResponseSchema.safeParse(body);
-    throw new WorkbookRequestError(parsedError.success ? parsedError.data.error : response.statusText, response.status);
+    const error = parsedError.success ? parsedError.data : undefined;
+    throw new WorkbookRequestError(error?.error ?? response.statusText, response.status, error?.code);
   }
   return schema.parse(body);
 }

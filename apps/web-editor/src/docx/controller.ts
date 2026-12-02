@@ -6,7 +6,7 @@ import { source } from '../i18n/index';
 import { errorResponseSchema } from '../transport/schemas';
 import { documentEvents } from '../transport/document-events';
 import { scopedDocumentURL } from '../transport/document-scope';
-import type { ClipboardParagraph } from './clipboard';
+import type { ClipboardParagraph, ListClipboardTemplate } from './clipboard';
 import type { TextSelection } from './selection';
 import { StructureDraft } from './structure-draft';
 import { compareParagraphs, restoreSplitHistorySelection, type DocumentChangePreview } from './paragraphs';
@@ -194,7 +194,7 @@ export class DocumentController {
     if (!this.blocked) this.view.status('미저장 변경','pending');
     this.updateSave();return true;
   }
-  copyLocalList(selection: TextSelection, text: string): string | undefined {
+  copyLocalList(selection: TextSelection, text: string) {
     return this.structureDraft?.copyLocalList(selection, text);
   }
   pasteLocalList(selection: TextSelection, token: string, text: string): boolean {
@@ -206,6 +206,20 @@ export class DocumentController {
     this.remember(before);
     this.view.render(this.preview(), focus);
     if (!this.blocked) this.view.status('미저장 변경', 'pending');
+    this.updateSave();
+    return true;
+  }
+  pasteListTemplate(selection: TextSelection, token: string, template: ListClipboardTemplate, paragraphs: ClipboardParagraph[]): boolean {
+    if (this.snapshot?.protection || this.busy || this.loading || this.disposed || this.composing || this.boundaryDraft ||
+      this.imageDraft || this.standaloneDraft || !this.structureDraft || this.listDrafts.size >= 32) return false;
+    const before = this.checkpoint(selection);
+    const key = `list_${++this.activitySequence}`;
+    const focus = this.structureDraft.pasteListTemplate(selection, token, template, paragraphs, key);
+    if (!focus) return false;
+    this.listDrafts.set(key,{...template.list,key});
+    this.remember(before);
+    this.view.render(this.preview(),focus);
+    if (!this.blocked) this.view.status('미저장 변경','pending');
     this.updateSave();
     return true;
   }

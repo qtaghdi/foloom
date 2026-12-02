@@ -87,7 +87,13 @@ const paragraphListSchema=z.object({id:z.number().int().min(0).max(2147483647).o
 const listIndentSchema=z.object({left:z.number().int().min(-14400).max(14400).optional(),hanging:z.number().int().min(0).max(14400).optional(),firstLine:z.number().int().min(0).max(14400).optional(),unsupported:z.boolean().optional()});
 const listLevelLayoutSchema=z.object({left:z.number().int().min(0).max(14400),hanging:z.number().int().min(0).max(14400),align:z.enum(['left','right','center']),suffix:z.enum(['tab','space','nothing']),tab:z.number().int().min(0).max(28800).optional()});
 export type ListLevelLayout=z.infer<typeof listLevelLayoutSchema>;
-const listInfoSchema=z.object({id:z.number().int().positive().max(2147483647),levels:z.array(z.object({level:z.number().int().min(0).max(8),kind:z.string(),text:z.string(),start:z.number().int().nonnegative(),legal:z.boolean().optional(),restart:z.number().int().min(0).max(7).optional(),layout:listLevelLayoutSchema.optional()})).max(9)});
+export const listTemplateSchema=z.union([
+  z.object({kind:z.literal('bullet'),start:z.literal(1),compound:z.literal(false).optional()}).strict(),
+  z.object({kind:z.enum(['decimal','upperRoman','lowerRoman','upperLetter','lowerLetter']),start:z.number().int().min(1),compound:z.boolean().optional()}).strict()
+    .refine(template=>template.start <= (template.kind==='decimal'?9999:template.kind.endsWith('Roman')?3999:702)),
+]);
+export type ListTemplate=z.infer<typeof listTemplateSchema>;
+const listInfoSchema=z.object({id:z.number().int().positive().max(2147483647),template:listTemplateSchema.optional(),levels:z.array(z.object({level:z.number().int().min(0).max(8),kind:z.string(),text:z.string(),start:z.number().int().nonnegative(),legal:z.boolean().optional(),restart:z.number().int().min(0).max(7).optional(),layout:listLevelLayoutSchema.optional()})).max(9)});
 const tabStopSchema=z.object({position:z.number().int().min(0).max(28800),align:z.enum(['left','center','right','decimal','bar','clear']),leader:z.enum(['none','dot','hyphen','underscore','heavy','middleDot']).optional()});
 export type TabStop=z.infer<typeof tabStopSchema>;
 const paragraphAlignmentSchema=z.enum(['start','center','end','justify']);
