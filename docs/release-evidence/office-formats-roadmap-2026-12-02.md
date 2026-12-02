@@ -206,6 +206,8 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [여러 문단 분리 이력 #83 #85](https://github.com/qtaghdi/foloom/issues/83) | Chrome 1440·390px에서 한 문단을 두 번 나누고 저장한 뒤 편집 탭과 같은 문서를 연 탭에서 역방향 선택의 양끝을 복원했습니다. 복원 위치에서 다시 쓰고 저장했으며 Writer 재저장본의 한영 문구와 굵게·기울임을 확인했습니다. ID와 원본 바이트를 비교했고 복합 범위의 불확실한 선택은 보호했습니다. |
 | [Writer 사각 감싸기 그림 #92](https://github.com/qtaghdi/foloom/issues/92) | Writer 26.8.3에서 직접 좌우 배치를 수정해 DOCX로 저장한 뒤 Foloom Chrome 1440·1024·390px와 MCP에서 다시 바꿨습니다. Writer PDF에서 수평 좌표가 72pt에서 396pt로 바뀌면서 그림 크기와 세로 위치가 같았고 본문이 반대편으로 흘렀습니다. 기존 그림·관계·앵커와 실행 취소 바이트를 비교했습니다. |
 | [Writer 표시 제곱근 #97](https://github.com/qtaghdi/foloom/issues/97) | Writer가 표시 단락으로 감싼 제곱근을 Chrome 1440·390px와 MCP에서 바꿨습니다. 문단·정렬·다른 수식과 다른 패키지 파트를 유지했습니다. Writer가 다시 저장한 DOCX의 PDF에 제곱근 144가 표시됐고, 두 번의 실행 취소로 Chrome 원본 바이트를 복원했습니다. 여러 서식이 섞인 분수의 편집은 거절했습니다. |
+| [Calc의 절대 셀 비교값 #435 #361](https://github.com/qtaghdi/foloom/issues/435) | Calc 저장본에서 Chrome으로 5~10을 벗어난 11을 거절하고 10을 저장했습니다. MCP에서 대상과 상한을 같은 배치에 넣자 최종값으로 검증해 한 리비전으로 저장했습니다. 원본이 값 없는 셀·텍스트·수식인 경우와 기존 규칙 제거를 거절했고, Calc로 다시 저장해 값·규칙·별도 서식을 비교했습니다. |
+| [Codex CLI 실제 호스트 #343](https://github.com/qtaghdi/foloom/issues/343) | 실행별 설정으로 Foloom stdio에 연결했습니다. Chrome의 사람 편집과 Codex의 AI 변경이 각각 리비전을 하나씩 올렸으며 위치와 값을 Chrome에서 확인했습니다. 최초 리비전 쓰기는 파일을 바꾸지 않고 거절됐고 Calc 재저장에서 두 값이 유지됐습니다. Desktop 인라인 앱 검증은 남습니다. |
 
 ## 남은 기능과 환경
 

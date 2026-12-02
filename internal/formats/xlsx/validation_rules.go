@@ -522,9 +522,10 @@ func literalValidation(kind, operator, first, second string, allowBlank bool) *V
 }
 
 type applicableValidation struct {
-	rectangle validationRect
-	source    *validationSource
-	rule      ValidationRule
+	rectangle   validationRect
+	source      *validationSource
+	fixedBounds *validationNumericBounds
+	rule        ValidationRule
 }
 
 type validationUpdate struct {
@@ -638,6 +639,16 @@ func (s *Session) validateDataEntries(operations []Operation) error {
 				}
 				rule.Options = options[source]
 			}
+			if entry.fixedBounds != nil {
+				if !targetChanged {
+					continue
+				}
+				var err error
+				rule, err = s.resolveValidationNumericBounds(sheet, entry, prospective[sheet])
+				if err != nil {
+					return err
+				}
+			}
 			for _, input := range updates[sheet] {
 				if entry.rectangle.intersects(input.address) && !rule.accepts(input.change) {
 					return fmt.Errorf("%w: %s!%s does not match the saved rule", ErrDataValidation, sheet, input.change.Cell)
@@ -668,6 +679,10 @@ func (s *Session) activeValidationRules(sheet string, names map[string]namedVali
 			continue
 		}
 		rule := parseSupportedValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		var fixedBounds *validationNumericBounds
+		if rule == nil {
+			rule, fixedBounds = parseValidationNumericBounds(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		}
 		if rule == nil {
 			continue
 		}
@@ -684,7 +699,7 @@ func (s *Session) activeValidationRules(sheet string, names map[string]namedVali
 			if err != nil || source != nil && source.sheet == sheet && rectangle.intersects(source.rect) {
 				continue
 			}
-			rules = append(rules, applicableValidation{rectangle, source, *rule})
+			rules = append(rules, applicableValidation{rectangle: rectangle, source: source, fixedBounds: fixedBounds, rule: *rule})
 		}
 	}
 	return rules, nil
