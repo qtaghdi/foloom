@@ -1662,8 +1662,12 @@ HTTP·MCP는 검토에 표시된 앞 문단 ID로 기존 수락·거절 작업�
 검토의 변경 추적 목록에서 기존 본문 텍스트 삽입·삭제를 하나씩
 수락하거나 거절하고 저장합니다. HTTP·MCP는 현재 변경 run ID에
 `accept_revision` 또는 `reject_revision`을 적용합니다. 유지한 텍스트의
-서식과 관련 없는 변경은 보존합니다. 중첩 변경, 표, 문단 경계와 필드는
-보호합니다. [Word의 변경 추적 규칙](https://learn.microsoft.com/en-us/office/open-xml/word/how-to-accept-all-revisions-in-a-word-processing-document)을
+서식과 관련 없는 변경은 보존합니다. 표 셀과 참조·편집 제한 범위에 있는
+삽입·삭제, 중첩되거나 복합 구조인 변경, 인라인 이동 원본·대상을 검토 목록에서
+읽기 전용으로 표시합니다. 화면과 `get_docx`는 확인 가능한 문구, 작성자·시각과
+`revisionReadOnlyReason`을 제공합니다. 이동 원본과 대상을 따로 수락하거나
+거절할 수 없으며 묶음 원본 XML은 유지합니다. 헤더·푸터, 문단 전체 이동과
+표 구조 변경의 검토 범위는 별도입니다. [Word의 변경 추적 규칙](https://learn.microsoft.com/en-us/office/open-xml/word/how-to-accept-all-revisions-in-a-word-processing-document)을
 따릅니다.
 
 ### 고급 개체

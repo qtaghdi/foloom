@@ -159,7 +159,7 @@ func (s *Server) addDOCXTools(server *mcp.Server) {
 		reply.BrowserURL, err = s.docxLaunchURL(reply.Document.ID)
 		return nil, reply, err
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "get_docx", Title: "DOCX 확인", Description: "Inspect the active DOCX revision, session ID, ordered body paragraphs, tables, document protection, editable run IDs and compatibility warnings.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, docx.Snapshot, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "get_docx", Title: "DOCX 확인", Description: "Inspect the active DOCX revision, session ID, ordered body paragraphs, tables, document protection, editable run IDs, tracked revision previews including revisionReadOnlyReason, and compatibility warnings.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &closedWorld}}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, docx.Snapshot, error) {
 		snapshot, err := s.docxSnapshot(ctx)
 		return nil, snapshot, err
 	})

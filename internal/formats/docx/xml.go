@@ -268,6 +268,15 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	var referenceRangesChecked, referenceRangesValid bool
 	var chartRanges map[*node]bool
 	var chartRangesChecked, chartRangesValid bool
+	var reviewRanges map[*node]bool
+	var reviewRangesChecked, reviewRangesValid bool
+	canReviewStoredText := func(p *node) bool {
+		if !reviewRangesChecked {
+			reviewRanges, reviewRangesValid = contentControlRanges(body)
+			reviewRangesChecked = true
+		}
+		return reviewRangesValid && !reviewRanges[p]
+	}
 	var paragraph func(*node, bool, bool, string, int) Paragraph
 	paragraph = func(p *node, allowed, allowCellCaption bool, kind string, chartWidthLimit int) Paragraph {
 		allowed = allowed && !protected[p]
@@ -455,14 +464,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if run.Object != nil && run.Object.Editable && targets[run.ID].kind != "math_object" {
 					run.Object.Editable = false
 				}
-				if r.is("ins") || r.is("del") {
-					if change := reviewTextRevision(r, root.source); change != nil {
-						run.Object = change
-						change.Editable = reviewable
-						if reviewable {
-							targets[run.ID] = target{node: r, paragraph: p, kind: "tracked_text"}
-						}
+				if r.is("ins") || r.is("del") || r.is("moveFrom") || r.is("moveTo") {
+					change := reviewTextRevision(r, root.source)
+					if change == nil {
+						change = protectedTextRevision(r)
+					} else if reviewable && canReviewStoredText(p) {
+						change.Editable = true
+						targets[run.ID] = target{node: r, paragraph: p, kind: "tracked_text"}
+					} else {
+						change.RevisionReadOnly = "protected_context"
 					}
+					run.Object = change
 				}
 				if r.is("sdt") && reviewable && p.parent == body && !p.has("ins") && !p.has("del") &&
 					!p.has("fldSimple") && !p.has("fldChar") && !p.has("moveFrom") && !p.has("moveTo") {
