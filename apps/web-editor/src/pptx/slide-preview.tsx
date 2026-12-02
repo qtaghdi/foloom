@@ -94,6 +94,7 @@ export function PreviewVisual(props: {
 
 export function GroupedVisuals(props: {
   objects?: SlideObject[];
+  geometry?: (object: SlideObject) => Geometry;
   size: SlideSize;
   text: (run: number) => string;
   picture: (id: number) => string;
@@ -101,15 +102,17 @@ export function GroupedVisuals(props: {
 }) {
   return <For each={props.objects}>{object => {
     const [x, y] = object.groupScale ?? [1, 1];
-    return <div class="presentation-grouped-object" aria-hidden="true" style={{
-      ...placementStyle(object.geometry, props.size), 'z-index': object.layer,
+    return <Show when={object.preview || props.geometry}>
+      <div class="presentation-grouped-object" data-bounds-only={!object.preview} aria-hidden="true" style={{
+      ...placementStyle(props.geometry?.(object) ?? object.geometry, props.size), 'z-index': object.layer,
     }}>
       <div class="presentation-grouped-visual" style={{
         width: `${100 / x}%`, height: `${100 / y}%`, transform: `scale(${x}, ${y})`,
       }}>
-        <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label="" lazy={props.lazy}/>
+        <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture}
+          label={object.preview ? '' : object.name} lazy={props.lazy}/>
       </div>
-    </div>;
+    </div></Show>;
   }}</For>;
 }
 
@@ -122,7 +125,7 @@ export function SlidePreview(props: {
   audience?: boolean;
   background?: string;
 }) {
-  return <Show when={props.audience || props.background || props.groupedObjects?.length || props.objects.some(object => object.preview)}>
+  return <Show when={props.audience || props.background || props.groupedObjects?.some(object => object.preview) || props.objects.some(object => object.preview)}>
     <div class="presentation-thumbnail" classList={{ "presentation-audience-slide": props.audience }} style={{ 'background-color': props.background, 'aspect-ratio': `${props.size.widthEmu} / ${props.size.heightEmu}` }} aria-hidden="true">
       <For each={props.objects}>{object => <Show when={object.preview}>
         <div class="presentation-thumbnail-object" data-rotated={Boolean(object.preview?.rotation)} style={{ ...placementStyle(object.geometry, props.size), 'z-index': object.layer }}>

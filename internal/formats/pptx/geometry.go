@@ -24,8 +24,10 @@ type Object struct {
 	Name         string           `json:"name"`
 	Kind         string           `json:"kind"`
 	Layer        int              `json:"layer,omitempty"`
+	GroupID      uint32           `json:"groupId,omitempty"`
 	GroupScale   [2]float64       `json:"groupScale,omitzero"`
 	Geometry     Geometry         `json:"geometry"`
+	MoveOnly     bool             `json:"moveOnly,omitempty"`
 	AspectLocked bool             `json:"aspectLocked"`
 	Authoring    *ObjectAuthoring `json:"authoring,omitempty"`
 	Preview      *ObjectPreview   `json:"preview,omitempty"`
@@ -34,6 +36,7 @@ type Object struct {
 type objectPart struct {
 	Object
 	coordinates         [4]textRun
+	groupChildOffsets   [4]int64
 	pictureRelationship string
 }
 
@@ -302,6 +305,17 @@ func geometryEdits(object objectPart, next Geometry) ([]textRun, error) {
 		return nil, fmt.Errorf("위치와 크기의 EMU 범위를 확인하세요. 너비와 높이는 양수여야 합니다")
 	}
 	current := object.Geometry
+	if object.MoveOnly {
+		if current.CX != next.CX || current.CY != next.CY {
+			return nil, fmt.Errorf("그룹은 위치만 변경할 수 있습니다")
+		}
+		bounds := object.groupChildOffsets
+		dx, dy := next.X-current.X, next.Y-current.Y
+		if bounds[0]+dx < math.MinInt32 || bounds[1]+dx > math.MaxInt32 ||
+			bounds[2]+dy < math.MinInt32 || bounds[3]+dy > math.MaxInt32 {
+			return nil, fmt.Errorf("그룹 구성 개체의 위치가 허용 범위를 벗어납니다")
+		}
+	}
 	if object.AspectLocked && current.CX*next.CY != current.CY*next.CX {
 		return nil, fmt.Errorf("가로세로 비율이 잠긴 개체는 비율을 유지해야 합니다")
 	}

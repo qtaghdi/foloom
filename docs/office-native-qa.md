@@ -206,6 +206,14 @@ Impress LibreOfficeDev 26.8.0.0.alpha0에서 세 장에 각기 다른 발표자 
 바이트 단위로 복원했고, 저장본에는 둘째 장과 그 발표자 노트만 사라졌습니다.
 Impress에서 PPTX로 다시 저장하고 두 장의 제목과 노트, 공유 PNG를 확인했습니다.
 
+## Impress에서 기본 그룹 이동
+
+Impress 26.8.3.1에서 저장한 도형·PNG 그룹을 Chrome과 MCP에서 이동하고
+재열기와 실행 취소를 확인했습니다. 그룹 좌표만 바뀌었으며, 자식 배치,
+그림과 슬라이드 관계는 유지됐습니다. Impress 재저장과 PDF에서 도형과
+그림이 같은 거리만큼 움직였고 그룹 밖 제목의 위치는 그대로였습니다.
+잠긴 그룹 이동과 그룹 크기를 바꾸는 요청은 거절됐습니다.
+
 ## Microsoft PowerPoint에서 구조 변경 및 재편집
 
 [기본 배치·구조 #347](https://github.com/qtaghdi/foloom/issues/347)

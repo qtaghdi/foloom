@@ -134,10 +134,12 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		tree.attachPreview(objects, runs)
 		var groupedObjects []objectPart
 		if tree.hasGroups {
-			groupedObjects, err = scanGroupedPreviews(data, runs)
+			var movableGroups []objectPart
+			groupedObjects, movableGroups, err = scanGroupedPreviews(data, runs)
 			if err != nil {
 				return nil, nil, packageMetadata{}, err
 			}
+			objects = append(objects, movableGroups...)
 		}
 		count += len(objects) + len(groupedObjects)
 		if count > 12000 {

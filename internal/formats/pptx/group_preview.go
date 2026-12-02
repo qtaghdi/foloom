@@ -14,7 +14,22 @@ const (
 	maxGroupedPreviewLeaves = 12000
 )
 
+type groupMoveScan struct {
+	offset       [2]textRun
+	childOffsets [4]int64
+	id           uint32
+	name         string
+	layer        int
+	members      int
+	projected    int
+	nonvisual    int
+	properties   int
+	identifiers  int
+	protected    bool
+}
+
 type groupPreviewTransform struct {
+	move        *groupMoveScan
 	depth       int
 	invalid     bool
 	transform   bool
@@ -27,12 +42,13 @@ type groupPreviewLeaf struct {
 	groups   []*groupPreviewTransform
 	member   canvasMember
 	geometry objectScan
+	hidden   bool
 }
 
-func scanGroupedPreviews(data []byte, runs []textRun) ([]objectPart, error) {
+func scanGroupedPreviews(data []byte, runs []textRun) (previews, movable []objectPart, err error) {
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	var stack []xml.Name
-	var groups []*groupPreviewTransform
+	var groups, rootGroups []*groupPreviewTransform
 	var leaves []*groupPreviewLeaf
 	var leaf *groupPreviewLeaf
 	ids := map[uint32]int{}
@@ -43,7 +59,7 @@ func scanGroupedPreviews(data []byte, runs []textRun) ([]objectPart, error) {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		switch node := token.(type) {
 		case xml.StartElement:
@@ -57,9 +73,17 @@ func scanGroupedPreviews(data []byte, runs []textRun) ([]objectPart, error) {
 				parent = groups[len(groups)-1]
 			}
 			direct := parent != nil && depth == parent.depth+1
-			if node.Name == (xml.Name{Space: presentationNS, Local: "grpSp"}) &&
-				(direct || depth == 4 && slices.Equal(stack[:3], objectTreePath[:])) {
-				groups = append(groups, &groupPreviewTransform{depth: depth, invalid: len(groups) >= maxPreviewGroupDepth})
+			if direct && parent.move != nil {
+				parent.move.direct(node.Name)
+			}
+			atRoot := depth == 4 && slices.Equal(stack[:3], objectTreePath[:])
+			if node.Name == (xml.Name{Space: presentationNS, Local: "grpSp"}) && (direct || atRoot) {
+				group := &groupPreviewTransform{depth: depth, invalid: len(groups) >= maxPreviewGroupDepth}
+				if atRoot {
+					group.move = &groupMoveScan{layer: start}
+					rootGroups = append(rootGroups, group)
+				}
+				groups = append(groups, group)
 			} else if direct && len(groups) <= maxPreviewGroupDepth && node.Name.Space == presentationNS && (node.Name.Local == "sp" || node.Name.Local == "pic") {
 				leaf = &groupPreviewLeaf{depth: depth, groups: slices.Clone(groups)}
 				leaf.member.span.start = start
@@ -77,14 +101,15 @@ func scanGroupedPreviews(data []byte, runs []textRun) ([]objectPart, error) {
 				end := int(decoder.InputOffset())
 				leaf.visit(stack[leaf.depth:], node, data[start:end], start)
 			} else if parent != nil && depth > parent.depth {
-				parent.visit(stack[parent.depth:], node)
+				end := int(decoder.InputOffset())
+				parent.visit(stack[parent.depth:], node, data[start:end], start)
 			}
 		case xml.EndElement:
 			depth := len(stack)
 			if leaf != nil && leaf.depth == depth {
 				leaf.member.span.end = int(decoder.InputOffset())
 				if len(leaves) == maxGroupedPreviewLeaves {
-					return nil, nil
+					return nil, nil, nil
 				}
 				leaves = append(leaves, leaf)
 				leaf = nil
@@ -96,8 +121,9 @@ func scanGroupedPreviews(data []byte, runs []textRun) ([]objectPart, error) {
 		}
 	}
 	var objects []objectPart
+	var owners []*groupMoveScan
 	for _, child := range leaves {
-		if !child.geometry.editable() || ids[child.geometry.ID] != 1 {
+		if child.hidden || !child.geometry.editable() || ids[child.geometry.ID] != 1 {
 			continue
 		}
 		object := child.geometry.objectPart
@@ -105,15 +131,70 @@ func scanGroupedPreviews(data []byte, runs []textRun) ([]objectPart, error) {
 			continue
 		}
 		attachMemberPreview(child.member, &object, runs)
-		if object.Preview != nil {
-			objects = append(objects, object)
+		objects = append(objects, object)
+		move := child.groups[0].move
+		if move != nil {
+			x, y := object.Geometry.X, object.Geometry.Y
+			if move.projected == 0 {
+				move.childOffsets = [4]int64{x, x, y, y}
+			} else {
+				bounds := &move.childOffsets
+				*bounds = [4]int64{min(bounds[0], x), max(bounds[1], x), min(bounds[2], y), max(bounds[3], y)}
+			}
+			move.projected++
+		}
+		owners = append(owners, move)
+	}
+	accepted := make(map[*groupMoveScan]bool)
+	for _, group := range rootGroups {
+		move := group.move
+		if move.protected || move.id == 0 || ids[move.id] != 1 || move.identifiers != 1 ||
+			move.nonvisual != 1 || move.properties != 1 || !group.valid() ||
+			move.members == 0 || move.members != move.projected || move.offset[0].end == 0 {
+			continue
+		}
+		values := group.coordinates
+		out := objectPart{Object: Object{ID: move.id, Name: move.name, Kind: "group", Layer: move.layer, MoveOnly: true,
+			Geometry: Geometry{X: values[0][0], Y: values[0][1], CX: values[1][0], CY: values[1][1]}},
+			groupChildOffsets: move.childOffsets}
+		copy(out.coordinates[:2], move.offset[:])
+		movable = append(movable, out)
+		accepted[move] = true
+	}
+	for i, move := range owners {
+		object := objects[i]
+		if accepted[move] {
+			object.GroupID = move.id
+		}
+		if object.Preview != nil || object.GroupID != 0 {
+			previews = append(previews, object)
 		}
 	}
-	return objects, nil
+	return previews, movable, nil
+}
+
+func (move *groupMoveScan) direct(name xml.Name) {
+	if name.Space != presentationNS {
+		move.protected = true
+		return
+	}
+	switch name.Local {
+	case "sp", "pic":
+		move.members++
+	case "nvGrpSpPr":
+		move.nonvisual++
+	case "grpSpPr":
+		move.properties++
+	default:
+		move.protected = true
+	}
 }
 
 func (leaf *groupPreviewLeaf) visit(path []xml.Name, node xml.StartElement, opening []byte, start int) {
 	leaf.geometry.visit(path, node, opening, start)
+	if len(path) == 2 && node.Name == (xml.Name{Space: presentationNS, Local: "cNvPr"}) {
+		leaf.hidden = activeLock(node, "hidden")
+	}
 	if leaf.member.picture {
 		leaf.member.picturePreview.visit(path, node)
 		leaf.member.embedID = leaf.member.picturePreview.embed
@@ -132,12 +213,19 @@ func (leaf *groupPreviewLeaf) visit(path []xml.Name, node xml.StartElement, open
 	}
 }
 
-func (group *groupPreviewTransform) visit(path []xml.Name, node xml.StartElement) {
+func (group *groupPreviewTransform) visit(path []xml.Name, node xml.StartElement, opening []byte, start int) {
 	if group.invalid {
 		return
 	}
 	if samePath(path, presentationNS, "nvGrpSpPr", presentationNS, "cNvPr") {
 		group.invalid = activeLock(node, "hidden")
+		if group.move != nil {
+			group.move.identifiers++
+			group.move.id, group.move.name = objectID(node), unqualifiedAttr(node, "name")
+		}
+	}
+	if group.move != nil && samePath(path, presentationNS, "nvGrpSpPr", presentationNS, "cNvGrpSpPr", drawingNS, "grpSpLocks") {
+		group.move.protected = group.move.protected || activeLock(node, "noMove") || activeLock(node, "noSelect")
 	}
 	if path[0] != (xml.Name{Space: presentationNS, Local: "grpSpPr"}) || len(path) == 1 {
 		return
@@ -185,6 +273,16 @@ func (group *groupPreviewTransform) visit(path []xml.Name, node xml.StartElement
 		group.coordinates[index][axis] = value
 	}
 	group.seen[index] = true
+	if index == 0 && group.move != nil {
+		spans, _, ok := coordinateSpans(opening, start, names)
+		if ok {
+			group.move.offset = spans
+		}
+	}
+}
+
+func (group *groupPreviewTransform) valid() bool {
+	return !group.invalid && group.transform && group.seen == [4]bool{true, true, true, true}
 }
 
 func (leaf *groupPreviewLeaf) project(object *objectPart) bool {
@@ -192,7 +290,7 @@ func (leaf *groupPreviewLeaf) project(object *objectPart) bool {
 	scaleX, scaleY := 1.0, 1.0
 	for index := len(leaf.groups) - 1; index >= 0; index-- {
 		group := leaf.groups[index]
-		if group.invalid || !group.transform || group.seen != [4]bool{true, true, true, true} {
+		if !group.valid() {
 			return false
 		}
 		g := group.coordinates
