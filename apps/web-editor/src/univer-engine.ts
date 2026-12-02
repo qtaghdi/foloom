@@ -1,3 +1,4 @@
+import { conditionalCellComparison } from './spreadsheet/conditional-operands';
 import type { HistoryContentChange } from './spreadsheet/history-content';
 import { clearContentOperations } from './spreadsheet/clear-content';
 import { bindConditionalPreview } from './spreadsheet/univer/conditional-preview';
@@ -1105,6 +1106,9 @@ function highlightRuleBuilder(base: FConditionalFormattingBuilder, format: Condi
   const min = finiteNumber(format.minValue);
   const max = finiteNumber(format.maxValue);
   if (format.type === 'cell') {
+    const first = format.criteria === 'between' || format.criteria === 'not between' ? format.minValue : format.value;
+    const comparison = conditionalCellComparison(format.range, format.criteria, first, format.maxValue);
+    if (comparison) return base.whenFormulaSatisfied(comparison);
     if (format.criteria === 'between' && min !== undefined && max !== undefined) return base.whenNumberBetween(min, max);
     if (format.criteria === 'not between' && min !== undefined && max !== undefined) return base.whenNumberNotBetween(min, max);
     if (value === undefined) return undefined;

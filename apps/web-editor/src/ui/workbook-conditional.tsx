@@ -1,6 +1,7 @@
 import { For, Show, createSignal } from 'solid-js';
 import type { ConditionalOperation, ConditionalRule, EditableConditionalRule } from '../contracts';
 import { t } from '../i18n';
+import { parseConditionalOperand } from '../spreadsheet/conditional-operands';
 import { buttonClass, quietButtonClass } from './editor-chrome';
 import { canonicalRuleRange, ruleField, ruleOperators, ruleProblem } from './workbook-rule-fields';
 
@@ -32,8 +33,8 @@ export function WorkbookConditional(props: { actions: ConditionalActions; disabl
     setSelected(rule?.existingPriority);
     setPriority('');
     setOperator(rule?.operator ?? 'greaterThan');
-    setMinimum(String(rule?.minimum ?? ''));
-    setMaximum(String(rule?.maximum ?? ''));
+    setMinimum(String(rule?.minimumCell ?? rule?.minimum ?? ''));
+    setMaximum(String(rule?.maximumCell ?? rule?.maximum ?? ''));
     setFill(rule?.fill ?? '#D8EFE7');
   };
 
@@ -80,9 +81,13 @@ export function WorkbookConditional(props: { actions: ConditionalActions; disabl
       if (existing === undefined) throw new Error(t('workbookRuleSelectDelete'));
       await props.actions.write({ type: 'delete_conditional_format', ...target, rulePriority: existing });
     } else {
-      if (!minimum().trim() || (hasMaximum() && !maximum().trim())) throw new Error(t('workbookRuleValueMissing'));
-      const conditional: ConditionalRule = { operator: operator(), minimum: Number(minimum()), fill: fill() };
-      if (hasMaximum()) conditional.maximum = Number(maximum());
+      const first = parseConditionalOperand(minimum());
+      const second = hasMaximum() ? parseConditionalOperand(maximum()) : undefined;
+      if (!first || (hasMaximum() && !second)) throw new Error(t('workbookConditionalOperandHint'));
+      const conditional: ConditionalRule = { operator: operator(), fill: fill(),
+        ...('cell' in first ? { minimumCell: first.cell } : { minimum: first.number }),
+        ...(second && ('cell' in second ? { maximumCell: second.cell } : { maximum: second.number })),
+      };
       if (priority().trim()) conditional.priority = Number(priority());
       await props.actions.write({ type: 'set_conditional_format', ...target, rulePriority: existing, conditional });
     }
@@ -125,12 +130,13 @@ export function WorkbookConditional(props: { actions: ConditionalActions; disabl
           </label>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="grid gap-1 text-sm">{t(hasMaximum() ? 'workbookRuleMinimum' : 'workbookRuleValue')}
-              <input required type="number" step="any" class={ruleField} value={minimum()} onInput={event => setMinimum(event.currentTarget.value)}/>
+              <input required class={ruleField} aria-describedby="conditional-operand-hint" value={minimum()} onInput={event => setMinimum(event.currentTarget.value)}/>
             </label>
             <Show when={hasMaximum()}><label class="grid gap-1 text-sm">{t('workbookRuleMaximum')}
-              <input required type="number" step="any" class={ruleField} value={maximum()} onInput={event => setMaximum(event.currentTarget.value)}/>
+              <input required class={ruleField} aria-describedby="conditional-operand-hint" value={maximum()} onInput={event => setMaximum(event.currentTarget.value)}/>
             </label></Show>
           </div>
+          <p id="conditional-operand-hint" class="text-xs text-slate-600">{t('workbookConditionalOperandHint')}</p>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="grid gap-1 text-sm">{t('workbookRuleFill')}
               <input type="color" class={ruleField} value={fill()} onInput={event => setFill(event.currentTarget.value)}/>

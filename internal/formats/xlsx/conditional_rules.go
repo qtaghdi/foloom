@@ -16,11 +16,13 @@ import (
 var ErrConditionalFormatting = errors.New("conditional formatting rejected")
 
 type ConditionalRule struct {
-	Priority *int     `json:"priority,omitempty" jsonschema:"New priority if free; omitted to keep the current priority or append"`
-	Operator string   `json:"operator" jsonschema:"between, notBetween, equal, notEqual, greaterThan, greaterThanOrEqual, lessThan, or lessThanOrEqual"`
-	Minimum  *float64 `json:"minimum" jsonschema:"First numeric operand"`
-	Maximum  *float64 `json:"maximum,omitempty" jsonschema:"Second numeric operand for between and notBetween"`
-	Fill     string   `json:"fill" jsonschema:"Solid fill color as #RRGGBB"`
+	Priority    *int     `json:"priority,omitempty" jsonschema:"New priority if free; omitted to keep the current priority or append"`
+	Operator    string   `json:"operator" jsonschema:"between, notBetween, equal, notEqual, greaterThan, greaterThanOrEqual, lessThan, or lessThanOrEqual"`
+	Minimum     *float64 `json:"minimum,omitempty" jsonschema:"First numeric operand"`
+	Maximum     *float64 `json:"maximum,omitempty" jsonschema:"Second numeric operand for between and notBetween"`
+	MinimumCell string   `json:"minimumCell,omitempty" jsonschema:"Absolute cell on the rule worksheet instead of a numeric minimum"`
+	MaximumCell string   `json:"maximumCell,omitempty" jsonschema:"Absolute cell on the rule worksheet instead of a numeric maximum"`
+	Fill        string   `json:"fill" jsonschema:"Solid fill color as #RRGGBB"`
 }
 
 type EditableConditionalRule struct {
@@ -49,7 +51,7 @@ func validateConditionalOperation(op Operation) error {
 		return nil
 	}
 	if op.Conditional == nil || !op.Conditional.valid() {
-		return fmt.Errorf("%w: expected a numeric comparison and an RGB fill", ErrConditionalFormatting)
+		return fmt.Errorf("%w: expected a numeric comparison using numbers or absolute local cells, and an RGB fill", ErrConditionalFormatting)
 	}
 	return nil
 }
@@ -58,8 +60,48 @@ func (r ConditionalRule) valid() bool {
 	if r.Priority != nil && (*r.Priority < 1 || *r.Priority > math.MaxInt32) || !conditionalFillPattern.MatchString(r.Fill) {
 		return false
 	}
-	numeric := ValidationRule{Type: "decimal", Operator: r.Operator, Minimum: r.Minimum, Maximum: r.Maximum}
-	return numeric.validate() == nil
+	if !validConditionalOperand(r.Minimum, r.MinimumCell) {
+		return false
+	}
+	switch r.Operator {
+	case "between", "notBetween":
+		return validConditionalOperand(r.Maximum, r.MaximumCell) &&
+			(r.Minimum == nil || r.Maximum == nil || *r.Minimum <= *r.Maximum)
+	case "equal", "notEqual", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual":
+		return r.Maximum == nil && r.MaximumCell == ""
+	default:
+		return false
+	}
+}
+
+func validConditionalOperand(number *float64, cell string) bool {
+	if number != nil {
+		return cell == "" && !math.IsNaN(*number) && !math.IsInf(*number, 0)
+	}
+	return canonicalConditionalCell(cell) != ""
+}
+
+func canonicalConditionalCell(formula string) string {
+	formula = strings.TrimPrefix(formula, "=")
+	if !simpleRuleRange.MatchString(formula) {
+		return ""
+	}
+	rect, err := validationRef(formula)
+	if err != nil || rect.c1 != rect.c2 || rect.r1 != rect.r2 {
+		return ""
+	}
+	address := absoluteRuleRange(rect)
+	if !strings.EqualFold(address, formula) {
+		return ""
+	}
+	return address
+}
+
+func conditionalOperand(formula string) (*float64, string) {
+	if number, err := strconv.ParseFloat(formula, 64); err == nil {
+		return &number, ""
+	}
+	return nil, canonicalConditionalCell(formula)
 }
 
 type nativeConditionalGroup struct {
@@ -391,17 +433,12 @@ func (rule nativeConditionalRule) editableRule(group nativeConditionalGroup, fil
 		return nil
 	}
 	result := EditableConditionalRule{Range: group.ref, ExistingPriority: rule.priority, ConditionalRule: ConditionalRule{Operator: rule.operator, Fill: fills[rule.style]}}
-	minimum, err := strconv.ParseFloat(rule.formula[0], 64)
-	if err != nil {
-		return nil
-	}
-	result.Minimum = &minimum
+	result.Minimum, result.MinimumCell = conditionalOperand(rule.formula[0])
 	if len(rule.formula) == 2 {
-		maximum, err := strconv.ParseFloat(rule.formula[1], 64)
-		if err != nil {
+		result.Maximum, result.MaximumCell = conditionalOperand(rule.formula[1])
+		if result.Maximum == nil && result.MaximumCell == "" {
 			return nil
 		}
-		result.Maximum = &maximum
 	}
 	if !result.valid() {
 		return nil
@@ -494,9 +531,15 @@ func replaceConditionalRule(content []byte, op Operation) ([]byte, error) {
 }
 
 func encodeConditionalRule(namespace string, rule ConditionalRule, priority, styleID int) []byte {
-	raw := fmt.Appendf(nil, `<cfRule xmlns="%s" type="cellIs" operator="%s" priority="%d" dxfId="%d"><formula>%s</formula>`, namespace, rule.Operator, priority, styleID, strconv.FormatFloat(*rule.Minimum, 'g', -1, 64))
-	if rule.Maximum != nil {
-		raw = fmt.Appendf(raw, "<formula>%s</formula>", strconv.FormatFloat(*rule.Maximum, 'g', -1, 64))
+	operand := func(number *float64, cell string) string {
+		if number != nil {
+			return strconv.FormatFloat(*number, 'g', -1, 64)
+		}
+		return canonicalConditionalCell(cell)
+	}
+	raw := fmt.Appendf(nil, `<cfRule xmlns="%s" type="cellIs" operator="%s" priority="%d" dxfId="%d"><formula>%s</formula>`, namespace, rule.Operator, priority, styleID, operand(rule.Minimum, rule.MinimumCell))
+	if rule.Maximum != nil || rule.MaximumCell != "" {
+		raw = fmt.Appendf(raw, "<formula>%s</formula>", operand(rule.Maximum, rule.MaximumCell))
 	}
 	return append(raw, "</cfRule>"...)
 }

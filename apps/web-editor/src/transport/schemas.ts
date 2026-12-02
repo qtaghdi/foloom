@@ -88,7 +88,8 @@ export const workbookRangeSchema = z.object({
   hiddenRows: z.array(z.number().int().positive()).optional(),
   conditionalRules: z.array(z.object({
     range: z.string(), existingPriority: z.number().int().positive(), priority: z.number().int().positive().optional(),
-    operator: z.string(), minimum: z.number(), maximum: z.number().optional(), fill: z.string(),
+    operator: z.string(), minimum: z.number().optional(), maximum: z.number().optional(),
+    minimumCell: z.string().optional(), maximumCell: z.string().optional(), fill: z.string(),
   })).optional(),
   conditionalFormatting: z.array(z.object({
     priority: z.number().int().positive().optional(), stopIfTrue: z.boolean().optional(),

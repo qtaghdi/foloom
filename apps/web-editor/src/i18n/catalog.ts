@@ -1326,6 +1326,7 @@ export const catalog = {
   "workbookRuleSourceRange": {"ko":"같은 시트의 범위 또는 기존 이름","en":"Same-sheet range or existing name","ja":"同じシートの範囲または既存の名前","zh-CN":"当前工作表范围或现有名称"},
   "workbookRuleSourceMissing": {"ko":"목록 원본 범위를 입력하세요.","en":"Enter the list source range.","ja":"リストの参照範囲を入力してください。","zh-CN":"请输入列表来源范围。"},
   "workbookRuleOptionsMissing": {"ko": "목록 값을 한 줄에 하나씩 입력하세요.", "en": "Enter one list value per line.", "ja": "リストの値を 1 行に 1 項目ずつ入力してください。", "zh-CN": "请每行输入一个列表值。"},
+  "workbookConditionalOperandHint": {"ko": "숫자 또는 같은 시트의 절대 셀 주소(예: $H$2)를 입력하세요.", "en": "Enter a number or an absolute cell on this sheet, such as $H$2.", "ja": "数値または同じシートの絶対セル参照（例: $H$2）を入力してください。", "zh-CN": "请输入数字或当前工作表的绝对单元格地址，例如 $H$2。"},
   "workbookRuleValueMissing": {"ko": "비교 값을 입력하세요.", "en": "Enter comparison values.", "ja": "比較値を入力してください。", "zh-CN": "请输入比较值。"},
   "workbookRuleFill": {"ko": "채우기 색상", "en": "Fill color", "ja": "塗りつぶしの色", "zh-CN": "填充颜色"},
   "workbookRulePriority": {"ko": "우선순위", "en": "Priority", "ja": "優先順位", "zh-CN": "优先级"},
