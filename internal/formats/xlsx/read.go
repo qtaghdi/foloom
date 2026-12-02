@@ -2,6 +2,7 @@ package xlsx
 
 import (
 	"fmt"
+	"html"
 	"strings"
 
 	"github.com/xuri/excelize/v2"
@@ -89,7 +90,7 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 			if rangeIntersects(ref, c1, r1, c2, r2) {
 				result = append(result, DataValidation{
 					Range: ref, Type: item.Type, Operator: item.Operator,
-					Formula1: item.Formula1, Formula2: item.Formula2,
+					Formula1: decodeValidationFormula(item.Formula1), Formula2: decodeValidationFormula(item.Formula2),
 					AllowBlank: item.AllowBlank, ShowDropDown: item.ShowDropDown,
 					ShowErrorMessage: item.ShowErrorMessage, Error: optionalString(item.Error),
 					ErrorTitle: optionalString(item.ErrorTitle), ShowInputMessage: item.ShowInputMessage,
@@ -100,6 +101,16 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 		}
 	}
 	return result, nil
+}
+
+// Excelize decodes the usual XML entities but leaves numeric references in
+// cell formulas. Literal dropdown text has already been decoded once; a
+// second pass there would accidentally transform options such as "&copy;".
+func decodeValidationFormula(formula string) string {
+	if strings.HasPrefix(formula, `"`) && strings.HasSuffix(formula, `"`) {
+		return formula
+	}
+	return html.UnescapeString(formula)
 }
 
 func (s *Session) conditionalFormattingInRange(sheet string, c1, r1, c2, r2 int) ([]ConditionalFormat, error) {

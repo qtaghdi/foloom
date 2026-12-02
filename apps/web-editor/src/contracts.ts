@@ -208,7 +208,7 @@ interface EventBase {
 export type WorkbookEvent =
   | (EventBase & {
       type: 'workbook.reload';
-      state: 'undo' | 'redo' | 'objects' | 'worksheets' | 'resync';
+      state: 'undo' | 'redo' | 'objects' | 'worksheets' | 'validation' | 'resync';
     })
   | (EventBase & {
       type: 'presence.update';
