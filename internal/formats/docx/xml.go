@@ -392,15 +392,18 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				}
 				run := Run{ID: id(), Text: textContent(r), Object: objectPreview(r)}
 				if run.Object != nil && run.Object.Kind == "math" && run.Object.Editable && allowed && !protected[r] && !bytes.Contains(root.source[r.start:r.end], []byte("<!--")) {
-					run.Object.DeleteEditable = editableMath(r)
-					if p.parent == body && removableStructuredMath(r) {
-						if !mathRangesChecked {
-							mathRanges, mathRangesValid = contentControlRanges(body)
-							mathRangesChecked = true
+					math := displayMathPayload(r)
+					if math == r || p.parent == body {
+						run.Object.DeleteEditable = editableMath(r)
+						if p.parent == body && removableStructuredMath(r) {
+							if !mathRangesChecked {
+								mathRanges, mathRangesValid = contentControlRanges(body)
+								mathRangesChecked = true
+							}
+							run.Object.DeleteEditable = mathRangesValid && !mathRanges[p]
 						}
-						run.Object.DeleteEditable = mathRangesValid && !mathRanges[p]
+						targets[run.ID] = target{node: math, paragraph: p, kind: "math_object", mathDeleteEditable: run.Object.DeleteEditable}
 					}
-					targets[run.ID] = target{node: r, paragraph: p, kind: "math_object", mathDeleteEditable: run.Object.DeleteEditable}
 				}
 				if run.Object != nil && run.Object.Editable && targets[run.ID].kind != "math_object" {
 					run.Object.Editable = false

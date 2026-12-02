@@ -1577,6 +1577,12 @@ HTTP·MCP는 기존 수식 run ID에 `math: { action: "replace_fraction", fracti
 개체별 근거와 다음 검증 순서는 [고급 개체 QA](docx-quality.md#고급-개체-qa)를
 참고하세요.
 
+Writer가 독립 수식을 표시 수식으로 재저장해도, 본문의 단일 표시 수식이
+지원 구조라면 같은 도구에서 내부 값을 편집할 수 있습니다. Foloom은 Word의
+표시 수식 래퍼와 정렬을 유지합니다. 여러 수식이 한 표시 그룹에 있는
+경우와 지원하지 않는 내부 서식은 원본을 유지합니다.
+[Word 수식 단락 정렬](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.math.justification?view=openxml-3.0.1)
+
 삽입의 `수식 → 수식 전체 삭제`에서 삭제할 수식을 고른 뒤 적용·저장합니다.
 지원하는 본문 인라인 분수·제곱근·행렬·중첩 수식을 통째로 제거할 수 있으며
 앞뒤 텍스트와 다른 수식·문서 part를 유지합니다. 다른 수식 속성·서식,
