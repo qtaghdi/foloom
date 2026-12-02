@@ -9,7 +9,7 @@ import { scopedDocumentURL } from '../transport/document-scope';
 import type { ClipboardParagraph } from './clipboard';
 import type { TextSelection } from './selection';
 import { StructureDraft } from './structure-draft';
-import { compareParagraphs, type DocumentChangePreview } from './paragraphs';
+import { compareParagraphs, restoreSplitHistorySelection, type DocumentChangePreview } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
 import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ProtectedParagraphMerge, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
@@ -92,7 +92,13 @@ export class DocumentController {
 
   hasStructuralDraft(): boolean { return Boolean(this.structureDraft?.hasChanges()); }
 
-  hasDrafts(): boolean { return this.listDrafts.size>0 || this.standaloneDraft !== undefined || this.imageDraft !== undefined || this.boundaryDraft !== undefined || this.headerParityDraft !== undefined || this.sectionDrafts.size>0 || this.styleDrafts.size > 0 || this.drafts.size > 0 || Boolean(this.structureDraft?.hasChanges()) || this.busy || this.composing; }
+  hasPendingEdits(): boolean {
+    return this.listDrafts.size > 0 || this.standaloneDraft !== undefined || this.imageDraft !== undefined ||
+      this.boundaryDraft !== undefined || this.headerParityDraft !== undefined || this.sectionDrafts.size > 0 ||
+      this.styleDrafts.size > 0 || this.drafts.size > 0 || this.hasStructuralDraft();
+  }
+
+  hasDrafts(): boolean { return this.hasPendingEdits() || this.busy || this.composing; }
 
   private checkpoint(selection?: TextSelection): DraftCheckpoint {
     return { lists:[...this.listDrafts], standalone:this.standaloneDraft, image:this.imageDraft, boundary: this.boundaryDraft, headerParity: this.headerParityDraft, sections:[...this.sectionDrafts],styles:[...this.styleDrafts],structure: this.structureDraft!.capture(), drafts: [...this.drafts], selection };
@@ -569,9 +575,15 @@ export class DocumentController {
     const activityId = `local:${++this.activitySequence}`;
     this.view.activity?.({id:activityId,actor:'human',state:'pending',title:historyTitle[direction]});
     try {
-      const next = await this.request('/api/docx/history',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:this.snapshot.id,baseRevision:this.snapshot.revision,direction})});
+      const previous = this.snapshot;
+      const next = await this.request('/api/docx/history',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:previous.id,baseRevision:previous.revision,direction})});
       if (this.disposed) return false;
-      this.snapshot=next;this.resetDraft(next);this.view.render(next);this.view.status('저장됨','committed');
+      const restored = selection && restoreSplitHistorySelection(previous, next, selection);
+      const point = restored?.focus;
+      this.snapshot = next;
+      this.resetDraft(next);
+      this.view.render(next, point ? {runId:point.runId,start:point.offset,end:point.offset,selection:restored} : undefined);
+      this.view.status('저장됨','committed');
       this.view.activity?.({id:activityId,actor:'human',state:'committed',title:historyTitle[direction],revision:next.revision});
       this.connect(next);return true;
     } catch(error) {

@@ -1,5 +1,5 @@
 import { expect,it } from 'vitest';
-import { compareParagraphs, resolveParagraphChange, restoreAnchoredPoint } from '../src/docx/paragraphs';
+import { compareParagraphs, resolveParagraphChange, restoreAnchoredPoint, restoreSplitHistorySelection } from '../src/docx/paragraphs';
 import type { Snapshot } from '../src/docx/contracts';
 import { createDocumentView } from '../src/docx/view';
 
@@ -57,6 +57,34 @@ it('keeps both sides of a native run boundary and logical UTF-16 positions after
   expect(restoreAnchoredPoint(before,after,{runId:'r0',offset:3})).toEqual({runId:'r1',offset:2});
   expect(restoreAnchoredPoint(before,after,{runId:'r1',offset:0})).toEqual({runId:'r2',offset:0});
   expect(restoreAnchoredPoint(after,withRuns(['A😀BC','D']),{runId:'r2',offset:1})).toEqual({runId:'r0',offset:4});
+});
+
+it('keeps the two ends of a backward selection through a committed split Undo and Redo', () => {
+  const joined = {...original, revision:1, blocks:[block('joined','A😀BC한글','00000004'), original.blocks[0]!]};
+  const split = {...original, revision:2, blocks:[block('left','A😀','00000004'), block('right','BC한글','00000005'), original.blocks[0]!]};
+  const selection = {anchor:{runId:'right-r',offset:3},focus:{runId:'left-r',offset:1}};
+  const undone = {...joined, revision:3};
+  const recovered = restoreSplitHistorySelection(split, undone, selection);
+  expect(recovered).toEqual({anchor:{runId:'joined-r',offset:6},focus:{runId:'joined-r',offset:1}});
+  expect(restoreSplitHistorySelection(undone,{...split,revision:4},recovered!)).toEqual(selection);
+  const joinPoint = {runId:'joined-r',offset:3};
+  const rightStart = {runId:'right-r',offset:0};
+  expect(restoreSplitHistorySelection(undone,{...split,revision:4},{anchor:joinPoint,focus:joinPoint}))
+    .toEqual({anchor:rightStart,focus:rightStart});
+});
+
+it('uses the unique newly assigned anchor even for an imported left paragraph without an ID', () => {
+  const joined = {...original, revision:3, blocks:[block('joined','left right'), ...original.blocks]};
+  const split = {...original, revision:4, blocks:[block('left','left '), block('right','right','00000005'), ...original.blocks]};
+  const a = {runId:'joined-r',offset:8};
+  const b = {runId:'a-r',offset:2};
+  expect(restoreSplitHistorySelection(joined,split,{anchor:a,focus:b})).toEqual({anchor:{runId:'right-r',offset:3},focus:b});
+  const unexpected = {...split, blocks:[...split.blocks.slice(0,2),block('a','changed','00000001'),...split.blocks.slice(3)]};
+  expect(restoreSplitHistorySelection(joined,unexpected,{anchor:a,focus:b})).toBeUndefined();
+  const duplicate = {...split, blocks:[...split.blocks.slice(0,2),block('a','same','00000005'),...split.blocks.slice(3)]};
+  expect(restoreSplitHistorySelection(joined,duplicate,{anchor:a,focus:b})).toBeUndefined();
+  const otherDocument = {...split, id:'different'};
+  expect(restoreSplitHistorySelection(joined,otherDocument,{anchor:a,focus:b})).toBeUndefined();
 });
 
 it('follows intact AI review text through a move and removes the link after a split or merge', () => {
