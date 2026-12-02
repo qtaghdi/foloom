@@ -227,10 +227,12 @@ func TestDOCXUnauthorizedAndMalformedRequests(t *testing.T) {
 }
 
 func TestDOCXSSECommitAndSessionResync(t *testing.T) {
-	api := NewWithTokens(nil, "browser-token", "mcp-token")
+	const browserToken, mcpToken = "browser-test-credential", "mcp-test-credential"
+	const beforeText, afterText, commentText = "original document text", "committed document text", "review content"
+	api := NewWithTokens(nil, browserToken, mcpToken)
 	defer api.Close()
 	path := filepath.Join(t.TempDir(), "events.docx")
-	snapshot, err := api.createDOCX(context.Background(), docxCreateInput{Path: path, Blocks: []docx.InitialBlock{{Type: "paragraph", Text: "before"}}})
+	snapshot, err := api.createDOCX(context.Background(), docxCreateInput{Path: path, Blocks: []docx.InitialBlock{{Type: "paragraph", Text: beforeText}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +244,7 @@ func TestDOCXSSECommitAndSessionResync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.AddCookie(&http.Cookie{Name: browserSessionCookieName(request.Host), Value: "browser-token"})
+	request.AddCookie(&http.Cookie{Name: browserSessionCookieName(request.Host), Value: browserToken})
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +254,7 @@ func TestDOCXSSECommitAndSessionResync(t *testing.T) {
 		t.Fatalf("SSE status = %d", response.StatusCode)
 	}
 	run := snapshot.Blocks[0].Paragraph.Runs[0]
-	_, err = api.applyDOCX(ctx, docx.ApplyInput{SessionID: snapshot.ID, BaseRevision: 1, Operations: []docx.Operation{{Type: "replace_run_text", TargetID: run.ID, ExpectedText: run.Text, Text: "after"}}}, "ai")
+	_, err = api.applyDOCX(ctx, docx.ApplyInput{SessionID: snapshot.ID, BaseRevision: 1, Operations: []docx.Operation{{Type: "replace_run_text", TargetID: run.ID, ExpectedText: run.Text, Text: afterText}}}, "ai")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,6 +263,11 @@ func TestDOCXSSECommitAndSessionResync(t *testing.T) {
 		t.Helper()
 		for scanner.Scan() {
 			if data, ok := strings.CutPrefix(scanner.Text(), "data: "); ok {
+				for _, private := range []string{browserToken, mcpToken, beforeText, afterText, commentText} {
+					if strings.Contains(data, private) {
+						t.Fatal("DOCX activity must omit file contents and credentials")
+					}
+				}
 				var event docx.Event
 				if err := json.Unmarshal([]byte(data), &event); err != nil {
 					t.Fatal(err)
@@ -284,14 +291,28 @@ func TestDOCXSSECommitAndSessionResync(t *testing.T) {
 		{"redo", "ai", 3},
 	} {
 		input := docx.HistoryInput{SessionID: snapshot.ID, BaseRevision: step.base, Direction: step.direction}
-		if _, err := api.restoreDOCX(ctx, input, step.actor); err != nil {
+		current, err := api.restoreDOCX(ctx, input, step.actor)
+		if err != nil {
 			t.Fatal(err)
 		}
+		snapshot = current
 		event := readEvent()
 		if event.Type != "docx.committed" || event.Sequence != step.base || event.Revision != step.base+1 ||
 			event.Actor != step.actor || event.HistoryDirection != step.direction || event.TextOnly {
 			t.Fatalf("invalid history event: %+v", event)
 		}
+	}
+	commented, err := api.applyDOCX(ctx, docx.ApplyInput{
+		SessionID: snapshot.ID, BaseRevision: snapshot.Revision,
+		Operations: []docx.Operation{{
+			Type: "add_comment", TargetID: snapshot.Blocks[0].ID, Comment: &docx.CommentEdit{Text: commentText},
+		}},
+	}, "human")
+	if err != nil || len(commented.Comments) != 1 || commented.Comments[0].Text != commentText {
+		t.Fatalf("verified document snapshot did not carry its comment: %v", err)
+	}
+	if event := readEvent(); event.Type != "docx.committed" || event.Revision != commented.Revision || event.Actor != "human" {
+		t.Fatalf("comment commit did not produce the expected activity event: %+v", event)
 	}
 	switchedPath := filepath.Join(t.TempDir(), "switched.docx")
 	content, err := os.ReadFile(path)
