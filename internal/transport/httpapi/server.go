@@ -139,6 +139,8 @@ func (s *Server) routes() {
 	s.fileRoutes()
 	s.mux.Handle("GET /assets/", s.requireSession(http.FileServer(http.FS(assets))))
 	s.mux.Handle("GET /api/workbook", s.requireSession(http.HandlerFunc(s.getWorkbook)))
+	s.mux.Handle("POST /api/xlsx/print-plan", s.requireSession(http.HandlerFunc(s.printXLSX)))
+	s.mux.Handle("POST /api/xlsx/print-pdf", s.requireSession(http.HandlerFunc(s.printXLSX)))
 	s.mux.Handle("GET /api/search", s.requireSession(http.HandlerFunc(s.searchWorkbook)))
 	s.mux.Handle("GET /api/range", s.requireSession(http.HandlerFunc(s.getRange)))
 	s.mux.Handle("GET /api/sheet-objects", s.requireSession(http.HandlerFunc(s.getSheetObjects)))

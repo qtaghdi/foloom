@@ -103,7 +103,7 @@ engine, license, 예상 손실, 검증 증거를 기록한 뒤 노출합니다. 
 | --- | --- | --- |
 | DOCX에서 PDF | 계획 | page layout, font, table, image, 선택 가능한 text |
 | PPTX에서 PDF | 계획 | slide 크기, object 위치, font, animation 손실 고지 |
-| XLSX에서 PDF | 계획 | print area, scaling, page break, 수식 결과 정책 |
+| XLSX에서 PDF | 저장본의 인쇄 설정 목록과 Calc PDF 미리보기·다운로드 | [XLSX 인쇄](xlsx-print.md)의 지원 수식, 인쇄 요소 및 원본 앱 차이 |
 | HWPX에서 PDF | 연구 | 한글, font 가용성, table layout, 가능한 engine |
 | HWP에서 HWPX | 연구 | 가능성, 원본 보존, 손실 보고 |
 | PDF에서 편집 가능한 DOCX/HWPX | 연기 | 원본 복원이 아닌 파생 문서임을 명시 |

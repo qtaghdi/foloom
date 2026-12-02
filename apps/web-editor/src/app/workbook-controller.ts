@@ -115,6 +115,12 @@ export class WorkbookController {
     })) };
   }
 
+  printCheckpoint(): { id: string; revision: number; name: string } | undefined {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.shouldWarnBeforeUnload() || this.disposed || this.recoveryRequired) return undefined;
+    return { id: snapshot.id, revision: snapshot.revision, name: snapshot.name };
+  }
+
   async save(): Promise<boolean> {
     if (this.snapshot?.warnings?.some(warning => warning.feature === externalDataReadOnlyFeature)) return false;
     return Boolean(await this.fileAction(false));

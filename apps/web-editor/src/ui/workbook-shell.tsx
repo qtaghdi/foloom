@@ -1,4 +1,6 @@
 import { FileActions } from './file-actions';
+import { WorkbookPrint } from './workbook-print';
+import type { DocumentCheckpoint } from '../transport/document-files';
 import type { DownloadedFile } from '../transport/document-files';
 import { t, localizeMessage, source } from '../i18n';
 import { DocumentSearch, type SearchResults } from './document-search';
@@ -9,7 +11,7 @@ import { EditorHeader, quietButtonClass } from './editor-chrome';
 
 import { ActivityPanel } from './activity-panel';
 
-export function WorkbookShell(props: { view: AppView; search?: (query: string) => Promise<SearchResults>; save?: () => Promise<boolean>; download?: () => Promise<DownloadedFile | undefined> }) {
+export function WorkbookShell(props: { view: AppView; print?: () => DocumentCheckpoint | undefined; search?: (query: string) => Promise<SearchResults>; save?: () => Promise<boolean>; download?: () => Promise<DownloadedFile | undefined> }) {
   const state = props.view.state;
   const [warningsOpen, setWarningsOpen] = createSignal(false);
   return <>
@@ -19,6 +21,7 @@ export function WorkbookShell(props: { view: AppView; search?: (query: string) =
         message={state().externalDataReadOnly && ['ready', 'success'].includes(state().status) ? t('workbookReadOnly') : state().message} status={state().status} onActivity={props.view.activity.toggle} activityOpen={props.view.activity.open()}
         actions={<>
           <Show when={props.save}>{(save) => <FileActions saveID="save-workbook" saveDisabled={Boolean(state().externalDataReadOnly)} disabled={!state().revision || Boolean(state().fileBusy) || ['conflict', 'recovery'].includes(state().status)} downloadAvailable={Boolean(props.download)} onSave={save()} onDownload={async () => props.download?.()}/>}</Show>
+          <Show when={props.print}>{(print) => <WorkbookPrint checkpoint={print()} disabled={Boolean(state().fileBusy) || ['pending', 'conflict', 'recovery'].includes(state().status)}/>}</Show>
           <Show when={props.search}>{(search) => <DocumentSearch version={`${state().name}:${state().revision}:${state().status}`} search={search()} hint={t('searchSavedValuesAcrossAllSheetsIgnoringCase')}/>}</Show>
           <Show when={state().presence}><span id="ai-presence" class="max-w-40 truncate text-xs text-teal-800 max-sm:sr-only" role="status" aria-live="polite">{state().presence}</span></Show>
           <Show when={state().warning}><button type="button" class={quietButtonClass} aria-expanded={warningsOpen()} aria-controls="workbook-notices" onClick={() => setWarningsOpen(!warningsOpen())}>{t('compatibility')}</button></Show>
