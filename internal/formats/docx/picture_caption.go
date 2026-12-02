@@ -141,6 +141,7 @@ func pictureCaptionBody(p *node) *node {
 func documentCaptionFields(body *node, label string, isSequence, supported func(string) bool, allowCells bool) ([]*node, error) {
 	var values []*node
 	var ranged map[*node]bool
+	var captionBookmarks map[*node]bool
 	safeTables := map[*node]bool{}
 	var walk func(*node) error
 	walk = func(n *node) error {
@@ -159,7 +160,8 @@ func documentCaptionFields(body *node, label string, isSequence, supported func(
 				}
 				if ranged == nil {
 					var valid bool
-					ranged, valid = bodyRangeBlocks(body)
+					captionBookmarks = figureBookmarkMarkers(body.parent)
+					ranged, valid = bodyRangeBlocksExcept(body, captionBookmarks)
 					if !valid || body.has("permStart") || body.has("permEnd") {
 						return fmt.Errorf("protected DOCX numbering ranges")
 					}
@@ -167,11 +169,11 @@ func documentCaptionFields(body *node, label string, isSequence, supported func(
 				table := paragraph.parent.parent.parent
 				safe, checked := safeTables[table]
 				if !checked {
-					_, safe = simpleTable(table)
+					_, safe = simpleTableExceptCaptionBookmarks(table, captionBookmarks)
 					safeTables[table] = safe && !ranged[table]
 				}
 				caption := readFigureCaption(paragraph, body.parent.source)
-				if !safeTables[table] || caption.number != value || caption.bookmark != nil {
+				if !safeTables[table] || caption.number != value || caption.bookmark != nil && !captionBookmarks[caption.bookmark] {
 					return fmt.Errorf("protected DOCX figure sequence in a table cell")
 				}
 			}

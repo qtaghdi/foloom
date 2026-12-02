@@ -17,7 +17,8 @@ func TestCaptionedPictureMovesInsideItsTableCell(t *testing.T) {
 	const outsideFigure = `<w:p><w:r><w:t>그림 </w:t></w:r><w:fldSimple w:instr="SEQ Figure \* ARABIC"><w:r><w:t>1</w:t></w:r></w:fldSimple><w:r><w:t>. Body caption</w:t></w:r></w:p>`
 	const table = `<w:tbl><w:tblGrid><w:gridCol w:w="3900"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>` +
 		beforeText + "\n  <w:p/>\n  " + afterText + `</w:tc>` + neighbor + `</w:tr></w:tbl>`
-	s, filename := withDocument(t, bodyXML(table+outsideFigure))
+	s, filename := withDocument(t, bodyXML(table+outsideFigure+
+		`<w:p><w:r><w:t xml:space="preserve">See cell figure </w:t></w:r></w:p>`))
 	cell := func(v Snapshot) []Paragraph { return v.Blocks[0].Rows[0].Cells[0].Paragraphs }
 	save := func(v Snapshot, ops ...Operation) (Snapshot, error) {
 		return s.Apply(ctx, ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: ops}, "human")
@@ -39,12 +40,30 @@ func TestCaptionedPictureMovesInsideItsTableCell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	beforeReference := fileBytes(t, filename)
+	picture := cell(v)[1].Runs[0]
+	if !picture.Picture.MoveCaptionUp || !picture.Picture.MoveCaptionDown || !picture.Picture.CaptionReference {
+		t.Fatal("caption did not offer the local move and reference")
+	}
+	v, err = save(v, Operation{Type: "update_reference", TargetID: v.Blocks[2].ID, Reference: &ReferenceEdit{
+		Action: "insert_figure_ref", FigureID: picture.ID,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	picture = cell(v)[1].Runs[0]
+	checkReference := func(v Snapshot, captionIndex int) {
+		t.Helper()
+		link := v.Blocks[2].Paragraph.Runs[1]
+		if len(v.Bookmarks) != 1 || !v.Bookmarks[0].Figure || v.Bookmarks[0].ParagraphID != cell(v)[captionIndex].ID ||
+			link.Link == nil || link.Link.Bookmark != v.Bookmarks[0].Name || link.Text != "1" ||
+			v.Blocks[0].TableEditable {
+			t.Fatal("reference did not follow the caption or exposed general table structure edits", link)
+		}
+	}
+	checkReference(v, 2)
 	original := fileBytes(t, filename)
 	baseline := bytes.Clone(s.pkg.document)
-	picture := cell(v)[1].Runs[0]
-	if !picture.Picture.MoveCaptionUp || !picture.Picture.MoveCaptionDown {
-		t.Fatal("plain siblings should allow movement both directions")
-	}
 
 	up := Operation{Type: "move_picture_caption_up", TargetID: picture.ID}
 	if _, err := save(v, up, up); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
@@ -56,6 +75,7 @@ func TestCaptionedPictureMovesInsideItsTableCell(t *testing.T) {
 		t.Fatal(err)
 	}
 	picture = cell(v)[0].Runs[0]
+	checkReference(v, 1)
 	if v.Revision != stale.Revision+1 || picture.Picture.Alt != "Table image" ||
 		picture.Picture.MoveCaptionUp || !picture.Picture.MoveCaptionDown ||
 		cell(v)[1].Runs[1].Text != "1" || cell(v)[2].Runs[0].Text != "Before the image" ||
@@ -91,6 +111,7 @@ func TestCaptionedPictureMovesInsideItsTableCell(t *testing.T) {
 	if picture.Picture.Caption != "Table caption" {
 		t.Fatal("caption association did not survive reopening")
 	}
+	checkReference(v, 1)
 	if refreshed, _, err := s.Picture(ctx, picture.ID); err != nil || !bytes.Equal(refreshed, pixels.Bytes()) {
 		t.Fatalf("reopened relationship did not resolve to the original image: %v", err)
 	}
@@ -107,5 +128,9 @@ func TestCaptionedPictureMovesInsideItsTableCell(t *testing.T) {
 	}
 	if !bytes.Equal(original, fileBytes(t, filename)) {
 		t.Fatal("history did not restore exact original bytes")
+	}
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(beforeReference, fileBytes(t, filename)) {
+		t.Fatal("reference undo did not restore the original table package")
 	}
 }
