@@ -553,6 +553,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
       for (const merge of source.merges ?? []) {
         worksheet.getRange(merge).merge({ defaultMerge: true, isForceMerge: true });
       }
+      for (const row of source.hiddenRows ?? []) worksheet.hideRows(row - 1, 1);
       this.applyWorkbookFeatures(source);
     } finally {
       this.applyingRemote = false;

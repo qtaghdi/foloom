@@ -25,6 +25,9 @@ var tableNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]{0,254}$`)
 var rowColumnPattern = regexp.MustCompile(`(?i)^R[0-9]*C[0-9]*$`)
 
 func (s *Session) validateTableCreation(op Operation) error {
+	if op.TableFilter != nil {
+		return fmt.Errorf("create a table before selecting filter values")
+	}
 	if !tableNamePattern.MatchString(op.TableName) || strings.EqualFold(op.TableName, "R") || strings.EqualFold(op.TableName, "C") || rowColumnPattern.MatchString(op.TableName) {
 		return fmt.Errorf("table name must be a unique identifier of up to 255 characters")
 	}
@@ -77,9 +80,11 @@ func (s *Session) tableHeaders(op Operation) ([]string, error) {
 }
 
 type TableInfo struct {
-	Name  string `json:"name"`
-	Range string `json:"range"`
-	Style string `json:"style,omitempty"`
+	Name       string       `json:"name"`
+	Range      string       `json:"range"`
+	Style      string       `json:"style,omitempty"`
+	Filterable bool         `json:"filterable,omitempty"`
+	Filter     *TableFilter `json:"filter,omitempty"`
 }
 
 func (s *Session) tablesInRange(sheet string, c1, r1, c2, r2 int) ([]TableInfo, error) {

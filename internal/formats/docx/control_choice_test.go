@@ -44,7 +44,7 @@ func TestDropdownChoicePreservesNativeListAndHistory(t *testing.T) {
 	}
 	control := root.child("body").child("p").child("sdt")
 	info := choiceControlNodes(control, reopened.pkg.document)
-	if info == nil || info.list.attr("lastValue") != "done" || info.display.parent.child("rPr").child("b") == nil || control.child("sdtPr").child("id").attr("val") != "42" {
+	if info == nil || info.list.attr("lastValue") != "done" || info.display[0].parent.child("rPr").child("b") == nil || control.child("sdtPr").child("id").attr("val") != "42" {
 		t.Fatal("native list ID, selection or styling changed incorrectly")
 	}
 	if !bytes.Contains(reopened.pkg.document, []byte(`<w:listItem w:displayText="대기" w:value="todo"/><w:listItem w:displayText="완료 &amp; 검토" w:value="done"/>`)) {
@@ -58,10 +58,11 @@ func TestDropdownChoicePreservesNativeListAndHistory(t *testing.T) {
 
 func TestDropdownChoiceProtectsUnsupportedState(t *testing.T) {
 	for _, control := range []string{
-		strings.Replace(sampleChoiceControl, `<w:dropDownList`, `<w:lock w:val="sdtLocked"/><w:dropDownList`, 1),
+		strings.Replace(sampleChoiceControl, `<w:dropDownList`, `<w:lock w:val="contentLocked"/><w:dropDownList`, 1),
 		strings.Replace(sampleChoiceControl, `<w:dropDownList`, `<w:dataBinding w:xpath="/status"/><w:dropDownList`, 1),
 		strings.Replace(sampleChoiceControl, `lastValue="todo"`, `lastValue="done"`, 1),
 		strings.Replace(sampleChoiceControl, `w:value="done"`, `w:value="todo"`, 1),
+		strings.Replace(sampleChoiceControl, `<w:t>대기</w:t></w:r>`, `<w:t>대</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>기</w:t></w:r>`, 1),
 	} {
 		s, file := withDocument(t, bodyXML(`<w:p>`+control+`</w:p>`))
 		v := mustSnapshot(t, s)

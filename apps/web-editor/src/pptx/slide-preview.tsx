@@ -32,13 +32,27 @@ export function PreviewVisual(props: {
     const text = preview.text;
     const inlineWidth = (emu: number) => `${100 * emu / width()}cqi`;
     return <div class="presentation-native-shape" data-shape={preview.kind} aria-hidden="true" style={{
-      'border-width': preview.kind === 'textBox' ? '0' : inlineWidth(9525),
-      'padding-inline': inlineWidth(91440),
-      'padding-block': inlineWidth(45720),
+      'background-color': preview.fill,
+      'border-color': preview.stroke,
+      'border-width': preview.stroke === 'transparent' ? '0' : inlineWidth(preview.strokeWidth),
+      color: preview.textColor,
+      'font-family': preview.fontFamily ? `"${preview.fontFamily}", Arial, sans-serif` : undefined,
       'font-size': inlineWidth(text.size * 12700),
       'font-weight': text.bold ? 700 : 400,
       'font-style': text.italic ? 'italic' : 'normal',
-    }}>{props.text(preview.run)}</div>;
+    }}>
+      <Show when={preview.run}>{run =>
+        <div class="presentation-native-shape-text" style={{
+          'padding-left': inlineWidth(preview.insets[0]),
+          'padding-top': inlineWidth(preview.insets[1]),
+          'padding-right': inlineWidth(preview.insets[2]),
+          'padding-bottom': inlineWidth(preview.insets[3]),
+          'text-align': preview.horizontal ?? 'start',
+          'justify-content': preview.vertical ?? 'start',
+          'white-space': preview.noWrap ? 'pre' : 'pre-wrap',
+        }}><span>{props.text(run())}</span></div>
+      }</Show>
+    </div>;
   }}</Show>;
 }
 

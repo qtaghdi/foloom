@@ -1581,19 +1581,29 @@ HTTP·MCP는 본문 문단 ID에 `insert_control_date`와 `text`로 날짜를 �
 UTC 자정의 저장 날짜가 일치하는 독립 본문 컨트롤을 지원합니다. HTTP·MCP는
 `dateControl`을 표시한 현재 run ID에 `update_control_date` 한 건을 보냅니다.
 `expectedText`와 `text`는 각각 현재와 새 `YYYY-MM-DD` 날짜입니다.
-원래 날짜 형식, ID와 텍스트 서식을 유지하고 잠금, 바인딩, 표시값과 저장값이
-다른 컨트롤은 보호합니다. [Word 날짜 콘텐츠 컨트롤](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sdtcontentdate)을 사용합니다.
+원래 날짜 형식, ID와 텍스트 서식을 유지하며 값이 잠긴 경우, 데이터가
+바인딩된 경우, 표시값과 저장값이 다른 경우는 보호합니다. [Word 날짜 콘텐츠 컨트롤](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sdtcontentdate)을 사용합니다.
 
 지원되는 본문 드롭다운은 `콘텐츠 컨트롤 편집`의 선택 목록에서 항목을 변경할
 수 있습니다. 2~32개 항목의 고유 표시값·저장값과 현재 선택을 확인한 상태에서
 `update_control_choice`에 현재 run ID와 `expectedText`, 새 표시값 `text`를
 전달합니다. 기존 목록·ID·서식은 유지하고 표시 run과 `w:lastValue`를 함께
-갱신합니다. 잠금·바인딩·활성 참조와 복합 목록은 보호합니다.
+갱신합니다. 값 잠금·바인딩·활성 참조와 복합 목록은 보호합니다. 같은 서식의
+여러 run으로 나뉜 표시값은 기존 서식을 유지하면서 편집할 수 있습니다.
 
 `새 드롭다운 항목`에 줄마다 하나씩 입력하고 초기 선택을 지정해 본문에
 삽입합니다. MCP의 `insert_control_choice`는 현재 문단 ID, 초기 표시값 `text`,
 `choiceOptions: [{ label, value }]`를 받습니다. 항목은 2~32개, 각 표시값과
 저장값은 고유하며 최대 UTF-8 256바이트입니다.
+
+지원되는 날짜와 드롭다운에서 삭제 잠금(`sdtLocked`)은 **콘텐츠 컨트롤 편집**에
+표시되며 기존 잠금과 ID를 유지하면서 값을 바꿀 수 있습니다. 값 잠금
+(`contentLocked`, `sdtContentLocked`)은 읽기 전용으로 표시됩니다. 반복 구역,
+바인딩 및 알 수 없는 잠금 표현은 보호합니다. [Word 콘텐츠 컨트롤 잠금 규칙](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.lock).
+Chrome과 MCP에서 값을 저장하고 잠긴 항목이 그대로인지 확인했습니다. LibreOffice
+Writer 재저장 뒤 두 잠금과 값이 유지됐고, Writer가 여러 run으로 나눈
+드롭다운 선택값도 Foloom에서 다시 바꿀 수 있었습니다.
+
 
 인식하는 인라인 개체는 본문에 표시하고 원본 XML과 관련 part를 보존합니다.
 텍스트 상자와 컨트롤 표시가 원래 배치를 재현하지는 않습니다. 연결 데이터를

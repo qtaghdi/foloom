@@ -25,7 +25,7 @@ export function PresentationMode(props: {
   const jump = (value: number) => setIndex(Math.min(props.slides.length - 1, Math.max(0, value)));
   const go = (delta: number) => jump(index() + delta);
   const unsupportedText = (item: PresentedSlide) => {
-    const rendered = new Set(item.objects.flatMap(object => object.preview && object.preview.kind !== 'picture' ? [object.preview.run] : []));
+    const rendered = new Set(item.objects.flatMap(object => object.preview && object.preview.kind !== 'picture' && object.preview.run ? [object.preview.run] : []));
     return item.runs.filter((value, i) => value.trim() && (!props.size || !rendered.has(i + 1)));
   };
   const dismiss = () => {
@@ -127,7 +127,7 @@ export function PresentationMode(props: {
       </Show>
       <Show when={props.size && item.objects.some(object => object.preview?.kind !== undefined && object.preview.kind !== 'picture')}>
         <ul class="sr-only">
-          <For each={item.objects}>{object => <Show when={object.preview && object.preview.kind !== 'picture' && item.runs[object.preview.run - 1]}>{text => <li>{text()}</li>}</Show>}</For>
+          <For each={item.objects}>{object => <Show when={object.preview && object.preview.kind !== 'picture' && object.preview.run && item.runs[object.preview.run - 1]}>{text => <li>{text()}</li>}</Show>}</For>
         </ul>
       </Show>
     </article>

@@ -188,8 +188,8 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if isWorksheetOperation(op.Type) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
-		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table") && len(operations) != 1 {
-			return Snapshot{}, fmt.Errorf("rule and table changes require their own operation request")
+		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isTableFilterOperation(op.Type)) && len(operations) != 1 {
+			return Snapshot{}, fmt.Errorf("rule, table and image insertion changes require their own operation request")
 		}
 		if err := s.validateOperation(op); err != nil {
 			return Snapshot{}, fmt.Errorf("operation %d: %w", i, err)
@@ -217,11 +217,26 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	validationChange := isValidationOperation(operations[0].Type)
 	conditionalChange := isConditionalOperation(operations[0].Type)
 	ruleChange := validationChange || conditionalChange
-	tableChange := operations[0].Type == "create_table"
-	packageChange := ruleChange || tableChange
+	tableCreation := operations[0].Type == "create_table"
+	filterChange := isTableFilterOperation(operations[0].Type)
+	tableChange := tableCreation || filterChange
+	imageChange := operations[0].Type == "add_image"
+	packageChange := ruleChange || tableChange || imageChange
 	validationDisplay := s.validationDisplay
 	workingBytes := previous
-	if tableChange {
+	if imageChange {
+		workingBytes, err = addPictureToWorkbook(previous, operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if filterChange {
+		workingBytes, err = s.changeTableFilter(previous, operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
+	if tableCreation {
 		headers, err := s.tableHeaders(operations[0])
 		if err != nil {
 			return Snapshot{}, err
@@ -454,6 +469,8 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 			state := "rules"
 			if tableChange {
 				state = "tables"
+			} else if imageChange {
+				state = "objects"
 			}
 			s.publishLocked(Event{Revision: s.revision, Actor: actor, Type: "workbook.reload", Sheet: op.Sheet, State: state})
 			continue
