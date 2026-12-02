@@ -129,7 +129,7 @@ func TestSmartArtProjectsParentConnectionsAndSiblingOrder(t *testing.T) {
 func TestBasicProcessEditsMatchedLogicalAndCachedLabels(t *testing.T) {
 	ctx := context.Background()
 	dataPart, drawPart, layoutPart := "word/diagrams/data1.xml", "word/diagrams/drawing1.xml", "word/diagrams/layout1.xml"
-	for _, mode := range []string{"valid", "mismatch", "shared"} {
+	for _, mode := range []string{"valid", "mismatch", "shared", "shared cache", "large layout", "large drawing"} {
 		t.Run(mode, func(t *testing.T) {
 			_, filename := createTest(t)
 			const label = "Plan"
@@ -146,6 +146,17 @@ func TestBasicProcessEditsMatchedLogicalAndCachedLabels(t *testing.T) {
 				`<dgm:pt modelId="render" type="pres"><dgm:prSet presAssocID="item"/></dgm:pt></dgm:ptLst><dgm:cxnLst>` +
 				`<dgm:cxn type="parOf" srcId="doc" destId="item" srcOrd="0"/><dgm:cxn type="presOf" srcId="item" destId="render"/>` +
 				`</dgm:cxnLst><dgm:extLst><a:ext><dsp:dataModelExt relId="draw"/></a:ext></dgm:extLst></dgm:dataModel>`
+			if mode == "shared cache" {
+				data = strings.Replace(data, "</dgm:cxnLst>", `<dgm:cxn type="presOf" srcId="other" destId="render"/></dgm:cxnLst>`, 1)
+			}
+			layout := `<dgm:layoutDef xmlns:dgm="` + diagramNS + `" uniqueId="` + smartArtProcessLayout + `"/>`
+			drawing := `<dsp:drawing xmlns:dsp="` + smartArtDrawingNS + `" xmlns:a="` + drawingNS + `"><dsp:spTree><dsp:sp modelId="render"><dsp:txBody><a:p><a:r><a:t>` + cached + `</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree></dsp:drawing>`
+			switch mode {
+			case "large layout":
+				layout = strings.Repeat(" ", maxSmartArtPartBytes) + layout
+			case "large drawing":
+				drawing = strings.Repeat(" ", maxSmartArtPartBytes) + drawing
+			}
 			override := func(name, contentType string) string {
 				return `<Override PartName="/` + name + `" ContentType="` + contentType + `"/>`
 			}
@@ -163,8 +174,8 @@ func TestBasicProcessEditsMatchedLogicalAndCachedLabels(t *testing.T) {
 					`<Relationship Id="layout" Type="` + officeRelNS + `/diagramLayout" Target="diagrams/layout1.xml"/>` +
 					`<Relationship Id="draw" Type="` + smartArtDrawingRel + `" Target="diagrams/drawing1.xml"/></Relationships>`),
 				dataPart:   []byte(data),
-				layoutPart: []byte(`<dgm:layoutDef xmlns:dgm="` + diagramNS + `" uniqueId="` + smartArtProcessLayout + `"/>`),
-				drawPart:   []byte(`<dsp:drawing xmlns:dsp="` + smartArtDrawingNS + `" xmlns:a="` + drawingNS + `"><dsp:spTree><dsp:sp modelId="render"><dsp:txBody><a:p><a:r><a:t>` + cached + `</a:t></a:r></a:p></dsp:txBody></dsp:sp></dsp:spTree></dsp:drawing>`),
+				layoutPart: []byte(layout),
+				drawPart:   []byte(drawing),
 			})
 			session, err := Open(ctx, filename)
 			if err != nil {

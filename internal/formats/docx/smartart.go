@@ -14,6 +14,7 @@ const (
 	maxSmartArtItemBytes   = 256
 	maxSmartArtPreviews    = 64
 	maxSmartArtGraphPoints = 256
+	maxSmartArtPartBytes   = 1 << 20
 )
 
 type SmartArtPreview struct {
@@ -222,7 +223,7 @@ func (p *SmartArtPreview) appendLabel(label string) {
 }
 
 func previewSmartArt(data []byte) *SmartArtPreview {
-	if len(data) == 0 || len(data) > 1<<20 {
+	if len(data) == 0 || len(data) > maxSmartArtPartBytes {
 		return nil
 	}
 	root, err := parseXML(data)

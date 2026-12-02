@@ -23,6 +23,13 @@ type smartArtTextEdit struct {
 	semantic, cached      *node
 }
 
+func parseSmartArtEditPart(data []byte) (*node, error) {
+	if len(data) == 0 || len(data) > maxSmartArtPartBytes {
+		return nil, fmt.Errorf("DOCX SmartArt part is absent or exceeds the edit limit")
+	}
+	return parseXML(data)
+}
+
 func walkSmartArtNodes(n *node, visit func(*node)) {
 	visit(n)
 	for _, child := range n.children {
@@ -34,7 +41,7 @@ func (p *documentPackage) smartArtPartByID(id, kind, mediaType string) string {
 	if id == "" {
 		return ""
 	}
-	rels, err := parseXML(p.partData(documentRelationships, nil))
+	rels, err := parseSmartArtEditPart(p.partData(documentRelationships, nil))
 	if err != nil {
 		return ""
 	}
@@ -66,7 +73,7 @@ func (p *documentPackage) exclusiveSmartArtParts(dataPart, drawingPart, drawingI
 	for _, item := range p.parts {
 		name := item.header.Name
 		if strings.HasSuffix(name, ".rels") {
-			root, err := parseXML(item.data)
+			root, err := parseSmartArtEditPart(item.data)
 			if err != nil {
 				return false
 			}
@@ -84,7 +91,7 @@ func (p *documentPackage) exclusiveSmartArtParts(dataPart, drawingPart, drawingI
 			}
 		}
 		if path.Dir(name) == "word/diagrams" && bytes.Contains(item.data, []byte("dataModelExt")) {
-			root, err := parseXML(item.data)
+			root, err := parseSmartArtEditPart(item.data)
 			if err != nil {
 				return false
 			}
@@ -183,7 +190,7 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 	dataID := diagramDataID(t.run)
 	dataPart := p.smartArtPartByID(dataID, officeRelNS+"/diagramData", diagramDataContentType)
 	layoutPart := p.smartArtPartByID(attribute(refs, officeRelNS, "lo"), officeRelNS+"/diagramLayout", smartArtLayoutType)
-	layout, err := parseXML(p.partData(layoutPart, nil))
+	layout, err := parseSmartArtEditPart(p.partData(layoutPart, nil))
 	if dataPart == "" || err != nil || layout.name.Space != diagramNS || layout.name.Local != "layoutDef" || attribute(layout, "", "uniqueId") != smartArtProcessLayout {
 		return nil
 	}
@@ -197,7 +204,7 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 		return nil
 	}
 
-	data, err := parseXML(p.partData(dataPart, nil))
+	data, err := parseSmartArtEditPart(p.partData(dataPart, nil))
 	if err != nil || data.name.Space != diagramNS || data.name.Local != "dataModel" {
 		return nil
 	}
@@ -211,7 +218,7 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 	if drawingPart == "" || !p.exclusiveSmartArtParts(dataPart, drawingPart, drawingID) {
 		return nil
 	}
-	drawing, err := parseXML(p.partData(drawingPart, nil))
+	drawing, err := parseSmartArtEditPart(p.partData(drawingPart, nil))
 	if err != nil || drawing.name.Space != smartArtDrawingNS || drawing.name.Local != "drawing" {
 		return nil
 	}
@@ -242,6 +249,7 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 	})
 	var ordered []smartArtChild
 	presentations := map[string][]string{}
+	presentationOwners := map[string]int{}
 	for _, conn := range connections.children {
 		if conn.name.Space != diagramNS || conn.name.Local != "cxn" {
 			continue
@@ -256,6 +264,7 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 			ordered = append(ordered, smartArtChild{id: dest, order: order})
 		case "presOf":
 			presentations[source] = append(presentations[source], dest)
+			presentationOwners[dest]++
 		}
 	}
 	if len(ordered) != len(preview.Items) {
@@ -265,7 +274,7 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 	result := map[int]smartArtTextEdit{}
 	for index, point := range ordered {
 		pres := presentations[point.id]
-		if len(pres) != 1 || len(shapes[pres[0]]) != 1 {
+		if len(pres) != 1 || len(shapes[pres[0]]) != 1 || presentationOwners[pres[0]] != 1 {
 			continue
 		}
 		presPoint := models[pres[0]]
