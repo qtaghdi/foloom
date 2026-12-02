@@ -365,7 +365,7 @@ export class WorkbookController {
     const operation: WorkbookOperation = edit.formula
       ? { type: 'set_formula', sheet: edit.sheet, cell: edit.cell, formula: edit.formula }
       : { type: 'set_cell', sheet: edit.sheet, cell: edit.cell, value: edit.value };
-    this.queueOperation(operation);
+    this.queueOperation(operation, [], edit.validationChoice === true);
   }
 
   private queueRangeEdit(edit: RangeEdit): void {
@@ -377,7 +377,7 @@ export class WorkbookController {
     });
   }
 
-  private queueOperation(operation: WorkbookOperation, additional: WorkbookOperation[] = []): void {
+  private queueOperation(operation: WorkbookOperation, additional: WorkbookOperation[] = [], validationChoice = false): void {
     if (isWorksheetOperation(operation)) {
       this.queueWorksheetChange(operation);
       return;
@@ -391,10 +391,12 @@ export class WorkbookController {
     const sheetTarget = 'cell' in operation || 'range' in operation ? { sheet: operation.sheet, range: target } : undefined;
     this.saveQueue = this.saveQueue.then(async () => {
       if (this.recoveryRequired || this.disposed) { this.pendingWrites--; return; }
+      if (validationChoice) this.view.clearError();
       this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'pending', title: operation.type === 'set_format' ? '선택 범위 서식 변경' : '문서 변경', location });
       this.view.showRevision(`Saving ${operation.sheet}!${target}…`, this.revision, 'pending');
+      const revision = this.revision;
       try {
-        const response = await this.client.applyOperations(this.revision, [operation, ...additional]);
+        const response = await this.client.applyOperations(revision, [operation, ...additional]);
         if (this.recoveryRequired || this.disposed) return;
         this.revision = response.workbook.revision;
         this.snapshot = response.workbook;
@@ -408,6 +410,12 @@ export class WorkbookController {
         this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'committed', title: operation.type === 'set_format' ? '선택 범위 서식 저장' : '문서 변경 저장', location, sheetTarget, revision: this.revision });
         this.view.showRevision('Saved', this.revision, 'success');
       } catch (error) {
+        if (validationChoice && sheetTarget && error instanceof WorkbookRequestError && error.status === 400 &&
+          await this.reconcileValidationChoice(sheetTarget, revision)) {
+          this.view.recordActivity?.({ id: activityId, actor: 'human', state: 'failed', title: '목록 값 저장 거절', location });
+          this.view.showError(error, this.revision);
+          return;
+        }
         this.requireRecovery(error);
       } finally {
         this.pendingWrites--;
@@ -415,6 +423,21 @@ export class WorkbookController {
       }
     });
     this.saveQueue = this.saveQueue.catch(() => undefined);
+  }
+
+  private async reconcileValidationChoice(target: { sheet: string; range: string }, revision: number): Promise<boolean> {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.pendingWrites !== 1 || this.disposed || this.recoveryRequired) return false;
+    try {
+      const stored = await this.client.readRange(target.sheet, target.range);
+      const confirmed = await this.client.getWorkbook();
+      if (this.disposed || this.recoveryRequired || this.pendingWrites !== 1 || this.revision !== revision ||
+        confirmed.id !== snapshot.id || confirmed.revision !== revision) return false;
+      this.engine?.applyRange(stored);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private queueWorksheetChange(operation: WorksheetOperation): void {

@@ -316,6 +316,7 @@ export type WorkbookEvent =
     });
 
 export interface CellEdit {
+  validationChoice?: boolean;
   sheet: string;
   cell: string;
   value: unknown;
