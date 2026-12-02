@@ -327,7 +327,7 @@ export function WorkspaceApp() {
               </dl>
             </div>
           </Show>
-        <For each={documents()}>{item => <section id={`panel-${item.id}`} role="tabpanel" aria-labelledby={`tab-${item.id}`} aria-hidden={active() !== item.id} class="absolute inset-0" style={{ visibility: active() === item.id ? 'visible' : 'hidden', 'pointer-events': active() === item.id ? 'auto' : 'none' }}><Show when={visited().has(item.id)}><iframe data-document-editor ref={frame => frames.set(item.id, frame)} onLoad={syncVisibility} title={t('editNamed', { name: item.name })} class="h-full w-full border-0 bg-white" src={`${item.kind === 'xlsx' ? '/' : `/${item.kind}`}?document=${encodeURIComponent(item.id)}&embedded=1`}/></Show></section>}</For>
+        <For each={documents()}>{item => <section id={`panel-${item.id}`} role="tabpanel" aria-labelledby={`tab-${item.id}`} aria-hidden={active() !== item.id} class="absolute inset-0" style={{ visibility: active() === item.id ? 'visible' : 'hidden', 'pointer-events': active() === item.id ? 'auto' : 'none' }}><Show when={visited().has(item.id)}><iframe data-document-editor allowfullscreen={item.kind === 'pptx'} ref={frame => frames.set(item.id, frame)} onLoad={syncVisibility} title={t('editNamed', { name: item.name })} class="h-full w-full border-0 bg-white" src={`${item.kind === 'xlsx' ? '/' : `/${item.kind}`}?document=${encodeURIComponent(item.id)}&embedded=1`}/></Show></section>}</For>
         </main>
       </div>
     </div>

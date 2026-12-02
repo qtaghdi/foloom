@@ -42,17 +42,18 @@ export function PreviewVisual(props: {
   }}</Show>;
 }
 
-export function SlideThumbnail(props: {
+export function SlidePreview(props: {
   size: SlideSize;
   objects: SlideObject[];
   text: (run: number) => string;
   picture: (id: number) => string;
+  audience?: boolean;
 }) {
-  return <Show when={props.objects.some(object => object.preview)}>
-    <div class="presentation-thumbnail" style={{ 'aspect-ratio': `${props.size.widthEmu} / ${props.size.heightEmu}` }} aria-hidden="true">
+  return <Show when={props.audience || props.objects.some(object => object.preview)}>
+    <div class="presentation-thumbnail" classList={{ "presentation-audience-slide": props.audience }} style={{ 'aspect-ratio': `${props.size.widthEmu} / ${props.size.heightEmu}` }} aria-hidden="true">
       <For each={props.objects}>{object => <Show when={object.preview}>
         <div class="presentation-thumbnail-object" style={placementStyle(object.geometry, props.size)}>
-          <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label="" lazy/>
+          <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label="" lazy={!props.audience}/>
         </div>
       </Show>}</For>
     </div>

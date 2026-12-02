@@ -8,7 +8,8 @@ import { EditorHeader, buttonClass as button, primaryButtonClass as primary } fr
 import { initializeI18n, source, t } from '../i18n';
 import { AddSlideObject, EditSlideObject, type AuthoringAction } from './object-authoring';
 import { PlacementBoard, emuPerMM, maxCoordinate, minCoordinate } from './placement-board';
-import { SlideThumbnail } from './slide-preview';
+import { SlidePreview } from './slide-preview';
+import { PresentationMode } from './presentation-mode';
 import { objectSchema, type Geometry, type SlideObject } from './placement-types';
 import '../styles.css';
 import './presentation-desk.css';
@@ -63,6 +64,7 @@ function PresentationEditor() {
   const [draft, setDraft] = createSignal<Record<string, Edit>>({});
   const [selectedObject, setSelectedObject] = createSignal<number>();
   const [busy, setBusy] = createSignal(false);
+  const [presenting, setPresenting] = createSignal(false);
   const [message, setMessage] = createSignal('');
   const [error, setError] = createSignal('');
   const dirty = () => Object.keys(draft()).length > 0;
@@ -282,9 +284,14 @@ function PresentationEditor() {
           </Show>
           <button type="button" class={button} disabled={busy() || !documentID} onClick={() => void refresh()}>{t('presentationRefresh')}</button>
           <button type="button" class={primary} disabled={!dirty() || busy() || snapshot()?.readOnly} onClick={() => void save()}>{t('presentationSave')}</button>
+          <button type="button" class={button} disabled={!snapshot()?.slides.length || dirty() || busy()} onClick={() => setPresenting(true)}>{t('presentationMode')}</button>
           <button type="button" class={button} disabled={!snapshot() || dirty() || busy()} onClick={() => void download()}>{t('presentationDownload')}</button>
           <OfficePrint format="pptx" checkpoint={snapshot} disabled={dirty() || busy()} />
         </>}/>
+      <Show when={presenting() && snapshot()} keyed>{deck =>
+        <PresentationMode slides={deck.slides} size={deck.slideSize} start={currentSlide()}
+          picture={(slide, id) => pictureURL(deck.revision, slide, id)} onClose={() => setPresenting(false)}/>
+      }</Show>
       <Show when={error()}><p role="alert" class="bg-red-50 p-3 text-sm text-red-900">{error()}</p></Show>
       <Show when={snapshot()}>{deck => (
         <main class="presentation-desk">
@@ -300,7 +307,7 @@ function PresentationEditor() {
                 const item = () => deck().slides[number - 1];
                 return <button type="button" class="editor-action presentation-slide-link" aria-label={t('slideNumber', { number: index() + 1 })} aria-current={number === currentSlide() ? 'true' : undefined} onClick={() => navigateSlide(number)}>
                   <Show when={deck().slideSize && item()}>{itemPreview =>
-                    <SlideThumbnail size={deck().slideSize!} objects={itemPreview().objects}
+                    <SlidePreview size={deck().slideSize!} objects={itemPreview().objects}
                       text={run => itemPreview().runs[run - 1] ?? ''} picture={id => pictureURL(deck().revision, number, id)}/>
                   }</Show>
                   <span class="presentation-slide-label">
