@@ -21,13 +21,14 @@ type SlideLayout struct {
 
 type registeredLayout struct {
 	SlideLayout
-	part         string
-	background   flatBackground
-	colors       map[string]string
-	masterPart   string
-	masterColor  string
-	themePart    string
-	themeAccents map[string]themeAccentValue
+	part              string
+	background        flatBackground
+	colors            map[string]string
+	masterPart        string
+	masterColor       string
+	masterTitleFamily string
+	themePart         string
+	themeAccents      map[string]themeAccentValue
 }
 
 type layoutRef struct {
@@ -135,6 +136,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			continue
 		}
 		masterColor, _ := masterBackgroundValue(masterXML)
+		masterTitleFamily, _ := readMasterTitleFont(masterXML)
 		masterRels, err := readRels(partRelationshipsName(master))
 		if err != nil {
 			continue
@@ -207,7 +209,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			}
 			layouts = append(layouts, registeredLayout{SlideLayout: SlideLayout{
 				ID: len(layouts) + 1, Name: name, Type: kind, Master: masterIndex + 1,
-			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor, themePart: themePath, themeAccents: editableAccents})
+			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor, masterTitleFamily: masterTitleFamily, themePart: themePath, themeAccents: editableAccents})
 		}
 	}
 	return layouts

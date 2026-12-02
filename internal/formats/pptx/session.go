@@ -34,6 +34,7 @@ type Snapshot struct {
 	SlideSize         *SlideSize         `json:"slideSize,omitempty"`
 	Layouts           []SlideLayout      `json:"layouts,omitempty"`
 	MasterBackgrounds []MasterBackground `json:"masterBackgrounds,omitempty"`
+	MasterTitleFonts  []MasterTitleFont  `json:"masterTitleFonts,omitempty"`
 	ThemeAccents      []ThemeAccent      `json:"themeAccents,omitempty"`
 	CanUndo           bool               `json:"canUndo"`
 	CanRedo           bool               `json:"canRedo"`
@@ -167,12 +168,16 @@ func (s *Session) snapshot() Snapshot {
 	}
 	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed,
 		CanUndo: s.history.canUndo(), CanRedo: s.history.canRedo()}
-	lastMaster, lastTheme := 0, 0
+	lastMaster, lastTitleMaster, lastTheme := 0, 0, 0
 	for _, layout := range s.layouts {
 		snapshot.Layouts = append(snapshot.Layouts, layout.SlideLayout)
 		if !s.signed && layout.Master != lastMaster && layout.masterColor != "" {
 			snapshot.MasterBackgrounds = append(snapshot.MasterBackgrounds, MasterBackground{Master: layout.Master, Color: layout.masterColor})
 			lastMaster = layout.Master
+		}
+		if !s.signed && layout.Master != lastTitleMaster && layout.masterTitleFamily != "" {
+			snapshot.MasterTitleFonts = append(snapshot.MasterTitleFonts, MasterTitleFont{Master: layout.Master, Family: layout.masterTitleFamily})
+			lastTitleMaster = layout.Master
 		}
 		if !s.signed && layout.Master != lastTheme && len(layout.themeAccents) > 0 {
 			for _, slot := range themeAccentSlots {
