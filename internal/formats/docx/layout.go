@@ -70,18 +70,14 @@ func applyParagraphPreview(layout *ParagraphLayout, props *node) {
 			merged[tab.Position] = tab
 		}
 		for _, n := range tabs.children {
-			if !n.is("tab") {
+			tab, ok := previewTabStop(n)
+			if !ok {
 				continue
 			}
-			position := listInt(n.attr("pos"), -1)
-			if position < 0 || position > 28800 {
-				continue
-			}
-			tab := TabStop{Position: position, Align: n.attr("val"), Leader: n.attr("leader")}
 			if tab.Align == "clear" {
-				delete(merged, position)
-			} else if validateTabs([]TabStop{tab}) == nil {
-				merged[position] = tab
+				delete(merged, tab.Position)
+			} else {
+				merged[tab.Position] = tab
 			}
 		}
 		positions := []int{}

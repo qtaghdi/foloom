@@ -1,5 +1,6 @@
 import { splitRunFonts } from './run-fonts';
 import { previewLists } from './lists';
+import { mergeTabStops } from './paragraphs';
 import type { Snapshot, Paragraph, Run, ParagraphOperation, DraftFocus, StructureAction, InlineStyle, ParagraphFormat, ListDefinition } from './contracts';
 import type { ClipboardParagraph, ListClipboardTemplate } from './clipboard';
 import { isTextBoundary, graphemeOffsets, type TextSelection, type TextPoint } from './selection';
@@ -300,11 +301,7 @@ export class StructureDraft {
       const merged={...p.format,...format};
       if(format.firstLine!==undefined)delete merged.hanging;
       if(format.hanging!==undefined)delete merged.firstLine;
-      if(format.tabs) {
-        const updates=new Map((p.format?.tabs??[]).map(tab=>[tab.position,tab]));
-        for(const tab of format.tabs)updates.set(tab.position,tab);
-        merged.tabs=[...updates.values()].sort((a,b)=>a.position-b.position);
-      }
+      if(format.tabs) merged.tabs=mergeTabStops(p.format?.tabs,format.tabs);
       const previousTabs=p.layout?.tabs??[];
       p.format=merged;if(format.list!==undefined)p.list=format.list;if(format.styleId!==undefined)p.styleId=format.styleId;p.layout={...p.layout,...format};
       if (format.list !== undefined) p.inheritedListIndent = undefined;

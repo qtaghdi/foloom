@@ -55,6 +55,76 @@ func TestInvalidTabStopsAreAtomic(t *testing.T) {
 	}
 }
 
+func TestStyleTabStopsPreserveUntouchedPartsAndDirectOverrides(t *testing.T) {
+	ctx := context.Background()
+	const start = `<w:p><w:pPr><w:pStyle w:val="Derived"/>`
+	const run = `<w:r><w:t>Label</w:t><w:tab/><w:t>Value</w:t></w:r></w:p>`
+	_, filename := withDocument(t, bodyXML(start+`</w:pPr>`+run+
+		start+`<w:tabs><w:tab w:pos="1440" w:val="right"/></w:tabs></w:pPr>`+run))
+	styles := []byte(`<w:styles xmlns:w="` + wordNS + `" xmlns:x="urn:local">
+<w:style w:type="paragraph" w:styleId="Base"><w:name w:val="Base"/><w:pPr><w:tabs><w:tab w:pos="720" w:val="left" w:leader="dot" x:note="keep"/><w:tab w:pos="1440" w:val="center"/></w:tabs></w:pPr></w:style>
+<w:style w:type="paragraph" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Base"/><w:pPr><w:tabs><w:tab w:pos="720" w:val="clear"/></w:tabs></w:pPr></w:style></w:styles>`)
+	rels := []byte(`<Relationships xmlns="` + packageRelNS + `"><Relationship Id="styles" Type="` + officeRelNS + `/styles" Target="styles.xml"/></Relationships>`)
+	rewritePackage(t, filename, func(_ string, data []byte) []byte { return data }, map[string][]byte{
+		"word/styles.xml": styles, documentRelationships: rels,
+	})
+	s, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, original := mustSnapshot(t, s), fileBytes(t, filename)
+	initial := s.pkg
+	if len(before.Styles) != 2 || before.Styles[1].Paragraph.Tabs[0].Align != "clear" ||
+		before.Blocks[0].Paragraph.Layout.Tabs[0].Align != "center" || before.Blocks[1].Paragraph.Layout.Tabs[0].Align != "right" {
+		t.Fatal("definition stops and calculated stops should be independent")
+	}
+	operation := Operation{Type: "define_style", StyleDefinition: &StyleDefinition{ID: "Base", Kind: "paragraph", Paragraph: &ParagraphFormat{Tabs: []TabStop{
+		{Position: 1440, Align: "decimal", Leader: "dot"}, {Position: 2160, Align: "left", Leader: "hyphen"},
+	}}}}
+	apply := func(op Operation) (Snapshot, error) {
+		return s.Apply(ctx, ApplyInput{SessionID: before.ID, BaseRevision: before.Revision, Operations: []Operation{op}}, "human")
+	}
+	invalid := operation
+	definition := *invalid.StyleDefinition
+	invalid.StyleDefinition = &definition
+	definition.Paragraph = &ParagraphFormat{Tabs: []TabStop{{Position: 1440, Align: "decimal"}, {Position: 1440, Align: "center"}}}
+	if _, err := apply(invalid); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("invalid style tab mutation succeeded")
+	}
+	after, err := apply(operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tabs := after.Blocks[0].Paragraph.Layout.Tabs; len(tabs) != 2 || tabs[0].Align != "decimal" || tabs[0].Leader != "dot" || tabs[1].Position != 2160 {
+		t.Fatal("style tab update did not propagate through inheritance", tabs)
+	}
+	if tabs := after.Blocks[1].Paragraph.Layout.Tabs; len(tabs) != 2 || tabs[0].Align != "right" || tabs[1].Position != 2160 {
+		t.Fatal("style update overrode a direct paragraph tab", tabs)
+	}
+	if !bytes.Contains(s.pkg.styleData(), []byte(`<w:tab w:pos="720" w:val="left" w:leader="dot" x:note="keep"/>`)) {
+		t.Fatal("unchanged style stop lost original attributes")
+	}
+	for _, part := range initial.parts {
+		if part.header.Name != "word/styles.xml" && !bytes.Equal(part.data, s.pkg.partData(part.header.Name, nil)) {
+			t.Fatal("unrelated part changed", part.header.Name)
+		}
+	}
+	if _, err := apply(operation); err == nil {
+		t.Fatal("stale style tab mutation accepted")
+	}
+	reopened, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustSnapshot(t, reopened); got.Styles[0].Paragraph.Tabs[2].Position != 2160 || got.Styles[1].Paragraph.Tabs[0].Align != "clear" {
+		t.Fatal("style tabs and clear tombstones must survive reload")
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore original bytes")
+	}
+}
+
 func TestRunReplacementWritesTabElements(t *testing.T) {
 	s, path := createTest(t)
 	v := mustSnapshot(t, s)

@@ -9,7 +9,7 @@ import { scopedDocumentURL } from '../transport/document-scope';
 import type { ClipboardParagraph, ListClipboardTemplate } from './clipboard';
 import type { TextSelection } from './selection';
 import { StructureDraft } from './structure-draft';
-import { compareParagraphs, restoreSplitHistorySelection, type DocumentChangePreview } from './paragraphs';
+import { compareParagraphs, mergeTabStops, restoreSplitHistorySelection, type DocumentChangePreview } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
 import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ProtectedParagraphMerge, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
@@ -377,6 +377,7 @@ export class DocumentController {
     const styles=new Map((this.snapshot?.styles??[]).map(style=>[style.id,style]));
     for(const definition of this.styleDrafts.values()) {
       const original=styles.get(definition.id),paragraph={...original?.paragraph,...definition.paragraph};
+      if(definition.paragraph?.tabs)paragraph.tabs=mergeTabStops(original?.paragraph?.tabs,definition.paragraph.tabs);
       if(definition.paragraph?.firstLine!==undefined)delete paragraph.hanging;
       if(definition.paragraph?.hanging!==undefined)delete paragraph.firstLine;
       const run={...(definition.run?.reset?{}:original?.run),...definition.run};
@@ -391,6 +392,7 @@ export class DocumentController {
     if(this.snapshot?.protection||this.busy||this.loading||this.disposed||this.composing||!this.structureDraft)return false;
     const before=this.checkpoint();const previous=this.styleDrafts.get(definition.id);
     const paragraph=definition.paragraph?{...previous?.paragraph,...definition.paragraph}:previous?.paragraph;
+    if(definition.paragraph?.tabs&&paragraph)paragraph.tabs=mergeTabStops(previous?.paragraph?.tabs,definition.paragraph.tabs);
     if(definition.paragraph?.firstLine!==undefined&&paragraph)delete paragraph.hanging;
     if(definition.paragraph?.hanging!==undefined&&paragraph)delete paragraph.firstLine;
     const run=definition.run?{...(definition.run.reset?{}:previous?.run),...definition.run}:previous?.run;

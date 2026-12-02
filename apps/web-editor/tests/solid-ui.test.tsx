@@ -463,6 +463,34 @@ it('edits the following paragraph style and keeps unsupported next links read-on
  }finally{show.mockRestore();close.mockRestore();}
 });
 
+it('keeps several tab position edits in one style draft and submits only changed positions',async()=>{
+ const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.open=true;});
+ const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});
+ try{
+  const f=docxFixture({...snapshot,styles:[{id:'Ledger',name:'Ledger',kind:'paragraph',editable:true,
+   paragraph:{tabs:[{position:1440,align:'left',leader:'dot'},{position:2880,align:'right'}]}}]});
+  const root=mount(()=><DocumentApp/>);await settle();button(root,'스타일 정의 편집').click();await settle();
+  const tabs=root.querySelector('[aria-label="스타일 탭"]')!;
+  const position=tabs.querySelector<HTMLInputElement>('[aria-label="탭 위치"]')!;
+  const alignment=tabs.querySelector<HTMLSelectElement>('[aria-label="탭 정렬"]')!;
+  const leader=tabs.querySelector<HTMLSelectElement>('[aria-label="탭 채움선"]')!;
+  button(tabs,'72pt · 왼쪽').click();await settle();
+  expect(position.value).toBe('72');expect(leader.value).toBe('dot');
+  alignment.value='decimal';alignment.dispatchEvent(new Event('change',{bubbles:true}));await settle();
+  button(tabs,'탭 위치 적용').click();await settle();
+  position.value='180';position.dispatchEvent(new Event('input',{bubbles:true}));await settle();
+  button(tabs,'이 위치 해제').click();await settle();
+  expect(tabs.textContent).toContain('72pt · 소수점');
+  expect(tabs.textContent).toContain('144pt · 오른쪽');
+  expect(tabs.textContent).toContain('180pt · 해제');
+  button(root,'닫기').click();await settle();button(root,'저장').click();await settle();
+  const body=JSON.parse(f.fetcher.mock.calls.find(([,init])=>init?.method==='POST')![1]!.body as string);
+  expect(body.operations[0].styleDefinition.paragraph.tabs).toEqual([
+   {position:1440,align:'decimal',leader:'dot'},{position:3600,align:'clear',leader:'none'},
+  ]);
+ }finally{show.mockRestore();close.mockRestore();}
+});
+
 it('edits Latin and East Asian style fonts independently and previews the latest scope',async()=>{
  const show=vi.spyOn(HTMLDialogElement.prototype,'showModal').mockImplementation(function(this:HTMLDialogElement){this.open=true;});
  const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});

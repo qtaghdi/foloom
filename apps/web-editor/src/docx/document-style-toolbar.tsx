@@ -2,6 +2,7 @@ import { createSignal, For, Show } from 'solid-js';
 import { quietButtonClass, buttonClass } from '../ui/editor-chrome';
 import { DocumentFormatToolbar } from './document-format-toolbar';
 import { DocumentParagraphToolbar } from './document-paragraph-toolbar';
+import { TabStopControls } from './document-tabs-toolbar';
 import { utf8Length } from './validation';
 import type { StyleDefinition, StyleInfo } from './contracts';
 
@@ -59,7 +60,15 @@ export function DocumentStyleToolbar(props:{styles:StyleInfo[];paragraphIds:stri
      <Show when={!style().editable}><p role="status">이 정의에는 보호된 원본 구조가 있어 수정하지 않습니다. 새 스타일을 추가할 수 있습니다.</p></Show>
      <p class="text-xs leading-5 text-slate-600">스타일의 굵게·기울임·취소선 버튼은 상속한 상태를 반전하는 Word 규칙을 설정합니다. 해제하면 해당 반전을 적용하지 않습니다.</p>
      <DocumentFormatToolbar styleDefinition styles={[style().run??{}]} disabled={props.definitionDisabled||!style().editable} onFormat={run=>define({run})}/>
-     <Show when={style().kind==='paragraph'}><DocumentParagraphToolbar styleDefinition formats={[style().paragraph??{}]} disabled={props.definitionDisabled||!style().editable} onFormat={paragraph=>define({paragraph})}/></Show>
+     <Show when={style().kind==='paragraph'}>
+      <DocumentParagraphToolbar styleDefinition formats={[style().paragraph??{}]} disabled={props.definitionDisabled||!style().editable} onFormat={paragraph=>define({paragraph})}/>
+      <details class="border-t border-slate-200 pt-2">
+       <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">스타일 탭 위치·정렬</summary>
+       <Show when={style().id} keyed><TabStopControls styleDefinition stops={style().paragraph?.tabs??[]}
+        disabled={props.definitionDisabled||!style().editable} empty="기준 스타일 또는 문서 기본값을 따릅니다."
+        onFormat={paragraph=>define({paragraph})}/></Show>
+      </details>
+     </Show>
     </div>}</Show>
     <p class="mt-3 text-xs text-slate-600">변경을 마친 뒤 닫고 문서를 저장하세요. 잘못되거나 순환하는 기준 스타일 상속은 저장할 수 없습니다. 목록은 최대 500개입니다.</p>
    </dialog>
