@@ -147,15 +147,96 @@ func tocCacheRun(field *node, data []byte) *node {
 	return run
 }
 
+func isTOCGallery(control *node) bool {
+	return control.is("sdt") &&
+		control.child("sdtPr").child("docPartObj").child("docPartGallery").attr("val") == "Table of Contents"
+}
+
+// Writer serializes an unpaginated Foloom index as one cache run inside
+// a native document-part control. Real entry paragraphs, links and page
+// fields require separate handling and must stay opaque to this edit.
+func writerTOCCache(control *node) *node {
+	if !isTOCGallery(control) || !control.parent.is("body") || !control.parent.parent.is("document") || len(control.children) != 2 {
+		return nil
+	}
+	data := control.parent.parent.source
+	if strings.Contains(string(data[control.start:control.end]), "<!--") {
+		return nil
+	}
+	properties, contents := control.children[0], control.children[1]
+	if !properties.is("sdtPr") || len(properties.children) != 1 ||
+		!contents.is("sdtContent") || len(contents.children) != 1 {
+		return nil
+	}
+	paragraph := contents.children[0]
+	if !paragraph.is("p") || strings.TrimSpace(paragraph.text.String()) != "" ||
+		paragraph.has("pPrChange") || paragraph.has("rPrChange") {
+		return nil
+	}
+	runs := paragraph.children
+	if len(runs) > 0 && runs[0].is("pPr") {
+		runs = runs[1:]
+	}
+	if len(runs) != 5 {
+		return nil
+	}
+	for index, role := range []string{"begin", "separate", "end"} {
+		field := singleFieldRun(runs[index*2], "fldChar")
+		if field == nil || field.attr("fldCharType") != role || strings.TrimSpace(field.text.String()) != "" {
+			return nil
+		}
+		for _, attr := range field.attrs {
+			if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "fldCharType" &&
+				!(attr.Name.Local == "dirty" && role == "begin")) {
+				return nil
+			}
+		}
+	}
+	instruction := singleFieldRun(runs[1], "instrText")
+	if instruction == nil || !plainTextAttributes(instruction) {
+		return nil
+	}
+	switch strings.ToUpper(strings.Join(strings.Fields(instruction.text.String()), " ")) {
+	case strings.ToUpper(headingTOCInstruction), `TOC \Z \O "1-3" \U \H`:
+	default:
+		return nil
+	}
+	cache := runs[3]
+	if !cache.is("r") || !onlyNamespaceAttributes(cache) || strings.TrimSpace(cache.text.String()) != "" {
+		return nil
+	}
+	payload := cache.children
+	if len(payload) > 0 && payload[0].is("rPr") {
+		if textContent(payload[0]) != "" {
+			return nil
+		}
+		payload = payload[1:]
+	}
+	if len(payload) == 0 {
+		return nil
+	}
+	for _, item := range payload {
+		if !plainLineBreak(item) && !(item.is("t") && len(item.children) == 0 && plainTextAttributes(item)) {
+			return nil
+		}
+	}
+	return cache
+}
+
 func (p *documentPackage) updateTableOfContents(t target) ([]replacement, error) {
 	if t.kind != "toc" {
 		return nil, fmt.Errorf("protected DOCX table of contents")
 	}
 	run := tocCacheRun(t.node, p.document)
+	root := t.paragraph.parent.parent
+	if isTOCGallery(t.node) {
+		run = writerTOCCache(t.node)
+		root = t.node.parent.parent
+	}
 	if run == nil {
 		return nil, fmt.Errorf("protected DOCX table of contents")
 	}
-	content, err := p.tocHeadingText(t.paragraph.parent.parent)
+	content, err := p.tocHeadingText(root)
 	if err != nil {
 		return nil, err
 	}
@@ -166,5 +247,9 @@ func replaceTOCCache(run *node, content string) []replacement {
 	if content == textContent(run) {
 		return nil
 	}
-	return []replacement{{start: run.inner, end: run.endStart, data: []byte(inlineXML(content))}}
+	start := run.inner
+	if properties := run.child("rPr"); properties != nil {
+		start = properties.end
+	}
+	return []replacement{{start: start, end: run.endStart, data: []byte(inlineXML(content))}}
 }

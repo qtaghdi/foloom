@@ -196,7 +196,9 @@ export class DocumentController {
         const paragraph=block.paragraph;
         const layout=image.action==='align'?{...paragraph.layout,align:image.align}:paragraph.layout;
         return {...block,paragraph:{...paragraph,layout,runs:paragraph.runs.map(run=>
-          run.id===draft.targetId&&run.picture?{...run,picture:{...run.picture,...settings}}:run,
+          run.id===draft.targetId&&run.picture?{...run,picture:{...run.picture,...settings,
+            ...(run.picture.importedAnchor?{verticalOffsetEmu:run.picture.verticalOffsetEmu}:{}),
+          }}:run,
         )}};
       });
     }
@@ -250,10 +252,12 @@ export class DocumentController {
   pendingStandalone(): boolean { return Boolean(this.standaloneDraft); }
   pendingParagraphSplit(): boolean {
     return this.standaloneDraft?.type === 'split_note_paragraph' ||
-      this.standaloneDraft?.type === 'split_section_paragraph' || this.standaloneDraft?.type === 'track_paragraph_break';
+      this.standaloneDraft?.type === 'split_section_paragraph' || this.standaloneDraft?.type === 'split_layout_paragraph' ||
+      this.standaloneDraft?.type === 'track_paragraph_break';
   }
   splitProtectedParagraph(run:Run, offset:number): boolean {
     if (run.splitSectionParagraph) return this.stageParagraphSplit('split_section_paragraph',run,offset);
+    if (run.splitLayoutParagraph) return this.stageParagraphSplit('split_layout_paragraph',run,offset);
     return Boolean(run.splitNoteParagraph) && this.stageParagraphSplit('split_note_paragraph',run,offset);
   }
   trackParagraphBreak(run:Run, offset:number): boolean {

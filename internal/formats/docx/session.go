@@ -633,7 +633,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			edits = append(edits, updated...)
 			continue
 		}
-		if op.Type == "split_note_paragraph" || op.Type == "split_section_paragraph" {
+		if op.Type == "split_note_paragraph" || op.Type == "split_section_paragraph" || op.Type == "split_layout_paragraph" {
 			if len(input.Operations) != 1 || op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil {
@@ -641,14 +641,17 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			}
 			var edit replacement
 			var err error
-			if op.Type == "split_note_paragraph" {
+			switch op.Type {
+			case "split_note_paragraph":
 				_, noteTargets, _, inspectErr := s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
 				if inspectErr != nil {
 					return nil, inspectErr
 				}
 				edit, err = splitNoteParagraph(s.pkg.document, noteTargets[op.TargetID], op, usedParagraphIDs(root))
-			} else {
+			case "split_section_paragraph":
 				edit, err = splitSectionEndingParagraph(s.pkg.document, targets[op.TargetID], op, usedParagraphIDs(root))
+			case "split_layout_paragraph":
+				edit, err = splitLayoutEndingParagraph(s.pkg.document, targets[op.TargetID], op, usedParagraphIDs(root))
 			}
 			if err != nil {
 				return nil, err

@@ -25,7 +25,7 @@ const (
 
 type ImageEdit struct {
 	HorizontalOffsetEMU *int       `json:"horizontalOffsetEmu,omitempty" jsonschema:"Distance in EMUs from the current column left edge for floating_offset"`
-	VerticalOffsetEMU   *int       `json:"verticalOffsetEmu,omitempty" jsonschema:"Distance in EMUs below the picture paragraph for floating_offset, from 0 to 635000"`
+	VerticalOffsetEMU   *int       `json:"verticalOffsetEmu,omitempty" jsonschema:"Distance in EMUs below the picture paragraph for floating_offset, from 0 to 635000. Omit for a horizontal-only imported anchor"`
 	Placement           string     `json:"placement,omitempty" jsonschema:"inline, floating_left, floating_center, floating_right, floating_offset, square_left, or square_right"`
 	Align               string     `json:"align,omitempty" jsonschema:"start, center, or end for a dedicated inline picture paragraph"`
 	Rotation            *int       `json:"rotation,omitempty" jsonschema:"Degrees clockwise. Supported values are 0, 90, 180, and 270"`
@@ -374,6 +374,7 @@ type PictureInfo struct {
 	VerticalOffsetLimitEMU *int `json:"verticalOffsetLimitEmu,omitempty"`
 
 	SquareWrap       bool       `json:"squareWrap,omitempty"`
+	ImportedAnchor   bool       `json:"importedAnchor,omitempty"`
 	CaptionReference bool       `json:"captionReference,omitempty"`
 	Placement        string     `json:"placement,omitempty"`
 	Align            string     `json:"align,omitempty"`
@@ -498,6 +499,7 @@ func (s *Session) addPicturePreviews(blocks []Block, targets map[string]target) 
 			if asset.data != nil {
 				info.Preview = true
 				info.Placement = source.picturePlacement
+				info.ImportedAnchor = source.importedPictureOffset != nil
 				info.OffsetLimitEMU = source.pictureOffsetLimit
 				info.VerticalOffsetLimitEMU = source.pictureVerticalOffsetLimit
 				if info.Placement == "floating_offset" {

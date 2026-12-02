@@ -13,7 +13,7 @@ func structuralParagraph(p *node, data []byte) bool {
 	return structuralParagraphContents(p, data, "", nil)
 }
 
-func structuralParagraphContents(p *node, data []byte, allowedChild string, ignoredProperty *node) bool {
+func structuralParagraphContents(p *node, data []byte, allowedChild string, ignoredNode *node) bool {
 	if strings.Contains(string(data[p.start:p.end]), "<!--") {
 		return false
 	}
@@ -39,7 +39,7 @@ func structuralParagraphContents(p *node, data []byte, allowedChild string, igno
 	allowedProps := " pStyle keepNext keepLines widowControl numPr suppressLineNumbers pBdr shd tabs suppressAutoHyphens contextualSpacing mirrorIndents suppressOverlap bidi adjustRightInd snapToGrid spacing ind jc textDirection textAlignment textboxTightWrap outlineLvl cnfStyle rPr "
 	var safeProperties func(*node) bool
 	safeProperties = func(n *node) bool {
-		if n == ignoredProperty {
+		if n == ignoredNode {
 			return true
 		}
 		if strings.TrimSpace(n.text.String()) != "" {
@@ -80,7 +80,7 @@ func structuralParagraphContents(p *node, data []byte, allowedChild string, igno
 			noteRef = plainBodyNoteReference(run)
 		}
 		for _, part := range run.children {
-			if part == noteRef {
+			if part == noteRef || part == ignoredNode {
 				continue
 			}
 			if !part.is("t") && !part.is("rPr") && !plainLineBreak(part) && !plainTab(part) {
@@ -101,7 +101,7 @@ func structuralParagraphContents(p *node, data []byte, allowedChild string, igno
 		switch {
 		case child.is("pPr"):
 			for _, prop := range child.children {
-				if prop == ignoredProperty {
+				if prop == ignoredNode {
 					continue
 				}
 				// An explicit off value can travel with normal paragraph formatting.
