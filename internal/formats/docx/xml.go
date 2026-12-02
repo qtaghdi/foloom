@@ -165,6 +165,7 @@ type target struct {
 	pictureVerticalOffsetLimit *int
 	importedPictureOffset      *node
 	importedPictureAlign       *node
+	restoreImportedInline      bool
 
 	trackableParagraphBreak        bool
 	trackableParagraphMerge        bool
@@ -253,6 +254,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	squareWrapChecked := false
 	var picturePage PageLayout
 	picturePageChecked, picturePageValid := false, false
+	var pictureRanges map[*node]bool
+	pictureRangesChecked, pictureRangesValid := false, false
 	var mathRanges map[*node]bool
 	var mathRangesChecked, mathRangesValid bool
 	var paragraph func(*node, bool, bool, string) Paragraph
@@ -642,6 +645,13 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 							}
 						}
 					}
+				}
+				if picture.importedPictureOffset != nil || picture.importedPictureAlign != nil {
+					if !pictureRangesChecked {
+						pictureRanges, pictureRangesValid = contentControlRanges(body)
+						pictureRangesChecked = true
+					}
+					picture.restoreImportedInline = pictureRangesValid && !pictureRanges[p]
 				}
 				targets[run.ID] = picture
 			}
