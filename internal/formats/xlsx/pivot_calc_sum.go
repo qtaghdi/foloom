@@ -12,7 +12,8 @@ import (
 )
 
 func (s *Session) refreshCalcPivotSum(content []byte, parts map[string]*zip.File, existing ownedPivot, op Operation, layout calcReportLayout, cache calcCacheDefinition, recordsPath string, records []byte, oldIndexes []int) ([]byte, error) {
-	items := cache.Fields[2].Shared.Items
+	valueField := op.Pivot.Values - 1
+	items := cache.Fields[valueField].Shared.Items
 	problem := fmt.Errorf("the imported Sum pivot requires a unique saved numeric dictionary")
 	if len(items) == 0 || len(items) > 500 {
 		return nil, problem
@@ -32,7 +33,7 @@ func (s *Session) refreshCalcPivotSum(content []byte, parts map[string]*zip.File
 	currentRows := make([]float64, len(oldIndexes))
 	for i, index := range oldIndexes {
 		previousRows[i] = initial[index]
-		address, _ := excelize.CoordinatesToCellName(col+2, row+i+1)
+		address, _ := excelize.CoordinatesToCellName(col+valueField, row+i+1)
 		value, err := s.pivotSavedNumber(op.Sheet, address)
 		if err != nil {
 			return nil, err
@@ -50,9 +51,8 @@ func (s *Session) refreshCalcPivotSum(content []byte, parts map[string]*zip.File
 	next, fitsExisting := replaceCalcSumValues(initial, oldIndexes, currentRows)
 	nextIndexes := oldIndexes
 	if !fitsExisting {
-		// Axes or a value-item list can refer to these indexes outside the
-		// records. Only remap the value-only layout.
-		if layout.Fields[2].Axis != "" || len(layout.Fields[2].Items) != 0 {
+		// A value-item list can refer to indexes outside the cache records.
+		if len(layout.Fields[valueField].Items) != 0 {
 			return nil, fmt.Errorf("the imported Sum pivot must use the changed field only for values")
 		}
 		next, nextIndexes = remapCalcSumValues(initial, currentRows)
@@ -69,14 +69,14 @@ func (s *Session) refreshCalcPivotSum(content []byte, parts map[string]*zip.File
 		if err := checkCalcRecordsOwner(parts, existing.cachePath, cache.RecordsID, recordsPath); err != nil {
 			return nil, err
 		}
-		newRecords, err := patchCalcValueIndexes(records, oldIndexes, nextIndexes)
+		newRecords, err := patchCalcValueIndexes(records, valueField, len(cache.Fields), oldIndexes, nextIndexes)
 		if err != nil {
 			return nil, err
 		}
 		replacements[recordsPath] = newRecords
 	}
 	if !slices.Equal(initial, next) {
-		newCache, err := patchCalcSharedNumbers(existing.cache, initial, next)
+		newCache, err := patchCalcSharedNumbers(existing.cache, valueField, initial, next)
 		if err != nil {
 			return nil, err
 		}

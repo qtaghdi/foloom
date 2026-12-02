@@ -1,7 +1,6 @@
 package xlsx
 
 import (
-	"bytes"
 	"encoding/xml"
 	"fmt"
 	"math"
@@ -34,57 +33,37 @@ func (item calcCountItem) canAppend() bool {
 
 // Only the value field can grow. Keeping every old entry at its original
 // index preserves the cached identity of unaffected records.
-func patchCalcCountDictionary(data []byte, original, added []calcCountItem) ([]byte, error) {
-	problem := fmt.Errorf("the imported Count dictionary cannot be extended in place")
-	decoder := xml.NewDecoder(bytes.NewReader(data))
-	field := 0
-	for {
-		start := int(decoder.InputOffset())
-		token, err := decoder.Token()
-		if err != nil {
-			return nil, problem
-		}
-		element, ok := token.(xml.StartElement)
-		if !ok {
-			continue
-		}
-		if element.Name.Local == "cacheField" {
-			field++
-		}
-		if field != 3 || element.Name.Local != "sharedItems" {
-			continue
-		}
-		headEnd := int(decoder.InputOffset())
-		if err := decoder.Skip(); err != nil {
-			return nil, problem
-		}
-		end := int(decoder.InputOffset())
-		const closeTag = "</sharedItems>"
-		bodyEnd := end - len(closeTag)
-		if bodyEnd < headEnd || string(data[bodyEnd:end]) != closeTag ||
-			!calcCountSharedItems.Match(data[headEnd:bodyEnd]) || !calcCountSharedHeader.Match(data[start:headEnd]) {
-			return nil, problem
-		}
-		head, ok := calcCountDictionaryHeader(string(data[start:headEnd]), element.Attr, original, added)
-		if !ok {
-			return nil, problem
-		}
-		var newItems strings.Builder
-		for _, item := range added {
-			if item.kind == "n" {
-				newItems.WriteString(`<n v="` + strconv.FormatFloat(item.number, 'g', -1, 64) + `"/>`)
-				continue
-			}
-			newItems.WriteString(`<s v="`)
-			if err := xml.EscapeText(&newItems, []byte(item.text)); err != nil {
-				return nil, problem
-			}
-			newItems.WriteString(`"/>`)
-		}
-		return applyCalcSplices(data, []calcXMLSplice{
-			{start, headEnd, head}, {bodyEnd, bodyEnd, newItems.String()},
-		}), nil
+func patchCalcCountDictionary(data []byte, field int, original, added []calcCountItem) ([]byte, error) {
+	span, err := calcSharedItemsAt(data, field)
+	if err != nil {
+		return nil, err
 	}
+	problem := fmt.Errorf("the imported Count dictionary cannot be extended in place")
+	const closeTag = "</sharedItems>"
+	bodyEnd := span.end - len(closeTag)
+	if bodyEnd < span.headEnd || string(data[bodyEnd:span.end]) != closeTag ||
+		!calcCountSharedItems.Match(data[span.headEnd:bodyEnd]) || !calcCountSharedHeader.Match(data[span.start:span.headEnd]) {
+		return nil, problem
+	}
+	head, ok := calcCountDictionaryHeader(string(data[span.start:span.headEnd]), span.attributes, original, added)
+	if !ok {
+		return nil, problem
+	}
+	var newItems strings.Builder
+	for _, item := range added {
+		if item.kind == "n" {
+			newItems.WriteString(`<n v="` + strconv.FormatFloat(item.number, 'g', -1, 64) + `"/>`)
+			continue
+		}
+		newItems.WriteString(`<s v="`)
+		if err := xml.EscapeText(&newItems, []byte(item.text)); err != nil {
+			return nil, problem
+		}
+		newItems.WriteString(`"/>`)
+	}
+	return applyCalcSplices(data, []calcXMLSplice{
+		{span.start, span.headEnd, head}, {bodyEnd, bodyEnd, newItems.String()},
+	}), nil
 }
 
 func calcCountDictionaryHeader(header string, attributes []xml.Attr, original, added []calcCountItem) (string, bool) {
