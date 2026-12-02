@@ -111,6 +111,10 @@ func structuralParagraphContents(p *node, data []byte, allowedChild string, igno
 						continue
 					}
 				}
+				// Writer records the disabled spacing option in ordinary paragraphs.
+				if prop.is("autoSpaceDE") && countChild(child, "autoSpaceDE") == 1 && plainDisabledAutoSpaceDE(prop) {
+					continue
+				}
 				if prop.name.Space != wordNS || !strings.Contains(allowedProps, " "+prop.name.Local+" ") {
 					return false
 				}
@@ -126,6 +130,28 @@ func structuralParagraphContents(p *node, data []byte, allowedChild string, igno
 		}
 	}
 	return true
+}
+
+func plainDisabledAutoSpaceDE(prop *node) bool {
+	if len(prop.children) != 0 || strings.TrimSpace(prop.text.String()) != "" {
+		return false
+	}
+	switch attribute(prop, wordNS, "val") {
+	case "0", "false", "off":
+	default:
+		return false
+	}
+	valueAttributes := 0
+	for _, attr := range prop.attrs {
+		if isNamespaceAttribute(attr) {
+			continue
+		}
+		if attr.Name.Space != wordNS || attr.Name.Local != "val" {
+			return false
+		}
+		valueAttributes++
+	}
+	return valueAttributes == 1
 }
 
 func paragraphReplacement(data []byte, targets map[string]target, op Operation, styles previewStyles, ids paragraphIDs) (replacement, error) {

@@ -159,6 +159,38 @@ func removableStructuredMath(math *node) bool {
 	return num != nil && den != nil
 }
 
+// Writer exports standalone equations in a display paragraph. Target its
+// single equation so writes retain the display wrapper and its justification.
+func displayMathPayload(outer *node) *node {
+	if outer.name.Space != mathNS || outer.name.Local != "oMathPara" ||
+		!onlyNamespaceAttributes(outer) || strings.TrimSpace(outer.text.String()) != "" {
+		return outer
+	}
+	children := outer.children
+	if len(children) == 2 && plainMatrixElement(children[0], "oMathParaPr", 1) {
+		alignment := children[0].children[0]
+		if alignment.name.Space != mathNS || alignment.name.Local != "jc" ||
+			len(alignment.children) != 0 || strings.TrimSpace(alignment.text.String()) != "" {
+			return outer
+		}
+		for _, attr := range alignment.attrs {
+			if !isNamespaceAttribute(attr) && (attr.Name.Space != mathNS || attr.Name.Local != "val") {
+				return outer
+			}
+		}
+		switch attribute(alignment, mathNS, "val") {
+		case "", "left", "right", "center", "centerGroup":
+			children = children[1:]
+		default:
+			return outer
+		}
+	}
+	if len(children) == 1 && children[0].name.Space == mathNS && children[0].name.Local == "oMath" {
+		return children[0]
+	}
+	return outer
+}
+
 func objectPreview(n *node) *ObjectInfo {
 	if group := shapeGroupObject(n); group != nil {
 		return group
@@ -171,6 +203,7 @@ func objectPreview(n *node) *ObjectInfo {
 	}
 	switch {
 	case n.name.Space == mathNS && (n.name.Local == "oMath" || n.name.Local == "oMathPara"):
+		n = displayMathPayload(n)
 		out := &ObjectInfo{Kind: "math", Editable: editableMath(n) || previewFraction(n, true) != nil, Fraction: previewFraction(n, false)}
 		if text := squareRootText(n); text != nil {
 			out.SquareRoot, out.Editable = text.text.String(), true

@@ -75,49 +75,81 @@ function sameBlockPosition(a: BodyBlock, b?: BodyBlock): boolean {
   });
 }
 
-// This mapping is for committed Undo/Redo. A single new native right anchor,
-// unchanged surrounding blocks and exactly preserved text identify the join.
-// Identical words elsewhere in the document are never used as landmarks.
+// Infer committed split/join boundaries from native anchors in document order.
+// Every fragment and all intervening blocks must account for the entire change.
 export function restoreSplitHistorySelection(previous: Snapshot, next: Snapshot, selection: TextSelection): TextSelection | undefined {
-  if (previous.id !== next.id || next.revision !== previous.revision + 1 ||
-    Math.abs(previous.blocks.length - next.blocks.length) !== 1) return;
+  if (previous.id !== next.id || next.revision !== previous.revision + 1 || previous.blocks.length === next.blocks.length) return;
   const wasSplit = previous.blocks.length > next.blocks.length;
   const longer = wasSplit ? previous : next;
   const shorter = wasSplit ? next : previous;
   const longerIndex = indexParagraphs(longer);
   const shorterIndex = indexParagraphs(shorter);
-  const added = [...longerIndex.byAnchor].filter(([id]) => !shorterIndex.byAnchor.has(id));
-  if (added.length !== 1) return;
-  const extra = added[0]![1];
-  if (!extra) return;
-  const at = longer.blocks.findIndex(block => bodyParagraph(block) === extra.paragraph);
-  if (at < 1) return;
-  const left = bodyParagraph(longer.blocks[at - 1]);
-  const right = extra.paragraph;
-  const joined = bodyParagraph(shorter.blocks[at - 1]);
-  if (!left || !joined || left.anchor !== joined.anchor || left.sectionId !== right.sectionId ||
-    left.anchor && (!longerIndex.byAnchor.get(left.anchor) || !shorterIndex.byAnchor.get(left.anchor)) ||
-    [left, right, joined].some(p => !p.structureEditable || p.pageBreakBefore || p.pageBreakAfter || p.columnBreakAfter ||
-      !p.runs.length || p.runs.some(run => !run.editable))) return;
-  const leftText = paragraphText(left), rightText = paragraphText(right);
-  if (!leftText && !rightText || paragraphText(joined) !== leftText + rightText) return;
-  if (!shorter.blocks.every((block, index) => index === at - 1 || sameBlockPosition(block, longer.blocks[index < at ? index : index + 1]))) return;
+  const added = new Set<string>();
+  for (const [id, entry] of longerIndex.byAnchor) {
+    if (shorterIndex.byAnchor.has(id)) continue;
+    if (!entry) return;
+    added.add(id);
+  }
+  if (added.size !== longer.blocks.length - shorter.blocks.length) return;
 
-  const source = wasSplit ? [left, right] : [joined];
+  const groups: Array<{ joined: Paragraph; parts: Array<{ paragraph: Paragraph; start: number; end: number }> }> = [];
+  const editable = (p: Paragraph) => p.structureEditable && !p.pageBreakBefore && !p.pageBreakAfter && !p.columnBreakAfter &&
+    p.runs.length > 0 && p.runs.every(run => run.editable);
+  let cursor = 0;
+  for (const block of shorter.blocks) {
+    const candidate = longer.blocks[cursor++];
+    const left = bodyParagraph(candidate);
+    const following = bodyParagraph(longer.blocks[cursor]);
+    if (!following?.anchor || !added.has(following.anchor)) {
+      if (!sameBlockPosition(block, candidate)) return;
+      continue;
+    }
+    const joined = bodyParagraph(block);
+    if (!left || !joined || left.anchor !== joined.anchor ||
+      left.anchor && (!longerIndex.byAnchor.get(left.anchor) || !shorterIndex.byAnchor.get(left.anchor)) ||
+      !editable(left) || !editable(joined)) return;
+
+    const fragments = [left];
+    while (cursor < longer.blocks.length) {
+      const part = bodyParagraph(longer.blocks[cursor]);
+      if (!part?.anchor || !added.has(part.anchor)) break;
+      if (part.sectionId !== left.sectionId || !editable(part)) return;
+      fragments.push(part);
+      cursor++;
+    }
+    const texts = fragments.map(paragraphText);
+    const joinedText = paragraphText(joined);
+    if (!joinedText || joinedText !== texts.join('')) return;
+    let start = 0;
+    groups.push({ joined, parts: fragments.map((paragraph, index) => {
+      const end = start + texts[index]!.length;
+      const part = { paragraph, start, end };
+      start = end;
+      return part;
+    }) });
+  }
+  if (cursor !== longer.blocks.length) return;
+
   let usedJoin = false;
   const locate = (point: TextPoint) => {
-    const paragraph = source.find(p => p.runs.some(run => run.id === point.runId));
-    if (!paragraph) return restoreAnchoredPoint(previous, next, point, true);
-    const index = paragraph.runs.findIndex(run => run.id === point.runId);
-    if (!isTextBoundary(paragraph.runs[index]!.text, point.offset)) return;
-    usedJoin = true;
-    const offset = paragraph.runs.slice(0, index).reduce((total, run) => total + run.text.length, point.offset);
-    const into = wasSplit ? joined : offset < leftText.length ? left : right;
-    const position = wasSplit ? offset + (paragraph === right ? leftText.length : 0) : offset - (into === right ? leftText.length : 0);
-    const mapped = pointInRuns(into, position, point.offset === 0 && (index > 0 || paragraph === right));
-    if (!mapped) return;
-    const run = into.runs.find(run => run.id === mapped.runId);
-    return run && isTextBoundary(run.text, mapped.offset) ? mapped : undefined;
+    for (const { joined, parts } of groups) {
+      const fragment = wasSplit ? parts.find(({ paragraph }) => paragraph.runs.some(run => run.id === point.runId)) : undefined;
+      const paragraph = wasSplit ? fragment?.paragraph : joined;
+      const index = paragraph?.runs.findIndex(run => run.id === point.runId) ?? -1;
+      if (!paragraph || index < 0) continue;
+      if (!isTextBoundary(paragraph.runs[index]!.text, point.offset)) return;
+      const offset = paragraph.runs.slice(0, index).reduce((total, run) => total + run.text.length, point.offset);
+      const destination = wasSplit ? undefined : parts.find(part => offset < part.end) ?? parts.at(-1)!;
+      const into = destination?.paragraph ?? joined;
+      const position = offset + (fragment?.start ?? 0) - (destination?.start ?? 0);
+      const preferStart = point.offset === 0 && (index > 0 || fragment !== undefined && fragment !== parts[0]);
+      const mapped = pointInRuns(into, position, preferStart);
+      const run = mapped && into.runs.find(run => run.id === mapped.runId);
+      if (!run || !isTextBoundary(run.text, mapped.offset)) return;
+      usedJoin = true;
+      return mapped;
+    }
+    return restoreAnchoredPoint(previous, next, point, true);
   };
   const anchor = locate(selection.anchor), focus = locate(selection.focus);
   return usedJoin && anchor && focus ? {anchor, focus} : undefined;

@@ -175,3 +175,114 @@ func TestImportedPictureOffsetsPreserveNativeFrame(t *testing.T) {
 		})
 	}
 }
+
+func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
+	ctx := context.Background()
+	s, filename := withDocument(t, bodyXML(`<w:p/><w:p><w:r><w:t>Following text</w:t></w:r></w:p>`))
+	var media bytes.Buffer
+	if err := png.Encode(&media, image.NewRGBA(image.Rect(0, 0, 8, 4))); err != nil {
+		t.Fatal(err)
+	}
+	initial := mustSnapshot(t, s)
+	inserted, err := s.Apply(ctx, ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{
+		{Type: "update_image", TargetID: initial.Blocks[0].ID, Image: &ImageEdit{
+			Action: "insert", Base64: base64.StdEncoding.EncodeToString(media.Bytes()), WidthEMU: 1828800, Alt: "Existing square picture",
+		}},
+	}}, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(snapshot Snapshot, placement string) (Snapshot, error) {
+		return s.Apply(ctx, ApplyInput{SessionID: snapshot.ID, BaseRevision: snapshot.Revision, Operations: []Operation{
+			{Type: "update_image", TargetID: snapshot.Blocks[0].Paragraph.Runs[0].ID, Image: &ImageEdit{Action: "set_placement", Placement: placement}},
+		}}, "human")
+	}
+	if _, err := apply(inserted, "square_left"); err != nil {
+		t.Fatal(err)
+	}
+	writerProperties := `<w:pPr><w:pStyle w:val="Normal"/><w:autoSpaceDE w:val="false"/><w:bidi w:val="0"/><w:rPr/></w:pPr>`
+	writer := strings.NewReplacer(
+		`<w:p>`, `<w:p>`+writerProperties,
+		`>0</wp:posOffset>`, `>635</wp:posOffset>`,
+		`relativeHeight="0"`, `relativeHeight="2"`,
+		`layoutInCell="1"`, `layoutInCell="0"`,
+		`<wp:wrapSquare`, `<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare`,
+		`</pic:spPr>`, `<a:noFill/></pic:spPr>`,
+	).Replace(string(s.pkg.document))
+	rewritePackage(t, filename, func(name string, data []byte) []byte {
+		if name == "word/document.xml" {
+			return []byte(writer)
+		}
+		return data
+	}, nil)
+	s, err = Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := fileBytes(t, filename)
+	parts := s.pkg
+	base := mustSnapshot(t, s)
+	assertPlacement := func(snapshot Snapshot, placement string) {
+		t.Helper()
+		info := snapshot.Blocks[0].Paragraph.Runs[0].Picture
+		if info == nil || !info.Preview || !info.ImportedAnchor || !info.SquareWrap || info.Placement != placement ||
+			info.OffsetLimitEMU != nil || info.Alt != "Existing square picture" {
+			t.Fatalf("unexpected imported square picture: %+v", info)
+		}
+	}
+	assertPlacement(base, "square_left")
+	if !base.Blocks[1].Paragraph.StructureEditable {
+		t.Fatal("Writer's explicitly disabled autoSpaceDE prevented browser text flow")
+	}
+	for _, mode := range []string{"square_left", "inline", "floating_center", "floating_offset"} {
+		if _, err := apply(base, mode); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
+			t.Fatalf("unsupported placement changed imported picture: %s, %v", mode, err)
+		}
+	}
+	next, err := apply(base, "square_right")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPlacement(next, "square_right")
+	want := strings.NewReplacer(`<wp:align>left</wp:align>`, `<wp:align>right</wp:align>`, `wrapText="right"`, `wrapText="left"`).Replace(writer)
+	if next.Revision != base.Revision+1 || string(s.pkg.document) != want {
+		t.Fatal("square flip changed content outside the alignment or wrap side")
+	}
+	for _, part := range parts.parts {
+		if part.header.Name != "word/document.xml" && !bytes.Equal(part.data, s.pkg.partData(part.header.Name, nil)) {
+			t.Fatalf("unrelated package part changed: %s", part.header.Name)
+		}
+	}
+	s, err = Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPlacement(mustSnapshot(t, s), "square_right")
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore the native file")
+	}
+
+	for name, raw := range map[string]string{
+		"both sides":         strings.Replace(writer, `wrapText="right"`, `wrapText="bothSides"`, 1),
+		"page relative":      strings.Replace(writer, `relativeFrom="column"`, `relativeFrom="page"`, 1),
+		"nonzero distance":   strings.Replace(writer, `distR="0"`, `distR="635"`, 1),
+		"nonzero vertical":   strings.Replace(writer, `>635</wp:posOffset>`, `>1270</wp:posOffset>`, 1),
+		"explicit break":     strings.Replace(writer, `<w:t>Following text`, `<w:br/><w:t>Following text`, 1),
+		"complex following":  strings.Replace(writer, `<w:t>Following text`, `<w:fldChar w:fldCharType="begin"/><w:t>Following text`, 1),
+		"active autoSpaceDE": strings.ReplaceAll(writer, `autoSpaceDE w:val="false"`, `autoSpaceDE w:val="true"`),
+		"multiple columns":   strings.Replace(writer, `</w:body>`, `<w:sectPr><w:cols w:num="2"/></w:sectPr></w:body>`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, targets, _, err := inspect([]byte(raw), "imported", 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, target := range targets {
+				if target.importedPictureAlign != nil {
+					t.Fatal("unsupported anchor exposed writable square alignment")
+				}
+			}
+		})
+	}
+}

@@ -499,7 +499,7 @@ func (s *Session) addPicturePreviews(blocks []Block, targets map[string]target) 
 			if asset.data != nil {
 				info.Preview = true
 				info.Placement = source.picturePlacement
-				info.ImportedAnchor = source.importedPictureOffset != nil
+				info.ImportedAnchor = source.importedPictureOffset != nil || source.importedPictureAlign != nil
 				info.OffsetLimitEMU = source.pictureOffsetLimit
 				info.VerticalOffsetLimitEMU = source.pictureVerticalOffsetLimit
 				if info.Placement == "floating_offset" {

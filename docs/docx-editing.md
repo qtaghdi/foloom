@@ -1144,8 +1144,16 @@ HTTP·MCP는 `update_image`에 `action: "set_placement"`,
 `placement: "floating_offset"`, `horizontalOffsetEmu`와 선택 사항인
 `verticalOffsetEmu`를 보냅니다. 가져온 그림의 `verticalOffsetEmu`를 생략하면
 현재 세로 위치가 유지되며 0을 보내면 문단 위쪽으로 돌아갑니다.
-이 규칙은 `importedAnchor`가 표시된 그림에 적용됩니다. 페이지 기준 위치,
-여러 단·구역, 사각·윤곽 감싸기와 회전·효과가 있는 가져온 그림은 보호합니다.
+이 규칙은 `importedAnchor`가 표시된 위아래 감싸기 그림에 적용됩니다.
+
+Writer가 다시 저장한 단일 열 본문의 전용 사각 감싸기 그림은 `그림 배치`에서
+왼쪽과 오른쪽을 바꿀 수 있습니다. 지원 그림은 단 기준 정렬, 문단 상단 위치와
+반대편 텍스트 감싸기를 사용합니다. 기존 anchor에서 가로 정렬과 텍스트가 흐르는
+쪽만 함께 바꿉니다. HTTP·MCP는 `update_image`의 `set_placement`에
+`square_left` 또는 `square_right`를 보냅니다. 해당 그림은 `importedAnchor`와
+`squareWrap`으로 표시됩니다. 이 그림에서 인라인·다른 감싸기로 바꾸거나 거리를
+직접 지정하는 동작은 보호됩니다. 페이지 기준 위치, 양쪽·윤곽 감싸기, 여러 단·구역
+및 회전이나 효과가 있는 그림도 보호됩니다.
 
 [Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)를 사용합니다.
 
@@ -1568,6 +1576,12 @@ HTTP·MCP는 기존 수식 run ID에 `math: { action: "replace_fraction", fracti
 [#304](https://github.com/qtaghdi/foloom/issues/304)에서 추적합니다.
 개체별 근거와 다음 검증 순서는 [고급 개체 QA](docx-quality.md#고급-개체-qa)를
 참고하세요.
+
+Writer가 독립 수식을 표시 수식으로 재저장해도, 본문의 단일 표시 수식이
+지원 구조라면 같은 도구에서 내부 값을 편집할 수 있습니다. Foloom은 Word의
+표시 수식 래퍼와 정렬을 유지합니다. 여러 수식이 한 표시 그룹에 있는
+경우와 지원하지 않는 내부 서식은 원본을 유지합니다.
+[Word 수식 단락 정렬](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.math.justification?view=openxml-3.0.1)
 
 삽입의 `수식 → 수식 전체 삭제`에서 삭제할 수식을 고른 뒤 적용·저장합니다.
 지원하는 본문 인라인 분수·제곱근·행렬·중첩 수식을 통째로 제거할 수 있으며

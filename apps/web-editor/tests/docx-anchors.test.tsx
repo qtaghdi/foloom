@@ -87,6 +87,30 @@ it('uses the unique newly assigned anchor even for an imported left paragraph wi
   expect(restoreSplitHistorySelection(joined,otherDocument,{anchor:a,focus:b})).toBeUndefined();
 });
 
+it('restores a reverse selection through multiple committed splits at separate positions', () => {
+  const joined = {...original, blocks:[
+    block('first','A😀BC한글'), block('divider','Unchanged','00000002'), block('last','End again','00000003'),
+  ]};
+  const split = {...joined, revision:2, blocks:[
+    block('left','A😀'), block('middle','BC','00000004'), block('right','한글','00000005'),
+    joined.blocks[1]!, block('secondLeft','End ','00000003'), block('secondRight','again','00000006'),
+  ]};
+  const backward = {anchor:{runId:'secondRight-r',offset:2},focus:{runId:'right-r',offset:1}};
+  const undo = {anchor:{runId:'last-r',offset:6},focus:{runId:'first-r',offset:6}};
+  const undone = {...joined, revision:3};
+  expect(restoreSplitHistorySelection(split,undone,backward)).toEqual(undo);
+  expect(restoreSplitHistorySelection(undone,{...split,revision:4},undo)).toEqual(backward);
+  expect(restoreSplitHistorySelection(split,{...undone,revision:4},backward)).toBeUndefined();
+
+  const wrongText = {...split, blocks:[...split.blocks.slice(0,2),block('changed','한말','00000005'),...split.blocks.slice(3)]};
+  expect(restoreSplitHistorySelection(wrongText,undone,backward)).toBeUndefined();
+  const withPageBreak = split.blocks[2]!;
+  if (withPageBreak.type !== 'paragraph') throw new Error('expected a paragraph fixture');
+  const protectedSplit = {...split, blocks:[...split.blocks.slice(0,2),
+    {...withPageBreak,paragraph:{...withPageBreak.paragraph,pageBreakBefore:true}}, ...split.blocks.slice(3)]};
+  expect(restoreSplitHistorySelection(protectedSplit,undone,backward)).toBeUndefined();
+});
+
 it('follows intact AI review text through a move and removes the link after a split or merge', () => {
   const after: Snapshot = {...original, revision:2, blocks:[
     original.blocks[0]!, block('b2','Original plus changed tail','00000002'),

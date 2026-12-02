@@ -67,7 +67,7 @@ func pictureColumnPage(body *node) (PageLayout, bool) {
 
 // Square wrapping is editable within a simple single-column text flow. Picture
 // placement outside this subset can still be preserved or changed back.
-func canSquareWrapPicture(t target, data []byte, page PageLayout) bool {
+func canSquareWrapPicture(t target, data []byte, page PageLayout, imported bool) bool {
 	body := t.paragraph.parent
 	section := body.child("sectPr")
 	frame := t.run.child("drawing").children[0]
@@ -85,8 +85,7 @@ func canSquareWrapPicture(t target, data []byte, page PageLayout) bool {
 		if block == t.paragraph {
 			foundPicture = true
 		} else if block != section {
-			if !block.is("p") || block.has("br") || !plainVisualParagraphProperties(block) ||
-				!structuralParagraph(block, data) {
+			if !block.is("p") || block.has("br") || !squareWrapTextParagraph(block, data, imported) {
 				return false
 			}
 			if foundPicture && strings.TrimSpace(textContent(block)) != "" {
@@ -95,6 +94,13 @@ func canSquareWrapPicture(t target, data []byte, page PageLayout) bool {
 		}
 	}
 	return followingText
+}
+
+func squareWrapTextParagraph(block *node, data []byte, imported bool) bool {
+	if !imported {
+		return plainVisualParagraphProperties(block) && structuralParagraph(block, data)
+	}
+	return plainImportedPictureParagraph(block) && structuralParagraph(block, data)
 }
 
 func pictureOffsetLimits(t target, page PageLayout) (horizontal, vertical *int) {
@@ -239,6 +245,12 @@ func (p *documentPackage) setPicturePlacement(t target, placement string, offset
 	}
 	if placement != "floating_offset" && (offset != nil || verticalOffset != nil) {
 		return fail()
+	}
+	if t.importedPictureAlign != nil {
+		if offset != nil || verticalOffset != nil {
+			return fail()
+		}
+		return p.flipImportedSquarePicture(t, placement)
 	}
 	vertical := 0
 	switch placement {
