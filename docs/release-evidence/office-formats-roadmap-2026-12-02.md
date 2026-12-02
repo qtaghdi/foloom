@@ -133,7 +133,7 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 혼합 서식 구역 경계 #83](https://github.com/qtaghdi/foloom/issues/83) · [구역 조판 #90](https://github.com/qtaghdi/foloom/issues/90) | Chrome 1024px·390px에서 기울임 run 중간을 나누고 오른쪽 시작에 커서를 복원했습니다. MCP에서 마지막 밑줄 run의 분리, 잘못된 요청 거부, 원본 바이트 복원을 확인했습니다. Writer 재저장본은 세로·가로 두 쪽, 공유 머리글, 쪽 번호와 각 글자 서식을 유지했습니다. |
 | [DOCX 링크가 있는 Writer 목차 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer에서 생성된 두 쪽 합성 DOCX의 제목을 바꿨습니다. Chrome 1200px·390px와 MCP로 목차 제목만 갱신했고, 코드·링크·항목 순서·기존 쪽 번호 1과 2는 유지했습니다. Writer 재저장본과 PDF에서도 새 제목과 두 쪽을 확인했습니다. 기존 리비전 재시도와 두 차례의 바이트 단위 실행 취소를 확인했습니다. |
 | [DOCX Word 확인란 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP에서 확인란을 작성하고 선택 상태를 바꿨습니다. Writer에서 각각 표시·재저장했고 사본을 Foloom에서 다시 편집했습니다. 상태와 표시 기호만 변경됐고 원본 ID, 글자 속성, 기타 패키지 파트와 실행 취소를 확인했습니다. |
-| [XLSX 입력 규칙 #361](https://github.com/qtaghdi/foloom/issues/361) | Calc가 다시 저장하며 추가한 미사용 두 번째 값 0이 있어도 리터럴 드롭다운과 단일 값 숫자 제한을 검사했습니다. 허용·거절 값, 인접한 규칙과 조건부 서식의 순서, 바이트 단위 실행 취소를 대조했습니다. |
+| [XLSX 입력 규칙 #361](https://github.com/qtaghdi/foloom/issues/361) | Calc가 다시 저장하며 추가한 미사용 두 번째 값 0이 있어도 리터럴 드롭다운과 단일 값 숫자 제한을 검사했습니다. 허용·거절 값, 아포스트로피와 리터럴 `&copy;` 보존, 인접 규칙과 조건부 서식의 순서, 바이트 단위 실행 취소를 대조했습니다. |
 | [XLSX 피벗 #365](https://github.com/qtaghdi/foloom/issues/365) | Calc에서 재저장한 문서의 기존 피벗과 캐시는 그대로 유지했습니다. 새 Foloom 피벗을 추가해 집계를 69에서 70으로 갱신했고 Calc로 다시 저장해 70을 확인했습니다. 가져온 피벗의 직접 갱신과 재구성 요청은 거절했습니다. |
 | [레거시 PPT 가져오기](../ppt-import.md) | 발표자 노트가 있는 2장과 이미지가 있는 3장 합성 자료를 각각 PPT로 만들고, Foloom 패키지에서 PPTX로 가져왔습니다. Impress 재저장 후 슬라이드 순서, 한글 제목과 이미지 바이트가 유지됐습니다. MCP에서 가져온 노트를 편집하고 오래된 요청 거부와 원본 바이트 복원을 확인했습니다. Impress 사본에도 새 노트가 남았습니다. |
 

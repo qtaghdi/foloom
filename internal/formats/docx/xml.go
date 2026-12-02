@@ -210,7 +210,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	fieldDepth := 0
 	var markFields func(*node)
 	markFields = func(n *node) {
-		if n.is("p") && fieldDepth > 0 {
+		if (n.is("p") || n.is("sdt")) && fieldDepth > 0 {
 			protected[n] = true
 		}
 		if n.is("fldChar") {
@@ -772,7 +772,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if editable {
 					if tocBookmarks == nil {
 						index := readBookmarks(root)
-						tocBookmarks = paginatedTOCBookmarks(&index)
+						tocBookmarks = paginatedTOCBookmarks(body, &index)
 					}
 					editable = paginatedTOC.canRefresh(tocBookmarks)
 				}

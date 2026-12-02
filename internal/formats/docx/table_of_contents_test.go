@@ -269,6 +269,8 @@ func TestWriterPaginatedTableOfContentsRefreshesLinkedLabelsOnly(t *testing.T) {
 
 func TestWriterPaginatedTableOfContentsProtectsUnsafeEntry(t *testing.T) {
 	for name, content := range map[string]string{
+		"enclosing field": `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> IF 1 = 1 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>` + writerPaginatedTOC +
+			`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` + writerPaginatedHeadings,
 		"missing target":   strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="Missing"`, 1) + writerPaginatedHeadings,
 		"ambiguous target": writerPaginatedTOC + strings.Replace(writerPaginatedHeadings, `w:name="_Toc123"`, `w:name="FirstLink"`, 1),
 		"external link":    strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="FirstLink" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"`, 1) + writerPaginatedHeadings,
@@ -279,8 +281,15 @@ func TestWriterPaginatedTableOfContentsProtectsUnsafeEntry(t *testing.T) {
 			s, path := withDocument(t, bodyXML(content))
 			v := mustSnapshot(t, s)
 			run := v.Blocks[0].Paragraph.Runs[0]
-			if run.Object != nil && run.Object.Kind == "toc" && run.Object.Editable {
-				t.Fatal("protected cache was editable")
+			for _, block := range v.Blocks {
+				for _, candidate := range block.Paragraph.Runs {
+					if candidate.Object != nil && candidate.Object.Kind == "toc" {
+						run = candidate
+						if run.Object.Editable {
+							t.Fatal("protected cache was editable")
+						}
+					}
+				}
 			}
 			before := fileBytes(t, path)
 			_, err := s.Apply(context.Background(), ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{{

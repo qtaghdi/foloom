@@ -194,7 +194,7 @@ type tocBookmarkRange struct {
 	checked    bool
 }
 
-func paginatedTOCBookmarks(bookmarks *bookmarkIndex) map[string]tocBookmarkRange {
+func paginatedTOCBookmarks(body *node, bookmarks *bookmarkIndex) map[string]tocBookmarkRange {
 	ranges := make(map[string]tocBookmarkRange)
 	for id, matches := range bookmarks.starts {
 		ends := bookmarks.ends[id]
@@ -203,7 +203,10 @@ func paginatedTOCBookmarks(bookmarks *bookmarkIndex) map[string]tocBookmarkRange
 		}
 		start := matches[0]
 		name := strings.ToLower(start.attr("name"))
-		if bookmarks.names[name] == 1 && start.parent.is("p") && start.parent.parent.is("body") &&
+		// Write targets and bookmark indices can come from separate parses of
+		// the same document part. The body offset identifies the actual story.
+		if bookmarks.names[name] == 1 && start.parent.is("p") &&
+			start.parent.parent.is("body") && start.parent.parent.start == body.start &&
 			start.parent == ends[0].parent && start.start < ends[0].start {
 			ranges[name] = tocBookmarkRange{start: start, end: ends[0]}
 		}
