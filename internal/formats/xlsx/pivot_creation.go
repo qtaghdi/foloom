@@ -74,10 +74,10 @@ type pivotDraft struct {
 }
 
 func (s *Session) readPivot(op Operation) (pivotDraft, error) {
-	return s.readPivotValues(op, nil)
+	return s.readPivotValues(op, nil, "")
 }
 
-func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, error) {
+func (s *Session) readPivotValues(op Operation, cached []float64, selectedPage string) (pivotDraft, error) {
 	spec := op.Pivot
 	col, row, width, height, _ := parseRange(op.Range)
 	cell := func(column, line int) string {
@@ -122,6 +122,15 @@ func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, e
 		if err != nil {
 			return pivotDraft{}, err
 		}
+		if spec.Filter > 0 {
+			page, err := text(spec.Filter, n)
+			if err != nil {
+				return pivotDraft{}, err
+			}
+			if selectedPage != "" && page != selectedPage {
+				continue
+			}
+		}
 		for _, label := range []struct {
 			key    string
 			values map[string]string
@@ -131,11 +140,6 @@ func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, e
 				return pivotDraft{}, fmt.Errorf("pivot labels must have consistent letter case")
 			}
 			label.values[fold] = label.key
-		}
-		if spec.Filter > 0 {
-			if _, err := text(spec.Filter, n); err != nil {
-				return pivotDraft{}, err
-			}
 		}
 		address := cell(spec.Values, n)
 		var number float64
@@ -194,7 +198,11 @@ func (s *Session) readPivotValues(op Operation, cached []float64) (pivotDraft, e
 	if spec.Filter > 0 {
 		name := headers[spec.Filter-1]
 		draft.options.Filter = []excelize.PivotTableField{{Data: name}}
-		draft.report = append(draft.report, []any{name, "(All)"}, nil)
+		caption := "(All)"
+		if selectedPage != "" {
+			caption = selectedPage
+		}
+		draft.report = append(draft.report, []any{name, caption}, nil)
 		start = 3
 	}
 	draft.report = append(draft.report, []any{spec.Aggregate + " - " + valueField, columnField})
