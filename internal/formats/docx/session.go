@@ -353,6 +353,9 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var controlIDs map[int64]bool
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		if op.ControlDateFormat != "" && (op.Type != "insert_control_date" || controlDateLayouts[op.ControlDateFormat] == "") {
+			return nil, fmt.Errorf("unsupported DOCX date content control display format")
+		}
 		if op.EmbeddedBase64 != "" && op.Type != "update_embedded_package" {
 			return nil, fmt.Errorf("unexpected DOCX embedded replacement bytes")
 		}
@@ -963,7 +966,11 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 					if !validControlDate(op.Text) || !allowControlEditsInSettings(settings, settingsErr) || !valid || ranges[t.paragraph] {
 						return nil, fmt.Errorf("invalid or protected DOCX date content control")
 					}
-					control = inlineDateControl(nextControlID, op.Text)
+					format := op.ControlDateFormat
+					if format == "" {
+						format = controlDateFormat
+					}
+					control = inlineDateControl(nextControlID, op.Text, format)
 				}
 				if op.Type == "insert_control_choice" {
 					_, _, settings, settingsErr := s.pkg.pageSettings(nil)

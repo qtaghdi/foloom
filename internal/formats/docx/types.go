@@ -261,6 +261,7 @@ type StyleInfo struct {
 	Paragraph    *ParagraphFormat `json:"paragraph,omitempty"`
 }
 type Operation struct {
+	ControlDateFormat string                `json:"controlDateFormat,omitempty" jsonschema:"Display format for insert_control_date: yyyy-MM-dd (default), yyyy.MM.dd, or MM/dd/yyyy"`
 	EmbeddedBase64    string                `json:"embeddedBase64,omitempty" jsonschema:"Base64 of a local Office file up to 512 KiB for update_embedded_package"`
 	ListStart         *int                  `json:"listStart,omitempty" jsonschema:"Starting direct-child number for restart_compound_sublevel, from 1 to 9999"`
 	ChartInsert       *ChartInsert          `json:"chartInsert,omitempty" jsonschema:"Title and literal points for insert_chart"`

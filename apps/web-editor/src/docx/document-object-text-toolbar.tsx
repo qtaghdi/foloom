@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
 import { t } from '../i18n';
-import type { ObjectTextOperation, Paragraph, ShapeOperation, Snapshot } from './contracts';
+import type { ControlDateFormat, ObjectTextOperation, Paragraph, ShapeOperation, Snapshot } from './contracts';
 import { utf8Length, validChartValue } from './validation';
 import { DocumentChartForm } from './document-chart-form';
 
@@ -72,13 +72,22 @@ export function DocumentObjectTextToolbar(props:{
             if(disabled()||!target?.structureEditable)return;
             const input=event.currentTarget.elements.namedItem('newControlDate') as HTMLInputElement;
             if(!input.value||!input.checkValidity())return;
-            const accepted=props.onApply({type:'insert_control_date',targetId:target.id,expectedText:'',text:input.value});
+            const controlDateFormat=new FormData(event.currentTarget).get('controlDateFormat') as ControlDateFormat;
+            const accepted=props.onApply({type:'insert_control_date',targetId:target.id,expectedText:'',text:input.value,
+              ...(controlDateFormat==='yyyy-MM-dd'?{}:{controlDateFormat})});
             setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
             if(accepted)input.value='';
           }}>
             <label class="flex min-w-0 flex-col gap-1">새 날짜 콘텐츠 컨트롤
               <input name="newControlDate" type="date" min="0001-01-01" max="9999-12-31" required
                 class="min-h-11 rounded border border-slate-300 px-2" disabled={disabled()||!props.target?.structureEditable}/>
+            </label>
+            <label class="flex min-w-0 flex-col gap-1">날짜 표시 형식
+              <select name="controlDateFormat" class="editor-select min-h-11" disabled={disabled()||!props.target?.structureEditable}>
+                <option value="yyyy-MM-dd">2028-02-29</option>
+                <option value="yyyy.MM.dd">2028.02.29</option>
+                <option value="MM/dd/yyyy">02/29/2028</option>
+              </select>
             </label>
             <button type="submit" class={buttonClass} disabled={disabled()||!props.target?.structureEditable}>날짜 컨트롤 삽입</button>
           </form>
@@ -136,6 +145,7 @@ export function DocumentObjectTextToolbar(props:{
                 <input name="controlDate" type="date" min="0001-01-01" max="9999-12-31" required
                   value={date().value} disabled={disabled()} class="min-h-11 rounded border border-slate-300 px-2"/>
               </label>
+              <p class="text-slate-600">표시 형식 {date().format}</p>
               <button type="submit" class={buttonClass} disabled={disabled()}>날짜 적용</button>
             </form>
           }</Show>
