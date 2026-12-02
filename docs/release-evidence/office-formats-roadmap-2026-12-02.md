@@ -11,6 +11,8 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 메일 머지 #369](https://github.com/qtaghdi/foloom/issues/369) | CLI의 CSV·XLSX 미리보기에서 매핑 오류를 확인했습니다. 합성 수신자 두 사람의 DOCX를 생성했고, Writer 재저장 뒤 Foloom에서 이름과 본문을 확인했습니다. 원본과 기존 출력의 해시는 유지됐습니다. |
 | [XLSX 인쇄 #368](https://github.com/qtaghdi/foloom/issues/368) | Chrome의 390px 화면에서 인쇄 영역·배율·반복 제목을 확인하고 PDF를 받았습니다. Calc 출력의 첫 두 장은 A4 가로이며 반복 제목과 수동 페이지 나눔이 유지됐습니다. 11이던 옛 캐시는 42로 재계산됐고, 영역 밖의 셀은 출력에서 제외됐습니다. 별도 인쇄 영역이 없는 시트는 사용 영역을 출력했고 원본 XLSX는 그대로였습니다. |
 | [PPTX 기본 개체 #371](https://github.com/qtaghdi/foloom/issues/371) | Chrome 데스크톱과 390px 화면에서 텍스트 상자·도형·PNG를 저장하고 다운로드한 파일을 다시 열었습니다. Impress 재저장 파일의 글자 크기·굵게·기울임, 개체 순서와 이미지 및 Foloom 재열기를 확인했습니다. JPEG와 공유 관계 정리는 Go 테스트로 검사합니다. |
+| [PPTX 배치 미리보기 #372](https://github.com/qtaghdi/foloom/issues/372) | Chrome 편집 화면과 썸네일에서 기본 텍스트·도형·이미지를 확인했습니다. 끈 위치가 화면과 저장 좌표에 반영됐으며 같은 파일을 Impress로 열어 실행 결과를 비교했습니다. 테마 상속, 그룹, 잘린 이미지, 효과는 별도입니다. |
+| [PPTX 슬라이드 PDF #374](https://github.com/qtaghdi/foloom/issues/374) | Chrome 390px에서 저장본을 미리보고 내려받았습니다. Impress 출력의 12 × 6인치 2페이지에서 배경과 텍스트 순서가 유지됐고 발표자 노트는 제외됐습니다. Escape 포커스 복귀와 원본 바이트 보존을 확인했습니다. |
 
 ## 환경과 기능의 후속 검증
 
