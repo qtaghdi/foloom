@@ -67,7 +67,7 @@ XLSX 사전 검사는 regular file과 정상 OOXML ZIP만 허용합니다. 암�
 | X-06 이력 | HIST-01 | undo/redo, restart, 교체, snapshot 제한, 단조 증가 리비전, UI disabled 상태 | candidate 불변 조건 검토 |
 | X-07 native 보존 | COMP-01 | 생성 및 LibreOffice corpus, object round-trip | 출처가 기록된 Excel fixture와 모든 지원 편집의 native reopen |
 | X-08 수식 | COMP-01 | 수식 저장, 값 상태, 구조화 정책, 경고, 재계산 속성 테스트 | 실제 Excel에서 변경 수식, 의존성, 미지원 함수, 외부 참조, stale cache 검증 |
-| X-09 호스트 | HOST-01, AUTH-01 | 도구와 Codex 브라우저 대체 화면 기록 | candidate Claude 및 Codex 모드, 권한, 사람·AI 편집, 충돌, native reopen |
+| X-09 호스트 | HOST-01, AUTH-01 | 후보 `11f29d8615f2`의 실제 Codex 승인·거절, Chrome 대체 화면과 사람·AI 편집, 리비전 충돌, Calc 재열기. 분리된 Claude Code의 프로젝트 승인과 도구 목록 확인 | Codex Desktop·Claude Desktop의 인라인 렌더링, 로그인한 Claude의 쓰기 승인·동시 편집 및 저장본 다시 열기 |
 | X-10 UI와 제한 | EDIT-02, COMP-01 | 키보드, 붙여넣기, 이력, 상태, focus, touch, reduced motion, 반응형 shell | candidate의 보이는 브라우저 grid 검사 |
 | X-11 접근과 진단 | AUTH-01 | 인증 조합, cross-role, origin, token 비교, 비노출, header, loopback, 일회용 링크 테스트 | candidate 실행과 불변 조건 검토 |
 | X-12 패키징 | HOST-01 | clean CI, frozen 설치, 두 UI bundle, 실행 smoke test, version 및 preflight, 다중 플랫폼 archive와 checksum | candidate matrix 실행과 배포 조건 결정 |

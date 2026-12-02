@@ -13,6 +13,7 @@ Semantic Versioning을 적용할 예정입니다.
 ### 검증
 
 - #343 #347 #361 #365 Calc의 피벗·수식·규칙과 Impress의 슬라이드·배치·이미지 재저장을 같은 명령으로 재현하고, 실제 Excel·PowerPoint·MCP 호스트 검증 절차를 기록합니다.
+- #343 실제 Codex App Server의 쓰기 승인·거절과 브라우저 대체 화면, 분리된 Claude Code의 도구 검색 결과를 기록합니다.
 
 ### 추가
 

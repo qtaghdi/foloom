@@ -209,6 +209,18 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [Calc의 절대 셀 비교값 #435 #361](https://github.com/qtaghdi/foloom/issues/435) | Calc 저장본에서 Chrome으로 5~10을 벗어난 11을 거절하고 10을 저장했습니다. MCP에서 대상과 상한을 같은 배치에 넣자 최종값으로 검증해 한 리비전으로 저장했습니다. 원본이 값 없는 셀·텍스트·수식인 경우와 기존 규칙 제거를 거절했고, Calc로 다시 저장해 값·규칙·별도 서식을 비교했습니다. |
 | [Codex CLI 실제 호스트 #343](https://github.com/qtaghdi/foloom/issues/343) | 실행별 설정으로 Foloom stdio에 연결했습니다. Chrome의 사람 편집과 Codex의 AI 변경이 각각 리비전을 하나씩 올렸으며 위치와 값을 Chrome에서 확인했습니다. 최초 리비전 쓰기는 파일을 바꾸지 않고 거절됐고 Calc 재저장에서 두 값이 유지됐습니다. Desktop 인라인 앱 검증은 남습니다. |
 
+## XLSX 실제 호스트 승인과 대체 화면
+
+[X-09 #343](https://github.com/qtaghdi/foloom/issues/343)의 후보 `11f29d8615f2`를
+Codex App Server 0.171.0-alpha.13.2와 Claude Code 2.1.309에서 검증했습니다.
+Codex에서 쓰기 승인을 한 번 거절하면 리비전과 파일 해시가 유지됐고 다음
+요청을 한 번 허용하자 Chrome의 사람 저장 뒤 AI 저장이 같은 세션에서
+리비전 3까지 이어졌습니다. 이전 리비전의 쓰기는 별도 승인 뒤에도 거절됐습니다.
+Chrome의 인증·출처 경계와 Calc 재저장 뒤 값·굵게·수식 캐시를 확인했습니다.
+별도 Claude Code 설정에서는 프로젝트 서버의 승인 대기와 승인 뒤 실제 도구
+목록을 확인했습니다. Desktop 인라인 렌더링, Claude 편집과 Excel 직접 검증은
+남습니다. [환경과 검증 결과](../office-native-qa.md#후보-11f29d8615f2의-실행-기록)
+
 ## 콘텐츠 컨트롤과 문서 검토
 
 | 작업 | 확인한 결과 |
