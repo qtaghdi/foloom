@@ -367,6 +367,7 @@ Calc 26.8.3.1에서 세 사본을 다시 저장해 행·열·값의 배치와 �
 | 이슈 | 재현 결과 |
 | --- | --- |
 | [다음 단 구역 삽입 #90](https://github.com/qtaghdi/foloom/issues/90) | Writer 26.8.3.1이 만든 1단·2단 문서의 첫 문단에 Chrome·MCP로 구역을 삽입했습니다. 본문과 기존 용지·단 설정을 유지하고 `nextColumn`을 저장합니다. Writer PDF에서 1단 문서가 Chrome과 같은 위치에서 쪽을 넘겼습니다. Writer 재저장 시 구역 유형을 정규화했습니다. |
+| [인접 표 셀의 그림과 캡션 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1280·1024·390px와 MCP에서 Writer 문서의 그림과 복합 SEQ 캡션을 같은 행의 빈 같은 폭 셀로 함께 옮겼습니다. 다른 10개 part는 일치했습니다. Writer 재저장 뒤 PDF에서 캡션과 REF 목적지가 120pt 이동했고 원래 링크 영역은 유지됐습니다. Foloom에 남아 있는 복합 필드 경계 표시는 [#95](https://github.com/qtaghdi/foloom/issues/95)에서 추적합니다. |
 | [콘텐츠 컨트롤 ID 확인 #301](https://github.com/qtaghdi/foloom/issues/301) | Writer가 만든 문서의 머리글과 본문에 같은 ID를 가진 합성 충돌을 넣었습니다. Chrome 1440·390px와 MCP에서 충돌한 날짜의 쓰기를 막고 정상 날짜·드롭다운·확인란의 저장·재열기와 정확한 실행 취소를 확인했습니다. Writer 재저장 뒤 정상 ID와 값이 유지됐습니다. Writer는 가져온 중복을 수정하지 않고 머리글 변형에 복제했습니다. Word의 실제 저장은 남습니다. |
 
 ## 남은 기능과 환경
