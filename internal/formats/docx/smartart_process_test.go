@@ -69,7 +69,8 @@ func syntheticBasicProcess(t *testing.T) *localSmartArt {
 		return n
 	}
 	return &localSmartArt{
-		data: parse(smartArtDataStart + points.String() + "</dgm:ptLst><dgm:cxnLst>" + edges.String() + "</dgm:cxnLst></dgm:dataModel>"),
+		layoutID: smartArtProcessLayout,
+		data:     parse(smartArtDataStart + points.String() + "</dgm:ptLst><dgm:cxnLst>" + edges.String() + "</dgm:cxnLst></dgm:dataModel>"),
 		drawing: parse(`<dsp:drawing xmlns:dsp="` + smartArtDrawingNS + `" xmlns:a="` + drawingNS + `"><dsp:spTree><dsp:nvGrpSpPr/><dsp:grpSpPr/>` +
 			shapes.String() + `</dsp:spTree></dsp:drawing>`),
 		frame: parse(`<wp:inline xmlns:wp="` + drawingWordNS + `"><wp:extent cx="900" cy="1000"/></wp:inline>`),

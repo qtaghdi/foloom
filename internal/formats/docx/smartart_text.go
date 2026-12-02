@@ -174,6 +174,7 @@ func smartArtPlainLabel(body *node, raw []byte) *node {
 
 type localSmartArt struct {
 	dataPart, drawingPart string
+	layoutID              string
 	data, drawing, frame  *node
 }
 
@@ -196,7 +197,11 @@ func (p *documentPackage) localBasicProcess(t target) *localSmartArt {
 	dataPart := p.smartArtPartByID(dataID, officeRelNS+"/diagramData", diagramDataContentType)
 	layoutPart := p.smartArtPartByID(attribute(refs, officeRelNS, "lo"), officeRelNS+"/diagramLayout", smartArtLayoutType)
 	layout, err := parseSmartArtEditPart(p.partData(layoutPart, nil))
-	if dataPart == "" || err != nil || layout.name.Space != diagramNS || layout.name.Local != "layoutDef" || attribute(layout, "", "uniqueId") != smartArtProcessLayout {
+	if dataPart == "" || err != nil || layout.name.Space != diagramNS || layout.name.Local != "layoutDef" {
+		return nil
+	}
+	layoutID := attribute(layout, "", "uniqueId")
+	if layoutID != smartArtProcessLayout && layoutID != foloomProcessLayout {
 		return nil
 	}
 	use := 0
@@ -228,11 +233,7 @@ func (p *documentPackage) localBasicProcess(t target) *localSmartArt {
 		return nil
 	}
 
-	return &localSmartArt{dataPart, drawingPart, data, drawing, inline}
-}
-
-func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
-	return p.localBasicProcess(t).textEdits()
+	return &localSmartArt{dataPart, drawingPart, layoutID, data, drawing, inline}
 }
 
 func (model *localSmartArt) textEdits() map[int]smartArtTextEdit {
@@ -314,7 +315,11 @@ func (p *documentPackage) updateSmartArtText(t target, op Operation, parts map[s
 		strings.Join(strings.Fields(op.Text), " ") != op.Text {
 		return fmt.Errorf("DOCX SmartArt requires a plain nonempty label up to 256 bytes")
 	}
-	edit, ok := p.smartArtTextEdits(t)[*op.SmartArtItem]
+	model := p.localBasicProcess(t)
+	if model != nil && model.layoutID == foloomProcessLayout && !validProcessAppendLabel(op.Text) {
+		return fmt.Errorf("DOCX Foloom Basic Process labels are limited to 48 UTF-8 bytes")
+	}
+	edit, ok := model.textEdits()[*op.SmartArtItem]
 	if !ok || edit.semantic.text.String() != op.ExpectedText {
 		return fmt.Errorf("protected or stale DOCX SmartArt label")
 	}

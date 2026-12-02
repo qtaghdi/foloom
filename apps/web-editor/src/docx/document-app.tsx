@@ -36,7 +36,7 @@ import { DocumentMathToolbar, DocumentShapeToolbar } from './document-objects';
 import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
 import { DocumentRepeatInsertToolbar, DocumentRepeatToolbar } from './document-repeat-toolbar';
-import { DocumentSmartArtStructureToolbar, DocumentSmartArtToolbar } from './document-smartart-toolbar';
+import { DocumentSmartArtInsertToolbar, DocumentSmartArtStructureToolbar, DocumentSmartArtToolbar } from './document-smartart-toolbar';
 import { indexParagraphs, paragraphs, resolveParagraphChange, restoreAnchoredPoint, type VisibleDocumentChange } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
@@ -498,6 +498,9 @@ export function DocumentApp() {
     <DocumentRepeatToolbar snapshot={state().snapshot}
       disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
+    <DocumentSmartArtInsertToolbar target={referenceParagraph()}
+      disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)||Boolean(state().snapshot?.protection)}
+      onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
     <DocumentSmartArtStructureToolbar snapshot={state().snapshot}
       disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
@@ -514,8 +517,8 @@ export function DocumentApp() {
       onApply={operation=>{const applied=controller.editTable(operation);if(applied)setDraftVersion(v=>v+1);return applied;}}/>
     </div>
     <div id="docx-tools-layout" hidden={toolGroup()!=='layout'}>
-    <DocumentHeaderFooter evenAndOddHeaders={state().snapshot?.evenAndOddHeaders} onParityChange={enabled=>{const changed=controller.editHeaderParity(enabled);if(changed)setDraftVersion(v=>v+1);return changed;}} sections={state().snapshot?.sections??[]} disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)} onApply={(id,format)=>{const changed=controller.editSection(id,format);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
-    <DocumentSectionToolbar sections={state().snapshot?.sections??[]} disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)} onApply={(id,format)=>{const changed=controller.editSection(id,format);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
+    <DocumentHeaderFooter documentId={state().snapshot?.id} evenAndOddHeaders={state().snapshot?.evenAndOddHeaders} onParityChange={enabled=>{const changed=controller.editHeaderParity(enabled);if(changed)setDraftVersion(v=>v+1);return changed;}} sections={state().snapshot?.sections??[]} disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)} onApply={(id,format)=>{const changed=controller.editSection(id,format);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
+    <DocumentSectionToolbar documentId={state().snapshot?.id} sections={state().snapshot?.sections??[]} disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)} onApply={(id,format)=>{const changed=controller.editSection(id,format);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
     <DocumentBodyParagraphMoveToolbar
       canMove={direction=>{
         draftVersion();
@@ -563,6 +566,7 @@ export function DocumentApp() {
         <Show when={state().snapshot}>{(snapshot) => <DocumentContent pages={pages()} layout={pageLayout()} onHistory={restoreHistory} pasteMode={pasteMode()} onPasteRich={(selection, paragraphs) => { const changed=controller.pasteRich(selection,paragraphs);if(changed)setDraftVersion(v=>v+1);return changed; }} richSelection={selection=>controller.richSelection(selection)} snapshot={snapshot()} readOnly={Boolean(protection())} saving={state().saving||paragraphSplitPending()} changes={changes()}
           selected={resolveChange(selectedChange())}
           onListLevel={(selection,delta)=>{const changed=controller.changeListLevel(selection,delta);if(changed)setDraftVersion(v=>v+1);return changed;}}
+          onMoveBodyParagraph={(direction,selection)=>{const changed=controller.moveBodyParagraph(direction,selection);if(changed)setDraftVersion(v=>v+1);return changed;}}
           onRange={(selection, text, inline) => { const changed = controller.replaceSelection(selection, text, inline); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onDelete={(selection, direction, word) => { const changed = controller.deleteSelection(selection, direction, word); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onComposition={active => controller.composition(active)} onRefresh={selection => controller.refreshSelection(selection)} selectionText={selection => controller.selectionText(selection)}

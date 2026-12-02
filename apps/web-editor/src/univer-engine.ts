@@ -2,7 +2,7 @@ import type { HistoryContentChange } from './spreadsheet/history-content';
 import { clearContentOperations } from './spreadsheet/clear-content';
 import { bindConditionalPreview } from './spreadsheet/univer/conditional-preview';
 import { bindToolbarAccessibility } from './univer-toolbar';
-import { EDITOR_ACTIVATED, FOCUSING_FX_BAR_EDITOR, IContextService, LocaleType, mergeLocales, RedoCommand, UndoCommand } from '@univerjs/core';
+import { DataValidationType, EDITOR_ACTIVATED, FOCUSING_FX_BAR_EDITOR, IContextService, LocaleType, mergeLocales, RedoCommand, UndoCommand } from '@univerjs/core';
 import type { ICellData, IRange } from '@univerjs/core';
 import { UniverDocsPlugin } from '@univerjs/docs';
 import { UniverDocsDrawingPlugin } from '@univerjs/docs-drawing';
@@ -13,8 +13,8 @@ import DrawingUIKoKR from '@univerjs/drawing-ui/locale/ko-KR';
 import { UniverFormulaEnginePlugin } from '@univerjs/engine-formula';
 import { IRenderManagerService, UniverRenderEnginePlugin } from '@univerjs/engine-render';
 import { createUniver } from '@univerjs/presets';
-import { ClearSelectionContentCommand, InsertSheetCommand, RemoveSheetCommand, SetRangeValuesMutation, SetWorksheetNameCommand, UniverSheetsPlugin } from '@univerjs/sheets';
-import type { IInsertSheetCommandParams, IRemoveSheetCommandParams, ISetWorksheetNameCommandParams } from '@univerjs/sheets';
+import { ClearSelectionContentCommand, InsertSheetCommand, RemoveSheetCommand, SetRangeValuesCommand, SetRangeValuesMutation, SetWorksheetNameCommand, UniverSheetsPlugin } from '@univerjs/sheets';
+import type { IInsertSheetCommandParams, IRemoveSheetCommandParams, ISetRangeValuesCommandParams, ISetWorksheetNameCommandParams } from '@univerjs/sheets';
 import type { FWorksheet, FWorkbook } from '@univerjs/sheets/facade';
 import { UniverSheetsFormulaPlugin } from '@univerjs/sheets-formula';
 import { UniverSheetsFormulaUIPlugin } from '@univerjs/sheets-formula-ui';
@@ -96,7 +96,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
   private remoteHighlight: { dispose(): void } | undefined;
   private remoteHighlightTimer: number | undefined;
   private applyingRemote = false;
-  private readonly appliedValidations = new Set<string>();
+  private readonly appliedValidations = new Map<string, string>();
   private readonly appliedConditionalFormats = new Set<string>();
   private readonly objectBindings = new Map<string, SheetObjectBinding>();
 
@@ -240,6 +240,10 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
       this.univerAPI.Event.CommandExecuted,
       ({ id, params }) => {
         if (this.applyingRemote || this.readOnly || !this.operationListener) {
+          return;
+        }
+        if (id === SetRangeValuesCommand.id) {
+          this.forwardValidationChoice(params as ISetRangeValuesCommandParams | undefined);
           return;
         }
         if (id === SetRangeValuesMutation.id) {
@@ -432,6 +436,22 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     if (this.workbook?.isCellEditing() && !await this.workbook.endEditingAsync(true)) throw new Error('The current cell edit could not be confirmed.');
   }
 
+  private forwardValidationChoice(params: ISetRangeValuesCommandParams | undefined): void {
+    const workbook = this.workbook;
+    const location = params?.range;
+    const choice = params?.value as ICellData | undefined;
+    // The list picker writes a single explicit value and cancels the edit
+    // surface. Typed edits carry a redoUndoId and use SheetEditEnded.
+    if (!workbook || params?.unitId !== workbook.getId() || !params.subUnitId || params.redoUndoId ||
+      !location || location.startColumn !== location.endColumn || location.startRow !== location.endRow ||
+      typeof choice?.v !== 'string' || choice.p !== null || choice.f !== null || choice.si !== null) return;
+    const worksheet = workbook.getSheetBySheetId(params.subUnitId);
+    if (!worksheet) return;
+    const cell = worksheet.getRange(location.startRow, location.startColumn);
+    if (cell.getDataValidation()?.getCriteriaType() !== DataValidationType.LIST || cell.getRawValue() !== choice.v) return;
+    this.editListener?.({ sheet: worksheet.getSheetName(), cell: cell.getA1Notation(), value: choice.v, validationChoice: true });
+  }
+
   setHistoryBusy(busy: boolean): void {
     this.workbook?.setEditable(!busy);
   }
@@ -565,7 +585,8 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
     if (!worksheet) return;
     for (const validation of source.validations ?? []) {
       const key = validationKey(source.sheet, validation);
-      if (this.appliedValidations.has(key)) continue;
+      const version = JSON.stringify(validation.namedList?.options ?? null);
+      if (this.appliedValidations.get(key) === version) continue;
       const target = worksheet.getRange(validation.range);
       const options = validationOptions(validation);
       const builder = this.univerAPI.newDataValidation();
@@ -573,7 +594,10 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
 
       if (validation.type === 'list') {
         const rangeSource = parseValidationRange(validation.formula1 ?? '', source.sheet);
-        if (rangeSource) {
+        if (validation.namedList) {
+          builder.requireValueInList(validation.namedList.options, false, !validation.showDropDown);
+          configured = true;
+        } else if (rangeSource) {
           const sourceWorksheet = this.workbook?.getSheetByName(rangeSource.sheet);
           if (sourceWorksheet) {
             builder.requireValueInRange(
@@ -584,7 +608,8 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
             configured = true;
           }
         } else {
-          const values = parseValidationList(validation.formula1 ?? '');
+          const formula = validation.formula1 ?? '';
+          const values = formula.startsWith('"') && formula.endsWith('"') ? parseValidationList(formula) : [];
           if (values.length > 0) {
             builder.requireValueInList(values, false, !validation.showDropDown);
             configured = true;
@@ -601,7 +626,7 @@ export class UniverSpreadsheetEngine implements SpreadsheetEngine {
 
       if (!configured) continue;
       target.setDataValidation(builder.setOptions(options).build());
-      this.appliedValidations.add(key);
+      this.appliedValidations.set(key, version);
     }
     for (const format of source.conditionalFormatting ?? []) {
       const key = conditionalFormatKey(source.sheet, format);
@@ -936,7 +961,7 @@ function parseValidationList(formula: string): string[] {
 }
 
 function validationKey(sheet: string, validation: DataValidation): string {
-  return [sheet, validation.range, validation.type, validation.operator ?? '', validation.formula1 ?? '', validation.formula2 ?? ''].join('!');
+  return JSON.stringify([sheet, validation.range, validation.type, validation.operator, validation.formula1, validation.formula2, validation.namedList?.name]);
 }
 
 function validationOptions(validation: DataValidation) {

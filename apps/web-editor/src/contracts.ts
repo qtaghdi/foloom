@@ -64,6 +64,7 @@ export interface WorkbookRange {
 }
 
 export interface DataValidation {
+  namedList?: { name: string; sheet: string; range: string; options: string[] };
   range: string;
   type: string;
   operator?: string;
@@ -175,7 +176,7 @@ export function isWorksheetOperation(operation: WorkbookOperation): operation is
 }
 
 export type ValidationRule =
-  | { type: 'list'; options?: string[]; sourceRange?: string; allowBlank: boolean }
+  | { type: 'list'; options?: string[]; sourceRange?: string; sourceName?: string; allowBlank: boolean }
   | { type: 'whole' | 'decimal'; operator: string; minimum: number; maximum?: number; allowBlank: boolean };
 
 export type ValidationOperation =
@@ -315,6 +316,7 @@ export type WorkbookEvent =
     });
 
 export interface CellEdit {
+  validationChoice?: boolean;
   sheet: string;
   cell: string;
   value: unknown;

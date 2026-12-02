@@ -73,6 +73,7 @@ export const workbookRangeSchema = z.object({
   validations: z.array(z.object({
     range: z.string(), type: z.string(), operator: z.string().optional(),
     formula1: z.string().optional(), formula2: z.string().optional(),
+    namedList: z.object({ name: z.string(), sheet: z.string(), range: z.string(), options: z.array(z.string()) }).optional(),
     allowBlank: z.boolean().optional(), showDropDown: z.boolean().optional(),
     showErrorMessage: z.boolean().optional(), error: z.string().optional(),
     errorTitle: z.string().optional(), showInputMessage: z.boolean().optional(),

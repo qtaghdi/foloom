@@ -990,10 +990,10 @@ export const catalog = {
     "zh-CN": "可编辑正文和简单表格中支持的文本及普通段落结构。节边界、显式分页和引用受结构编辑保护。预览页面尺寸和部分样式。不呈现自动分页、图片、页眉和域。保留支持范围外的OOXML。"
   },
   "docxNative": {
-    "ko": "Microsoft Word의 native 열기와 시각 호환성은 아직 검증하지 않았습니다. 복사본으로 작업하세요.",
-    "en": "Native opening and visual compatibility in Microsoft Word have not been verified. Work on a copy.",
-    "ja": "Microsoft Wordでの表示互換性は未検証です。コピーで作業してください。",
-    "zh-CN": "尚未验证 Microsoft Word 原生打开和视觉兼容性，请使用副本。"
+    "ko": "Microsoft Word에서의 재편집과 재저장 호환성은 문서 구조에 따라 달라집니다.",
+    "en": "Editing and saving again in Microsoft Word depend on the document structure.",
+    "ja": "Microsoft Wordでの再編集と再保存の互換性は、文書の構造によって異なります。",
+    "zh-CN": "在 Microsoft Word 中重新编辑和保存的兼容性取决于文档结构。"
   },
   "docxReadonly": {
     "ko": "지원하지 않는 구조는 읽기 전용으로 표시하거나 화면에서 생략합니다.",
@@ -1322,8 +1322,8 @@ export const catalog = {
   "workbookRuleDeleted": {"ko": "규칙을 삭제했습니다.", "en": "Rule deleted.", "ja": "ルールを削除しました。", "zh-CN": "已删除规则。"},
   "workbookRuleSaved": {"ko": "규칙을 저장했습니다.", "en": "Rule saved.", "ja": "ルールを保存しました。", "zh-CN": "已保存规则。"},
   "workbookRuleTargetMissing": {"ko": "워크시트와 범위를 입력하세요.", "en": "Enter a worksheet and a range.", "ja": "ワークシートと範囲を入力してください。", "zh-CN": "请输入工作表和区域。"},
-  "workbookRuleUseRange": {"ko":"같은 시트의 셀 참조","en":"Use cells on this sheet","ja":"同じシートのセルを参照","zh-CN":"使用此工作表中的单元格"},
-  "workbookRuleSourceRange": {"ko":"목록 원본 범위","en":"List source range","ja":"リストの参照範囲","zh-CN":"列表来源范围"},
+  "workbookRuleUseRange": {"ko":"셀 범위 또는 기존 이름 참조","en":"Use cells or an existing workbook name","ja":"セル範囲または既存のブック名を参照","zh-CN":"使用单元格范围或现有工作簿名称"},
+  "workbookRuleSourceRange": {"ko":"같은 시트의 범위 또는 기존 이름","en":"Same-sheet range or existing name","ja":"同じシートの範囲または既存の名前","zh-CN":"当前工作表范围或现有名称"},
   "workbookRuleSourceMissing": {"ko":"목록 원본 범위를 입력하세요.","en":"Enter the list source range.","ja":"リストの参照範囲を入力してください。","zh-CN":"请输入列表来源范围。"},
   "workbookRuleOptionsMissing": {"ko": "목록 값을 한 줄에 하나씩 입력하세요.", "en": "Enter one list value per line.", "ja": "リストの値を 1 行に 1 項目ずつ入力してください。", "zh-CN": "请每行输入一个列表值。"},
   "workbookRuleValueMissing": {"ko": "비교 값을 입력하세요.", "en": "Enter comparison values.", "ja": "比較値を入力してください。", "zh-CN": "请输入比较值。"},

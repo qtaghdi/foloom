@@ -1,5 +1,5 @@
 import { parseClipboardHTML, clipboardHTML, type PasteMode, type ClipboardParagraph } from './clipboard';
-import type { Snapshot, Run, StructureAction, TextOperation } from './contracts';
+import type { Snapshot, Run, TextOperation } from './contracts';
 import { readTextSelection, restoreTextSelection, targetTextSelection, type TextSelection } from './selection';
 import { validateRunText } from './validation';
 
@@ -10,7 +10,7 @@ type InputCallbacks = {
   edit: (operation: TextOperation, selection?: TextSelection) => void;
   replace: (selection: TextSelection, text: string, inline?: boolean) => boolean;
   delete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean;
-  structure: (action: StructureAction, id: string, start: number, end: number) => boolean;
+  moveBodyParagraph?: (direction: -1 | 1, selection: TextSelection) => boolean;
   composition: (active: boolean) => void;
   refresh: (selection: TextSelection) => void;
   text: (selection: TextSelection) => string | undefined;
@@ -85,8 +85,9 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
       if (event.key === 'Backspace' || event.key === 'Delete') {
         event.preventDefault(); callbacks.delete(range, event.key === 'Backspace' ? 'backward' : 'forward', event.altKey || event.ctrlKey); return;
       }
-      if (event.altKey && event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-        event.preventDefault(); callbacks.structure(event.key === 'ArrowUp' ? 'moveUp' : 'moveDown', range.focus.runId, range.focus.offset, range.focus.offset);
+      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault();
+        callbacks.notice(callbacks.moveBodyParagraph?.(event.key === 'ArrowUp' ? -1 : 1, range) ? '' : 'protected');
       }
     },
     beforeinput(event: InputEvent) {

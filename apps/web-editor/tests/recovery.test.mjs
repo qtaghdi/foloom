@@ -11,15 +11,17 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const nativeRequire = createRequire(import.meta.url);
 // Compile the real controller in an isolated browser environment without adding
 // a browser framework or changing production module resolution for tests.
-const loadModule = (path, globals) => {
+const loadModule = (path, globals, cache = new Map()) => {
+  if (cache.has(path)) return cache.get(path).exports;
   const module = { exports: {} };
+  cache.set(path, module);
   const code = ts.transpileModule(readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   vm.runInNewContext(code, {
     ...globals, module, exports: module.exports,
     require: (name) => name.startsWith('.')
-      ? loadModule(resolve(dirname(path), `${name}.ts`), globals)
+      ? loadModule(resolve(dirname(path), `${name}.ts`), globals, cache)
       : nativeRequire(name),
   }, { filename: path });
   return module.exports;
@@ -31,7 +33,9 @@ const fixture = async (overrides = {}, snapshotOverrides = {}, applyHistoryCells
     sheetDimensions: [{ name: 'Sheet1', rows: 1, columns: 1 }], canUndo: true, canRedo: false, revision: 2,
     ...snapshotOverrides };
   const window = { clearTimeout() {}, setTimeout: () => 1, location: { reload: () => state.reloads++ } };
-  const { WorkbookController } = loadModule(resolve(root, 'src/app/workbook-controller.ts'), { window });
+  const cache = new Map();
+  const { WorkbookController } = loadModule(resolve(root, 'src/app/workbook-controller.ts'), { window }, cache);
+  const { WorkbookRequestError } = loadModule(resolve(root, 'src/transport/workbook-client.ts'), { window }, cache);
   let current = snapshot;
   const client = {
     connect: async () => {}, getWorkbook: async () => current,
@@ -65,13 +69,14 @@ const fixture = async (overrides = {}, snapshotOverrides = {}, applyHistoryCells
     initialize() {}, dispose() {}, applyHistoryCells, replaceWorkbook: (workbook) => { state.replacements = (state.replacements ?? 0) + 1; state.replaced = workbook; },
     setHistoryState: (canUndo, canRedo) => state.historyStates.push([canUndo, canRedo]),
     applyRemoteEvent: (event) => state.remoteEvents.push(event),
+    applyRange: (range) => { state.appliedRanges ??= []; state.appliedRanges.push(range); },
   };
   for (const method of ['onCellEdit','onRangeEdit','onSelectionChange','onOperation','onViewportChange','onHistoryAction']) {
     engine[method] = (callback) => { state.callbacks[method] = callback; };
   }
   const controller = new WorkbookController(client, view, () => engine);
   await controller.start();
-  return { state, controller, client, snapshot };
+  return { state, controller, client, snapshot, view, WorkbookRequestError };
 };
 const edit = { type: 'set_cell', sheet: 'Sheet1', cell: 'A1', value: 'draft' };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -192,6 +197,33 @@ test('separate cleared cells are saved in one revision', async () => {
   await flush();
   assert.equal(state.writes, 1);
   assert.equal(state.revisionStates.at(-1)[1], 3);
+});
+
+test('rejected dropdown choice restores the confirmed stored cell without retrying', async () => {
+  const { state, client, view, controller, WorkbookRequestError } = await fixture();
+  const denied = new WorkbookRequestError('protected worksheet cell', 400);
+  const stored = { sheet: 'Sheet1', ref: 'A1', rows: [[{ address: 'A1', value: 'Old' }]] };
+  client.applyOperations = async (revision, operations) => {
+    state.writes++;
+    assert.equal(revision, 2);
+    assert.deepEqual(JSON.parse(JSON.stringify(operations)), [{ ...edit, value: 'Choice' }]);
+    throw denied;
+  };
+  client.readRange = async (sheet, range) => {
+    assert.equal(sheet, stored.sheet);
+    assert.equal(range, stored.ref);
+    return stored;
+  };
+  view.showError = (error) => { state.error = error; };
+  state.callbacks.onCellEdit({ sheet: 'Sheet1', cell: 'A1', value: 'Choice', validationChoice: true });
+  await flush();
+  assert.equal(state.writes, 1);
+  assert.deepEqual(state.appliedRanges, [stored]);
+  assert.equal(state.error, denied);
+  assert.equal(state.activities[0].state, 'pending');
+  assert.equal(state.activities.at(-1).state, 'failed');
+  assert.equal(state.recoveries.length, 0);
+  assert.equal(controller.shouldWarnBeforeUnload(), false);
 });
 
 test('spreadsheet keyboard undo delegates to server-owned history', async () => {

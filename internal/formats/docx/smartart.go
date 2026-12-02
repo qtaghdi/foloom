@@ -23,6 +23,7 @@ type SmartArtProcessPreview struct {
 }
 
 type SmartArtPreview struct {
+	LabelLimit    int                     `json:"labelLimit,omitempty"`
 	ProcessEdit   *SmartArtProcessPreview `json:"processEdit,omitempty"`
 	Items         []string                `json:"items"`
 	Parents       []int                   `json:"parents,omitempty"`
@@ -301,6 +302,9 @@ func (p *documentPackage) projectSmartArt(blocks []Block, targets map[string]tar
 				copy := *preview
 				model := p.localBasicProcess(targets[run.ID])
 				labels := model.textEdits()
+				if model != nil && model.layoutID == foloomProcessLayout {
+					copy.LabelLimit = maxProcessStepBytes
+				}
 				for item := range labels {
 					copy.EditableItems = append(copy.EditableItems, item)
 				}

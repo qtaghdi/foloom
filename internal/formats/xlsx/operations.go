@@ -43,9 +43,16 @@ func (s *Session) validateOperation(op Operation) error {
 		if err := validateRuleOperation(op); err != nil {
 			return err
 		}
-		if op.Validation != nil && op.Validation.SourceRange != "" {
-			source, _ := validationRef(op.Validation.SourceRange)
-			if _, err := s.readRuleSource(op.Sheet, source, nil); err != nil {
+		if op.Validation != nil && (op.Validation.SourceRange != "" || op.Validation.SourceName != "") {
+			source, err := resolveRuleSource(op.Sheet, *op.Validation, namedValidationSources(s.file))
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrDataValidation, err)
+			}
+			target, _ := validationRef(op.Range)
+			if source.sheet == op.Sheet && target.intersects(source.rect) {
+				return fmt.Errorf("%w: dropdown source cannot intersect the validated range", ErrDataValidation)
+			}
+			if _, err := s.readRuleSource(source.sheet, source.rect, nil); err != nil {
 				return fmt.Errorf("%w: %v", ErrDataValidation, err)
 			}
 		}

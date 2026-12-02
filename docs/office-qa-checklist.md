@@ -52,17 +52,17 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX Writer의 부동 그림 | Writer에서 재저장한 위아래 감싸기 그림의 가로·세로 위치 변경, 감싸기·그림 파일·관계 유지, Chrome 재열기·실행 취소, MCP 범위 밖 요청 거절, Writer PDF에서 그림과 뒤 문단의 좌표 비교 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 표의 그림과 캡션 | 같은 셀에서 그림과 번호 캡션을 함께 이동하고, 옆 셀·외부 번호 순서·그림 관계·원본 바이트 및 Writer 재저장 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 원격 서식과 스타일 | 두 Chrome 탭의 run 분리 후 안정된 문단 커서, 가져온 문단·글자 스타일의 독립 글꼴, 서식 커서의 라틴 문자와 한글, 상속·직접 서식·Writer 재저장 확인 | [DOCX 품질 검증](docx-quality.md) |
-| DOCX 목록·소수점 탭 | 가져온 스타일의 목록 ID와 직접 단계의 조합, 번호 재개·해제, 영문·독문 소수점, 좁은 화면 및 Writer PDF의 실제 정렬 확인 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX 목록·소수점 탭 | 가져온 스타일의 목록 ID와 직접 단계의 조합, 여러 항목과 하위 항목의 이동·재번호·실행 취소, 번호 재개·해제, 영문·독문 소수점, 좁은 화면 및 Writer PDF의 실제 정렬 확인 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 참조와 검토 | Writer의 복합 REF·PAGEREF와 북마크 이동·갱신·연결 해제, 문서 파트의 평문·북마크 연결 목차 제목 갱신과 쪽 번호 보존, Word의 분할 참조 명령과 숨은 북마크 및 결과 서식, 여러 본문 문단의 주석 범위, 이동·분리 후 이전 AI 검토 위치와 활동 목록의 본문 노출 여부, Writer 재저장과 원본 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX 콘텐츠 컨트롤 | 날짜 표시 형식과 날짜·드롭다운의 삭제 잠금 및 값 잠금을 구분하고, 내용 잠금 거절, ID·값 보존과 Writer 분할 텍스트 재편집, 확인된 사용자 XML과 표시 텍스트의 동시 저장·실행 취소 및 공유 바인딩 거절 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 확인란 | 데스크톱·좁은 브라우저와 MCP에서 생성·상태 전환·실행 취소, 잠금·오래된 상태 거절, Writer PDF 표시와 재저장한 확인란 재편집 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 반복 구역 | 데스크톱·좁은 브라우저와 MCP에서 제목·초기 항목으로 구역 추가, 텍스트 수정, 복제, 삭제 및 실행 취소 검증. 복제 ID·서식과 원래 DOCX 구조를 확인하고 Writer 재저장 시 텍스트와 반복 구역 구조를 따로 대조 | [DOCX 품질 검증](docx-quality.md) |
-| DOCX SmartArt | Basic Process의 형제 순서, Hierarchy의 부모·자식 관계, 잘못된 연결의 목록 복귀, 인접 본문 편집 시 그림 관련 part 보존, Basic Process 논리·표시 문구 동시 수정, 마지막 단계 추가·삭제, 단계·화살표 배치와 실행 취소, Writer PDF 및 재저장 뒤 재열기 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX SmartArt | 빈 문서에서 기본 프로세스 작성과 실행 취소, 2·12단계 경계, Word의 기본 프로세스 인식과 문구 표시, Basic Process의 형제 순서, Hierarchy의 부모·자식 관계, 잘못된 연결의 목록 복귀, 인접 본문 편집 시 그림 관련 part 보존, Basic Process 논리·표시 문구 동시 수정, 마지막 단계 추가·삭제, 단계·화살표 배치와 실행 취소, Writer PDF 및 재저장 뒤 재열기 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 내장 Office 개체 | 미리보기, 별도 사본 다운로드, 동종 아이콘 패키지 교체와 실행 취소, 공유·미지원 개체 보호 | [DOCX 편집](docx-editing.md) |
 | DOCX 판본 비교 | 저장된 원본·개정판을 읽어 별도 추적 변경 사본을 만들고 두 파일의 해시, 삭제·삽입 및 자동 대응이 모호한 범위를 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 메일 머지 | 로컬 CLI에서 CSV와 이름 있는 XLSX 시트의 대응을 미리 보고, 중복·누락을 거절한 뒤 100행·64열 범위에서 본문 및 표의 지원 필드 사본을 생성하여 Writer에서 다시 저장 | [DOCX 편집](docx-editing.md) |
 | XLSX 표 계산과 출력 | 셀·수식·격자, 잠긴 셀, 규칙과 표시, 외부 데이터, 실행 취소와 계산 캐시, 인쇄 영역·반복 제목·배율 | [XLSX 체크리스트](xlsx-release-checklist.md) |
-| XLSX 유효성과 조건부 서식 | 기존 범위와 겹치는 규칙, 같은 시트 원본과 대상의 동시 수정 및 지원 목록·정수·소수 위반, 숫자 비교·RGB 채우기·순위·실행 취소, Calc 재저장 후 범위·조건·색과 순위 비교 | [XLSX 체크리스트](xlsx-release-checklist.md) |
+| XLSX 유효성과 조건부 서식 | 기존 범위와 겹치는 규칙, 같은 시트 원본 또는 다른 시트의 통합 문서 이름과 대상의 동시 수정, 지원 목록·정수·소수 위반, 숫자 비교·RGB 채우기·순위·실행 취소, Calc 재저장 후 범위·조건·색과 순위 비교 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | XLSX 차트 | 실제 참조와 값 캐시 저장, 같은 시트의 기존 그림·차트 보존, 브라우저·MCP 계열 재지정, 실행 취소와 Calc 재열기 | [형식별 지원표](format-support.md) |
 | XLSX 그림 | 기준 셀과 PNG·JPEG 크기, 같은 시트의 기존 그림·차트 보존, 중복 기준 셀과 공유 드로잉 쓰기 거절, 다른 시트의 그림·차트 원본과 실행 취소, Calc 재저장 | [형식별 지원표](format-support.md) |
 | XLSX 구조화 표 | 저장된 헤더, 표의 범위·열·텍스트 필터 선택과 해제, 행 숨김, 숫자·문자 정렬과 끝 행 변경, 기존 표 겹침 거절, 실행 취소·다시 실행, Calc 재저장 | [XLSX 체크리스트](xlsx-release-checklist.md) |
