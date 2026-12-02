@@ -37,6 +37,7 @@ func checkboxControlNodes(control *node, data []byte) *checkboxControl {
 		case item.name.Space == word2010NS && item.name.Local == "checkbox" && property == nil:
 			property = item
 		case item.is("alias"), item.is("tag"), item.is("id"), item.is("rPr"), item.is("lock"), item.is("placeholder"):
+		case controlPresentationProperty(item):
 		default:
 			return nil
 		}
