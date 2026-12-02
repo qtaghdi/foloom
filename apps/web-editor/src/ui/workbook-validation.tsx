@@ -2,6 +2,7 @@ import { For, Show, createSignal } from 'solid-js';
 import type { DataValidation, ValidationOperation, ValidationRule } from '../contracts';
 import { buttonClass, quietButtonClass } from './editor-chrome';
 import { t } from '../i18n';
+import { parseConditionalOperand } from '../spreadsheet/conditional-operands';
 import { canonicalRuleRange, ruleField as field, ruleOperators as operators, ruleProblem } from './workbook-rule-fields';
 
 const listSourceRange = /^=?\$?[A-Z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?$/i;
@@ -83,8 +84,8 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
       setType('list');
       setUseRange(true);
       setSourceRange(rule.formula1.replace(/^=/, ''));
-    } else if ((rule.type === 'whole' || rule.type === 'decimal') && rule.formula1 &&
-      Number.isFinite(Number(rule.formula1)) && (!rule.formula2 || Number.isFinite(Number(rule.formula2)))) {
+    } else if ((rule.type === 'whole' || rule.type === 'decimal') && rule.formula1 && parseConditionalOperand(rule.formula1) &&
+      (!rule.formula2 || parseConditionalOperand(rule.formula2))) {
       setType(rule.type);
       setOperator(rule.operator || 'between');
       setMinimum(rule.formula1);
@@ -119,9 +120,13 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
         validation = { type: 'list', options: values, allowBlank: allowBlank() };
       }
     } else {
-      if (!minimum().trim() || (hasMaximum() && !maximum().trim())) throw new Error(t('workbookRuleValueMissing'));
-      validation = { type: type() as 'whole' | 'decimal', operator: operator(), minimum: Number(minimum()), allowBlank: allowBlank() };
-      if (hasMaximum()) validation.maximum = Number(maximum());
+      const first = parseConditionalOperand(minimum());
+      const second = hasMaximum() ? parseConditionalOperand(maximum()) : undefined;
+      if (!first || (hasMaximum() && !second)) throw new Error(t('workbookConditionalOperandHint'));
+      validation = { type: type() as 'whole' | 'decimal', operator: operator(), allowBlank: allowBlank(),
+        ...('cell' in first ? { minimumCell: first.cell } : { minimum: first.number }),
+        ...(second && ('cell' in second ? { maximumCell: second.cell } : { maximum: second.number })),
+      };
     }
     await props.actions.write({ type: 'set_data_validation', ...target, validation });
     setNotice(t('workbookRuleSaved'));
@@ -173,12 +178,13 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
             </label>
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="grid gap-1 text-sm">{hasMaximum() ? t('workbookRuleMinimum') : t('workbookRuleValue')}
-                <input type="number" step="any" class={field} value={minimum()} onInput={event => setMinimum(event.currentTarget.value)} />
+                <input required class={field} aria-describedby="validation-operand-hint" value={minimum()} onInput={event => setMinimum(event.currentTarget.value)} />
               </label>
               <Show when={hasMaximum()}><label class="grid gap-1 text-sm">{t('workbookRuleMaximum')}
-                <input type="number" step="any" class={field} value={maximum()} onInput={event => setMaximum(event.currentTarget.value)} />
+                <input required class={field} aria-describedby="validation-operand-hint" value={maximum()} onInput={event => setMaximum(event.currentTarget.value)} />
               </label></Show>
             </div>
+            <p id="validation-operand-hint" class="text-xs text-slate-600">{t('workbookConditionalOperandHint')}</p>
           </>}>
             <Show when={!useRange()}>
               <label class="grid gap-1 text-sm">{t('workbookRuleOptions')}

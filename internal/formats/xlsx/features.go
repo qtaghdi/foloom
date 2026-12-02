@@ -69,7 +69,7 @@ func inspectFeatureWarnings(content []byte) ([]FeatureWarning, bool, error) {
 		"charts":                 "basic charts can be created and their series ranges edited; supported previews can be moved, resized, or deleted",
 		"images":                 "images can be moved, resized, or deleted in the browser and are written back to the workbook",
 		"conditional formatting": "conditional formatting is preserved, with common cell, text, rank, color scale, and data bar rules rendered in the browser",
-		"data validation":        "data validation is preserved, with inline and range lists, literal number and date rules, and custom formulas active in the browser",
+		"data validation":        "data validation is preserved, with inline and range lists, numeric rules with literals or fixed cell references, literal date rules, and custom formulas active in the browser",
 		"external links":         "external links are preserved but are not opened or evaluated by the browser",
 		externalDataFeature:      externalDataReadOnlyMessage,
 		"macros":                 "macros are preserved when possible but are never executed",
