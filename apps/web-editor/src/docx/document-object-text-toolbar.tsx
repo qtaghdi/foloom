@@ -128,6 +128,9 @@ export function DocumentObjectTextToolbar(props:{
         </select>
         <Show when={selected()} keyed>{run=>
           <>
+          <Show when={run.object?.boundControl}>
+            <p class="basis-full text-slate-600">{t('docxBoundControlValue')}</p>
+          </Show>
           <Show when={run.object?.controlLock}>{lock=>
             <p class="basis-full text-slate-600">{t(lock()==='sdtLocked'?'docxControlRemoveLocked':
               lock()==='contentLocked'?'docxControlContentsLocked':'docxControlContentsAndRemoveLocked')}</p>

@@ -73,3 +73,47 @@ func TestDeletingBookmarkRetainsCurrentValueAndFormattedFieldResult(t *testing.T
 		t.Fatalf("removing the field lost display text or formatting in %s: %+v", filename, run)
 	}
 }
+
+func TestEditBookmarkPreservesWriterFieldRuns(t *testing.T) {
+	ctx := context.Background()
+	const bookmark = `<w:p><w:bookmarkStart w:id="1" w:name="Source"/><w:r><w:t>current</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>`
+	field := func(code, cache string) string {
+		return `<w:p><w:r><w:rPr/><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ` + code +
+			`   Source \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">` + cache +
+			`</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`
+	}
+	initial := bodyXML(bookmark + field("REF", "stale") + field("PAGEREF", "7"))
+	s, filename := withDocument(t, initial)
+	before := fileBytes(t, filename)
+	apply := func(snap Snapshot, edit ReferenceEdit) (Snapshot, error) {
+		return s.Apply(ctx, ApplyInput{SessionID: snap.ID, BaseRevision: snap.Revision, Operations: []Operation{
+			{Type: "update_reference", TargetID: snap.Blocks[0].ID, Reference: &edit},
+		}}, "human")
+	}
+	renamed, err := apply(mustSnapshot(t, s), ReferenceEdit{Action: "rename_bookmark", Bookmark: "Source", NewBookmark: "Target"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := string(s.pkg.document)
+	wantFields := strings.ReplaceAll(field("REF", "stale")+field("PAGEREF", "7"), "Source", "Target")
+	if len(renamed.Bookmarks) != 1 || renamed.Bookmarks[0].Name != "Target" ||
+		!strings.Contains(saved, `w:id="1"`) || !strings.HasSuffix(saved, wantFields+"</w:body></w:document>") {
+		t.Fatalf("rename did not keep the field codes and result runs: %s", saved)
+	}
+	if linked := renamed.Blocks[2].Paragraph.Runs[3].Link; linked == nil || linked.Bookmark != "Target" {
+		t.Fatal("renamed page field link was not available")
+	}
+	_, err = apply(renamed, ReferenceEdit{Action: "delete_bookmark", Bookmark: "Target"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := bodyXML(`<w:p><w:r><w:t>current</w:t></w:r></w:p><w:p><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">current</w:t></w:r></w:p><w:p><w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">7</w:t></w:r></w:p>`)
+	if string(s.pkg.document) != want {
+		t.Fatal("deleting the bookmark did not retain the current text and last page with their run formatting")
+	}
+	historyRestore(t, s, "undo")
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("undo did not restore the original Writer fields")
+	}
+}

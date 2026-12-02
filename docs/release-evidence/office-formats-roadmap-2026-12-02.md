@@ -75,6 +75,21 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [XLSX 구조화 표와 복수 피벗 #365](https://github.com/qtaghdi/foloom/issues/365) | Chrome에서 표를 원본으로 독립 피벗을 만들고 표 끝 행을 늘렸습니다. Calc가 Foloom 갱신 전에 합계 39→69를 계산했고 같은 문서의 고정 범위 피벗은 39로 유지됐습니다. MCP로 별도 보고서를 재배치하고 외부 Calc 피벗이 있는 문서에서도 원래 피벗 부분을 보존했습니다. Calc는 재저장 때 이름 기반 원본을 고정 주소로 바꾸었고 Foloom은 그 구조를 보존합니다. 표 범위를 바꾸면 의존 구조화 수식의 이전 계산값을 지우고 수식은 유지합니다. |
 | [XLSX 그리드 X-10 #343](https://github.com/qtaghdi/foloom/issues/343) | macOS 26.7.3과 Chrome 158.0.8127.89, 패키지 `3c3c726bc844`에서 1280×900·1024×768·390×844로 검사했습니다. 키보드 입력, 시스템 클립보드 붙여넣기, 이력, 접근성 초점, 저장 상태와 사본 재열기를 확인했습니다. 390px는 브라우저 터치와 동작 감소를 사용했습니다. |
 
+## 본문 편집과 네이티브 재저장
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX 구역과 단 나눔 #90](https://github.com/qtaghdi/foloom/issues/90) · [문단 분리 #83](https://github.com/qtaghdi/foloom/issues/83) | Chrome에서 다단의 단 나눔을 저장·제거하고 정확히 실행 취소했습니다. Writer PDF에서 다음 문구가 오른쪽 단으로 이동했습니다. 구역 마지막 문단을 Enter로 나눴을 때 저장 뒤 커서가 오른쪽 문단에 있고, Writer에서 가로·세로 두 구역과 공유 머리글, `1 / 2`와 `2 / 2`가 유지됐습니다. MCP의 오래된 리비전 요청도 거절했습니다. |
+| [DOCX 상호 참조 #401](https://github.com/qtaghdi/foloom/issues/401) | Chrome 390px에서 Writer가 저장한 복합 필드의 북마크로 이동하고 REF의 표시값만 갱신했습니다. MCP에서 REF·PAGEREF 이름을 바꾸고 연결을 해제했습니다. Writer 재저장 뒤 이름 변경본의 필드와 연결을 해제한 사본의 문구가 유지됐습니다. MCP의 연속 실행 취소로 최초 파일 바이트가 복원됐습니다. |
+| [DOCX 연속 문단 주석 #96](https://github.com/qtaghdi/foloom/issues/96) | Chrome 390px에서 세 문단의 일부를 뒤에서 앞으로 선택했습니다. 저장 뒤 첫 문단으로 이동했고 Writer 재저장 후에도 첫 문단과 마지막 문단의 주석 표지가 동일한 ID로 연결됐습니다. MCP는 오래된 요청을 거부했고 실행 취소로 원본을 복원했습니다. |
+| [DOCX XML 바인딩 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP가 확인된 평문 컨트롤의 텍스트와 XML 저장소 값을 함께 수정했습니다. Writer가 재저장한 사본에서 ID, 삭제 잠금, 연결 값과 별도 노드를 유지했고 폴룸에서 다시 편집했습니다. Foloom은 본문과 대상 XML 외의 부분을 변경하지 않았습니다. |
+| [DOCX 두 탭의 커서 복원 #85](https://github.com/qtaghdi/foloom/issues/85) | Chrome 1024px에서 다른 탭이 이모지 앞뒤의 run 경계를 바꿔 저장해도 동일한 Word 문단 ID와 텍스트가 확인되면 원래 글자 사이로 커서를 복원했습니다. 내용이 바뀐 문단을 같은 오프셋으로 연결하지 않습니다. |
+| [DOCX 가져온 문단·글자 스타일 #87](https://github.com/qtaghdi/foloom/issues/87) | Chrome 390px·800px·1200px에서 라틴·동아시아 글꼴을 독립 변경하고 상속·글자 스타일·직접 서식을 확인했습니다. 저장은 스타일 part만 변경했고, Writer가 따로 저장한 사본을 Foloom에서 다시 열어 글꼴 적용을 재확인했습니다. |
+| [DOCX 표 안 그림과 캡션 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 390px에서 같은 셀의 그림과 번호 캡션을 함께 옮기고 다운로드·재열기·실행 취소를 확인했습니다. MCP는 오래된 요청과 셀 경계를 넘는 이동을 거부했습니다. Writer 재저장에서 그림·캡션 순서가 유지됐습니다. |
+| [DOCX 소수점 탭 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 영문 1024px와 독문 390px에서 숫자의 소수점과 정수 뒤 단위를 기준으로 맞췄습니다. Writer 재저장에서 여섯 탭 설정과 비교한 네 정렬 위치가 그대로였습니다. |
+| [DOCX 반복 컨트롤 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP에서 연결 없는 평문 항목을 편집·복제·삭제했습니다. Foloom은 기존 ID, 새 항목의 고유 ID와 서식을 유지했고, 실행 취소 세 번으로 원본을 복원했습니다. Writer 재저장은 텍스트를 보존하고 반복 모형 표식을 제거했습니다. |
+| [Calc·Impress 재저장 QA #343 #347](https://github.com/qtaghdi/foloom/blob/main/docs/office-native-qa.md) | LibreOfficeDev 26.8에서 피벗 합계와 수식 캐시, 목록과 조건부 규칙, 슬라이드 순서·도형·이미지와 관계 보존을 실제 네이티브 사본에서 회귀 검사했습니다. 활성화된 Office 앱과 대상 호스트의 검증 절차를 기록했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |

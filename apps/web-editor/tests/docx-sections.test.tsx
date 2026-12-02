@@ -72,3 +72,12 @@ it('pads a requested even start after two explicit pages and counts the blank on
   [1,false,'default'],[2,false,'even'],[4,true,'even'],
  ]);
 });
+
+it('starts a new preview page after the last explicit column break',()=>{
+ const columns={...section,columns:2};
+ const blocks:Snapshot['blocks']=[true,true,false].map((columnBreakAfter,index)=>({
+  id:String(index),type:'paragraph',paragraph:{id:String(index),sectionId:columns.id,runs:[],columnBreakAfter},
+ }));
+ expect(previewPages(blocks,[columns]).map(page=>page.blocks.map(item=>item.index))).toEqual([[0,1],[2]]);
+ expect(previewPages(blocks,[section]).map(page=>page.blocks.map(item=>item.index))).toEqual([[0],[1],[2]]);
+});

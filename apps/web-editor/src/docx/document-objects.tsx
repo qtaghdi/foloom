@@ -12,12 +12,12 @@ const labels:Record<NonNullable<Run['object']>['kind'],string> = {
 export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: string}) {
   const label=()=>{
     const object=props.object;
-    const name=object.shapeGroup?'도형 그룹':object.importedShape?groupMemberLabels[object.importedShape.kind]:labels[object.kind];
+    const name=object.repeatSection?'반복 구역':object.shapeGroup?'도형 그룹':object.importedShape?groupMemberLabels[object.importedShape.kind]:labels[object.kind];
     return (object.kind==='footnote'||object.kind==='endnote')&&object.label ? `${name} ${object.label}` : name;
   };
   return <Switch fallback={<span data-docx-opaque contentEditable={false} aria-label={label()}
     class="inline-block max-w-full break-words rounded border border-slate-300 bg-stone-50 px-1.5 align-middle text-sm">
-    <span class="mr-1 text-xs text-slate-600">{label()}{props.object.editable||props.object.importedShape?.anchor?.offset?'':' · 읽기 전용'}</span>
+    <span class="mr-1 text-xs text-slate-600">{label()}{props.object.editable||props.object.repeatSection?.editable||props.object.importedShape?.anchor?.offset?'':' · 읽기 전용'}</span>
     <Show when={props.object.fraction}>{fraction=>
       <span class="inline-grid max-w-full grid-rows-2 text-center align-middle font-serif"
         aria-label={`분자 ${fraction().numerator}, 분모 ${fraction().denominator}`}>
@@ -65,6 +65,13 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
     }</Show>
     <Show when={props.object.importedShape}>{shape=><ImportedShapeView shape={shape()}/>}</Show>
     <Show when={props.object.shapeGroup}>{group=><ShapeGroupView group={group()}/>}</Show>
+    <Show when={props.object.repeatSection}>{repeat=>
+      <span role="list" aria-label="반복 항목" class="block">
+        <Show when={props.object.label}><span class="block font-medium">{props.object.label}</span></Show>
+        <For each={repeat().items}>{item=><span role="listitem" class="block whitespace-pre-wrap">{item || '빈 항목'}</span>}</For>
+        <Show when={repeat().truncated}><span class="block text-xs text-slate-600">일부 반복 항목을 표시합니다.</span></Show>
+      </span>
+    }</Show>
     <Show when={props.object.smartArt}>{diagram=>
       <>
         <span role="list" aria-label="SmartArt 항목" class="block">

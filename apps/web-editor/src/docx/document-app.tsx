@@ -35,6 +35,7 @@ import { DocumentComments } from './document-comments';
 import { DocumentMathToolbar, DocumentShapeToolbar } from './document-objects';
 import { DocumentEmbeddedToolbar } from './document-embedded-toolbar';
 import { DocumentObjectTextToolbar } from './document-object-text-toolbar';
+import { DocumentRepeatToolbar } from './document-repeat-toolbar';
 import { paragraphs, restoreAnchoredPoint } from './paragraphs';
 import { DocumentTableToolbar } from './document-table-toolbar';
 import { EditorHeader, buttonClass, primaryButtonClass } from '../ui/editor-chrome';
@@ -140,24 +141,33 @@ export function DocumentApp() {
     if (run && offset>0 && offset<run.text.length) return {run,offset};
   };
   const commentRange = () => {
-    const target = referenceParagraph();
     const selection = formattingSelection();
-    if (!target?.structureEditable || !selection) return undefined;
-    const a = target.runs.findIndex(run=>run.id===selection.anchor.runId);
-    const b = target.runs.findIndex(run=>run.id===selection.focus.runId);
-    if (a < 0 || b < 0) return undefined;
-    const forwards = a < b || a === b && selection.anchor.offset <= selection.focus.offset;
-    const [start,end] = forwards ? [selection.anchor,selection.focus] : [selection.focus,selection.anchor];
-    const selected = target.runs.slice(Math.min(a,b),Math.max(a,b)+1)
-      .map((run,index,runs)=>{
-        const startOffset=index===0?start.offset:0;
-        const endOffset=index===runs.length-1?end.offset:run.text.length;
-        return {run,startOffset,endOffset,text:run.text.slice(startOffset,endOffset)};
-      });
-    if (!selected.every(part=>part.run.editable) || !selected.some(part=>part.text.trim())) return undefined;
+    const blocks = state().snapshot?.blocks;
+    if (!selection || !blocks) return;
+    const paragraphIndex = (id:string) => blocks.findIndex(block=>block.type==='paragraph'&&block.paragraph.runs.some(run=>run.id===id));
+    const a = paragraphIndex(selection.anchor.runId), b = paragraphIndex(selection.focus.runId);
+    if (a < 0 || b < 0) return;
+    const selectedBlocks = blocks.slice(Math.min(a,b),Math.max(a,b)+1);
+    if (selectedBlocks.length>64 || selectedBlocks.some(block=>block.type!=='paragraph'||!block.paragraph.structureEditable)) return;
+    const firstBlock = selectedBlocks[0];
+    if (selectedBlocks.length>1 && firstBlock?.type==='paragraph' &&
+      selectedBlocks.some(block=>block.type==='paragraph'&&block.paragraph.sectionId!==firstBlock.paragraph.sectionId)) return;
+    const runs = selectedBlocks.flatMap(block=>block.type==='paragraph'?block.paragraph.runs:[]);
+    const anchor = runs.findIndex(run=>run.id===selection.anchor.runId);
+    const focus = runs.findIndex(run=>run.id===selection.focus.runId);
+    const forwards = anchor<focus || anchor===focus && selection.anchor.offset<=selection.focus.offset;
+    const [start,end] = forwards?[selection.anchor,selection.focus]:[selection.focus,selection.anchor];
+    const selected = runs.slice(Math.min(anchor,focus),Math.max(anchor,focus)+1).map((run,index,range)=>{
+      const startOffset=index===0?start.offset:0;
+      const endOffset=index===range.length-1?end.offset:run.text.length;
+      return {run,startOffset,endOffset,text:run.text.slice(startOffset,endOffset)};
+    });
+    if (!selected.every(part=>part.run.editable)||!selected.some(part=>part.text.trim())) return;
     const parts=selected.filter(part=>part.text.length>0);
     const first=parts[0]!,last=parts.at(-1)!;
-    return {startRunId:first.run.id,endRunId:last.run.id,startOffset:first.startOffset,endOffset:last.endOffset};
+    const target=blocks[paragraphIndex(first.run.id)];
+    if (target?.type!=='paragraph') return;
+    return {target:target.paragraph,selection:{startRunId:first.run.id,endRunId:last.run.id,startOffset:first.startOffset,endOffset:last.endOffset}};
   };
   const imagePending = () => { state().snapshot; draftVersion(); return controller.pendingImage(); };
   const pictures = createMemo(() => {
@@ -181,7 +191,8 @@ export function DocumentApp() {
     const block = snapshot?.blocks[index];
     if (block?.type !== 'paragraph') return undefined;
     const section = snapshot?.sections?.find(section => section.id === block.paragraph.sectionId);
-    return {paragraph: block.paragraph, canSplit: Boolean(section?.editable && index < section.endBlock)};
+    const canSplit = Boolean(section?.editable && index < section.endBlock);
+    return {paragraph: block.paragraph, canSplit, canInsertColumn: canSplit && (section?.columns ?? 1) > 1};
   };
   const sectionBreaks = createMemo(() => {
     const snapshot = state().snapshot;
@@ -223,8 +234,9 @@ export function DocumentApp() {
     finally { setPrinting(false); }
   };
   const previewBlocks = createMemo(() => state().snapshot?.blocks);
-  const pages = createMemo(() => previewPages(previewBlocks() ?? []));
-  const pageLayout = createMemo(() => layoutPreviewPages(pages(),state().snapshot?.sections,state().snapshot?.evenAndOddHeaders));
+  const previewSections = createMemo(() => state().snapshot?.sections);
+  const pages = createMemo(() => previewPages(previewBlocks() ?? [], previewSections()));
+  const pageLayout = createMemo(() => layoutPreviewPages(pages(),previewSections(),state().snapshot?.evenAndOddHeaders));
   const locatePage = (number: number) => {
     const page = document.querySelector<HTMLElement>(`#document-content [data-docx-page="${number}"]`);
     if (!page) return;
@@ -291,7 +303,7 @@ export function DocumentApp() {
         const currentRuns = [...article?.querySelectorAll<HTMLElement>('[data-docx-run]') ?? []];
         const remap = (point: typeof richSelection.anchor) => {
           if (previousSnapshot) {
-            const anchored = restoreAnchoredPoint(previousSnapshot,snapshot,point);
+            const anchored = restoreAnchoredPoint(previousSnapshot,snapshot,point,preserveRemoteSelection==='unchanged-text');
             if (anchored !== undefined) return anchored;
           }
           if (preserveRemoteSelection) return undefined;
@@ -481,6 +493,9 @@ export function DocumentApp() {
     <DocumentShapeToolbar snapshot={state().snapshot} target={referenceParagraph()} pending={standalonePending()}
       disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
+    <DocumentRepeatToolbar snapshot={state().snapshot}
+      disabled={standalonePending()||state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
+      onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
     <For each={['control','textbox','chart'] as const}>{kind=>
       <DocumentObjectTextToolbar kind={kind} target={referenceParagraph()} snapshot={state().snapshot} pending={standalonePending()}
       disabled={state().saving||state().loading||boundaryPending()||imagePending()||Boolean(state().error)||Boolean(state().composing)}
@@ -515,7 +530,7 @@ export function DocumentApp() {
       block.type==='paragraph'&&(block.paragraph.moveNoteUp||block.paragraph.moveNoteDown)?[block.paragraph]:[])??[]}
       pending={standalonePending()} disabled={state().saving||state().loading||Boolean(state().error)||Boolean(state().composing)}
       onApply={operation=>{const changed=controller.editStandalone(operation);if(changed)setDraftVersion(v=>v+1);return changed;}}/>
-    <DocumentBoundaryToolbar sectionBreaks={sectionBreaks()} target={boundaryParagraph()} trailingBreaks={state().snapshot?.blocks.flatMap(block=>block.type==='paragraph' && block.paragraph.pageBreakAfter ? [block.paragraph] : []) ?? []} pending={boundaryPending()}
+    <DocumentBoundaryToolbar sectionBreaks={sectionBreaks()} target={boundaryParagraph()} trailingBreaks={state().snapshot?.blocks.flatMap(block=>block.type==='paragraph' && (block.paragraph.pageBreakAfter || block.paragraph.columnBreakAfter) ? [block.paragraph] : []) ?? []} pending={boundaryPending()}
       disabled={state().saving||state().loading||Boolean(state().error)||Boolean(state().composing)} onApply={stageBoundary}/>
     </div>
     <div id="docx-tools-recovery" hidden={toolGroup()!=='recovery'}>
@@ -543,8 +558,8 @@ export function DocumentApp() {
           onRange={(selection, text, inline) => { const changed = controller.replaceSelection(selection, text, inline); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onDelete={(selection, direction, word) => { const changed = controller.deleteSelection(selection, direction, word); if (changed) setDraftVersion(v => v + 1); return changed; }}
           onComposition={active => controller.composition(active)} onRefresh={selection => controller.refreshSelection(selection)} selectionText={selection => controller.selectionText(selection)}
-          onSplitNote={(run, offset) => {
-            const staged = controller.splitNoteParagraph(run, offset);
+          onSplitProtectedParagraph={(run, offset) => {
+            const staged = controller.splitProtectedParagraph(run, offset);
             if (staged) setDraftVersion(v => v + 1);
             return staged;
           }}

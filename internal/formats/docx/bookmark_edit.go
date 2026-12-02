@@ -40,6 +40,34 @@ func (p *documentPackage) editBookmark(data []byte, t target, edit ReferenceEdit
 	}
 	var walk func(*node, bool) error
 	walk = func(n *node, main bool) error {
+		if main && n.is("p") {
+			if field := findComplexFieldResult(n, data); field != nil {
+				kind, bookmark := bookmarkFieldInstruction(field.instruction)
+				if kind != "REF" && kind != "PAGEREF" {
+					return fmt.Errorf("DOCX bookmark edit requires a document without opaque fields")
+				}
+				if strings.EqualFold(bookmark, edit.Bookmark) {
+					cachedText := display
+					if kind == "PAGEREF" {
+						cachedText = ""
+					}
+					updated, err := patchComplexBookmarkField(data, field, deleting, edit.NewBookmark, cachedText)
+					if err != nil {
+						return err
+					}
+					edits = append(edits, updated...)
+				}
+				for _, child := range n.children {
+					if child.start >= field.runs[0].start && child.end <= field.runs[len(field.runs)-1].end {
+						continue
+					}
+					if err := walk(child, main); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+		}
 		switch {
 		case n.is("fldChar") || n.is("instrText") || n.is("delInstrText"):
 			return fmt.Errorf("DOCX bookmark edit requires a document without opaque fields")

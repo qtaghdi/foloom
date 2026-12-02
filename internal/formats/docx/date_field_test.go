@@ -181,7 +181,7 @@ func TestWriterComplexDateFieldRefreshPreservesInstruction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result := findComplexDateCache(root.child("body").child("p"), []byte(raw)); result == nil {
+	if result := findComplexDateCache(findComplexFieldResult(root.child("body").child("p"), []byte(raw)), []byte(raw)); result == nil {
 		t.Fatal("the Writer date cache was not recognized")
 	}
 	session, filename := withDocument(t, raw)
