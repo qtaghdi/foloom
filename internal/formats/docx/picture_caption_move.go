@@ -2,6 +2,7 @@ package docx
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -105,7 +106,7 @@ func (m *pictureCaptionMoves) allowsNativeTable(table *node) bool {
 }
 
 func (m *pictureCaptionMoves) markCell(cell *node, paragraphs []Paragraph, protected map[*node]bool, targets map[string]target, data []byte, styles previewStyles, simple bool) {
-	if m == nil || len(paragraphs) < 3 || !cell.has("drawing") {
+	if m == nil || len(paragraphs) < 2 || !cell.has("drawing") {
 		return
 	}
 	projections := make(map[*node]*Paragraph, len(paragraphs))
@@ -117,6 +118,9 @@ func (m *pictureCaptionMoves) markCell(cell *node, paragraphs []Paragraph, prote
 		}
 	}
 	m.markContainer(cell, projections, protected, targets, data, styles, simple)
+	if len(paragraphs) == 2 {
+		m.markPeerCells(cell, paragraphs[0], protected, targets, data, styles)
+	}
 }
 
 // The entire caption swaps with its adjacent inline drawing across one
@@ -173,4 +177,95 @@ func (m *pictureCaptionMoves) markContainer(container *node, paragraphs map[*nod
 			targets[run.ID] = t
 		}
 	}
+}
+
+// Moving to the neighboring vacancy preserves the linear order of SEQ fields
+// and keeps both table cells valid without changing their widths or wrappers.
+func (m *pictureCaptionMoves) markPeerCells(cell *node, picture Paragraph, protected map[*node]bool, targets map[string]target, data []byte, styles previewStyles) {
+	row := cell.parent
+	table := row.parent
+	props := table.child("tblPr")
+	if props.child("tblLayout").attr("type") != "fixed" || countChild(props, "tblLayout") != 1 ||
+		props.child("tblStyle") != nil || row.child("tblPrEx") != nil || props.child("bidiVisual") != nil {
+		return
+	}
+	if protected[table] || m.ranged[table] || protected[cell] {
+		return
+	}
+	grid := table.child("tblGrid").children
+	cells := slices.DeleteFunc(slices.Clone(row.children), func(child *node) bool { return !child.is("tc") })
+	index := slices.Index(cells, cell)
+	if index < 0 || len(cells) != len(grid) {
+		return
+	}
+	for _, run := range picture.Runs {
+		t := targets[run.ID]
+		if t.moveCaption == nil || !captionPeerCellContents(cell, data, t.paragraph, t.moveCaption) {
+			continue
+		}
+		for _, step := range []int{-1, 1} {
+			next := index + step
+			if next < 0 || next >= len(cells) {
+				continue
+			}
+			peer := cells[next]
+			left, right := cell, peer
+			if step < 0 {
+				left, right = peer, cell
+			}
+			if protected[peer] || !whitespaceBetween(data, left, right) || !sameCaptionCellBox(data, cell, peer, grid[index], grid[next]) {
+				continue
+			}
+			empty := peer.child("p")
+			if protected[empty] || m.ranged[empty] || !captionPeerCellContents(peer, data, empty) ||
+				!movableVisualParagraph(empty, data, styles, false, nil) {
+				continue
+			}
+			if slices.ContainsFunc(empty.children, nonemptyCaptionVacancyChild) {
+				continue
+			}
+			if step < 0 {
+				t.moveCaptionPreviousCell = empty
+			} else {
+				t.moveCaptionNextCell = empty
+			}
+		}
+		targets[run.ID] = t
+	}
+}
+
+func captionPeerCellContents(cell *node, data []byte, paragraphs ...*node) bool {
+	if len(cell.attrs) != 0 || cell.child("tcPr") == nil || len(cell.children) != len(paragraphs)+1 ||
+		cell.children[0] != cell.child("tcPr") || !slices.Equal(cell.children[1:], paragraphs) {
+		return false
+	}
+	props := cell.children[0]
+	// Cell-level comments and processing instructions have unknown ownership.
+	return len(bytes.TrimSpace(data[cell.inner:props.start])) == 0 &&
+		whitespaceBetween(data, props, paragraphs[0]) &&
+		len(bytes.TrimSpace(data[paragraphs[len(paragraphs)-1].end:cell.endStart])) == 0
+}
+
+func sameCaptionCellBox(data []byte, cell, peer, grid, peerGrid *node) bool {
+	left, right := cell.child("tcPr"), peer.child("tcPr")
+	if right == nil || !bytes.Equal(data[left.start:left.end], data[right.start:right.end]) ||
+		left.child("cnfStyle") != nil || countChild(left, "tcW") != 1 {
+		return false
+	}
+	width := left.child("tcW")
+	w, err := strconv.Atoi(width.attr("w"))
+	return err == nil && w > 0 && w <= 31680 && width.attr("type") == "dxa" &&
+		grid.attr("w") == width.attr("w") && peerGrid.attr("w") == width.attr("w")
+}
+
+func nonemptyCaptionVacancyChild(child *node) bool {
+	if child.is("pPr") {
+		return false
+	}
+	if !child.is("r") || !onlyNamespaceAttributes(child) || strings.TrimSpace(child.text.String()) != "" {
+		return true
+	}
+	props := child.child("rPr")
+	return len(child.children) != 0 && (len(child.children) != 1 || props == nil ||
+		len(props.children) != 0 || !onlyNamespaceAttributes(props) || strings.TrimSpace(props.text.String()) != "")
 }

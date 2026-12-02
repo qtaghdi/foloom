@@ -207,14 +207,8 @@ func simpleSectionPageFlow(props *node) bool {
 			if num := child.attr("num"); num != "" && num != "1" && !simpleNumberedColumns(child, props.child("type").attr("val")) {
 				return false
 			}
-		case "formProt":
-			switch child.attr("val") {
-			case "0", "false", "off":
-			default:
-				return false
-			}
-		case "textDirection":
-			if child.attr("val") != "lrTb" {
+		case "formProt", "textDirection":
+			if !neutralWriterSectionProperty(child) {
 				return false
 			}
 		case "docGrid":
@@ -241,6 +235,32 @@ func simpleSectionPageFlow(props *node) bool {
 		}
 	}
 	return true
+}
+
+func neutralWriterSectionProperty(property *node) bool {
+	if len(property.children) != 0 || strings.TrimSpace(property.text.String()) != "" {
+		return false
+	}
+	value := ""
+	seenValue := false
+	for _, attr := range property.attrs {
+		if isNamespaceAttribute(attr) {
+			continue
+		}
+		if attr.Name.Space != wordNS || attr.Name.Local != "val" || seenValue {
+			return false
+		}
+		value = attr.Value
+		seenValue = true
+	}
+	switch property.name.Local {
+	case "formProt":
+		return value == "0" || value == "false" || value == "off"
+	case "textDirection":
+		return value == "lrTb"
+	default:
+		return false
+	}
 }
 
 // Equal columns do not change the numbering of the explicit page groups in

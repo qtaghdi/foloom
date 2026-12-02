@@ -277,3 +277,79 @@ func TestPlainContentControlInsertionRejectsInvalidBatches(t *testing.T) {
 		})
 	}
 }
+
+func TestImportedContentControlIdentityConflictsAreReadOnly(t *testing.T) {
+	const plain = `<w:sdt><w:sdtPr><w:id w:val="42"/><w:text/></w:sdtPr><w:sdtContent><w:r><w:t>plain</w:t></w:r></w:sdtContent></w:sdt>`
+	const checkbox = `<w:sdt><w:sdtPr><w:id w:val="42"/><f:checkbox xmlns:f="` + word2010NS + `"/></w:sdtPr><w:sdtContent><w:r><w:t>☐</w:t></w:r></w:sdtContent></w:sdt>`
+	ctx := context.Background()
+	off, on := false, true
+	for _, tc := range []struct {
+		name, body string
+		op         Operation
+	}{
+		{"plain", "<w:p>" + plain + "</w:p>", Operation{Type: "update_control_text", ExpectedText: "plain", Text: "updated"}},
+		{"unwrap", "<w:p>" + plain + "</w:p>", Operation{Type: "unwrap_control"}},
+		{"date", "<w:p>" + sampleDateControl + "</w:p>", Operation{Type: "update_control_date", ExpectedText: "2026-11-18", Text: "2032-02-29"}},
+		{"dropdown", "<w:p>" + sampleChoiceControl + "</w:p>", Operation{Type: "update_control_choice", ExpectedText: "대기", Text: "완료 & 검토"}},
+		{"checkbox", "<w:p>" + checkbox + "</w:p>", Operation{Type: "update_control_checkbox", Checkbox: &CheckboxEdit{Expected: &off, Checked: &on}}},
+		{"repeating item", repeatSample("<w15:repeatingSection/>", repeatFirst+repeatSecond), Operation{Type: "edit_repeat_section", ExpectedText: "first", RepeatSection: &RepeatSectionEdit{Action: "duplicate", Index: 1}}},
+		{"repeating wrapper", repeatSample("<w15:repeatingSection/>", strings.Replace(repeatFirst, `w:val="42"`, `w:val="44"`, 1)+repeatSecond), Operation{Type: "edit_repeat_section", ExpectedText: "second", RepeatSection: &RepeatSectionEdit{Action: "delete", Index: 2}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			unique := strings.Replace(plain, `w:val="42"`, `w:val="-50"`, 1)
+			omitted := strings.Replace(plain, `<w:id w:val="42"/>`, "", 1)
+			malformed := strings.Replace(plain, `<w:id w:val="42"/>`, `<w:id w:val="53" w:unknown="keep"/>`, 1)
+			_, filename := withDocument(t, bodyXML(tc.body+"<w:p>"+unique+omitted+malformed+"</w:p>"))
+			headerID := " +00042 "
+			if tc.name == "repeating wrapper" {
+				headerID = "+00041"
+			}
+			header := []byte(`<w:hdr xmlns:w="` + wordNS + `"><w:p>` + strings.Replace(plain, `w:val="42"`, `w:val="`+headerID+`"`, 1) + `</w:p></w:hdr>`)
+			rewritePackage(t, filename, func(_ string, data []byte) []byte { return data }, map[string][]byte{"word/header1.xml": header})
+			session, err := Open(ctx, filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original := fileBytes(t, filename)
+			view := mustSnapshot(t, session)
+			run := view.Blocks[0].Paragraph.Runs[0]
+			if run.Object == nil || run.Object.Editable || run.Object.UnwrapEditable || run.Text == "" {
+				t.Fatalf("conflicting control lost its preview or still advertises editing: %+v", run)
+			}
+			if repeat := run.Object.RepeatSection; repeat != nil && (repeat.Editable || repeat.StructuralEditable || len(repeat.Items) != 2) {
+				t.Fatalf("conflicting repeating section lost its items or still advertises editing: %+v", repeat)
+			}
+			op := tc.op
+			op.TargetID = run.ID
+			_, err = session.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{op}}, "ai")
+			if err == nil || !strings.Contains(err.Error(), "ambiguous DOCX content control identity") || !bytes.Equal(original, fileBytes(t, filename)) {
+				t.Fatalf("conflicting control accepted a write or changed its package: %v", err)
+			}
+			siblings := view.Blocks[1].Paragraph.Runs
+			if !siblings[0].Object.Editable || !siblings[1].Object.Editable || siblings[2].Object.Editable {
+				t.Fatalf("unexpected permissions for unique, omitted or malformed identities: %#v", siblings)
+			}
+			for index := range 2 {
+				view, err = session.Apply(ctx, batch(view, "update_control_text", view.Blocks[1].Paragraph.Runs[index], "updated"), "human")
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			root, err := parseXML(session.pkg.document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			editedOmitted := root.child("body").children[1].children[1]
+			if !bytes.Contains(session.pkg.document, []byte(tc.body)) ||
+				editedOmitted.child("sdtPr").child("id") != nil || textContent(editedOmitted.child("sdtContent")) != "updated" ||
+				!bytes.Contains(session.pkg.document, []byte(malformed)) || !bytes.Equal(session.pkg.partData("word/header1.xml", nil), header) {
+				t.Fatal("editing a supported sibling changed a protected control or created a missing ID")
+			}
+			historyRestore(t, session, "undo")
+			historyRestore(t, session, "undo")
+			if !bytes.Equal(original, fileBytes(t, filename)) {
+				t.Fatal("undo did not recover the original imported package")
+			}
+		})
+	}
+}

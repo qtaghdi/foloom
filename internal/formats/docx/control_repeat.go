@@ -94,19 +94,6 @@ func cleanRepeatControl(n *node) bool {
 	return true
 }
 
-func readRepeatID(n *node) (int64, bool) {
-	if n == nil || len(n.children) != 0 || strings.TrimSpace(n.text.String()) != "" {
-		return 0, false
-	}
-	for _, attr := range n.attrs {
-		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "val") {
-			return 0, false
-		}
-	}
-	id, err := strconv.ParseInt(n.attr("val"), 10, 32)
-	return id, err == nil
-}
-
 func repeatControlNodes(control *node, repeatType string) (props, content, marker *node) {
 	if !control.is("sdt") || !cleanRepeatControl(control) || len(control.children) != 2 {
 		return nil, nil, nil
@@ -175,7 +162,7 @@ func repeatSectionItems(section *node, data []byte) ([]repeatItem, bool) {
 		}
 		seen[setting.name.Local] = true
 	}
-	parentID, valid := readRepeatID(props.child("id"))
+	parentID, valid := readControlID(props.child("id"))
 	if !valid {
 		return nil, false
 	}
@@ -187,7 +174,7 @@ func repeatSectionItems(section *node, data []byte) ([]repeatItem, bool) {
 			return nil, false
 		}
 		idNode := props.child("id")
-		id, valid := readRepeatID(idNode)
+		id, valid := readControlID(idNode)
 		if !valid || ids[id] {
 			return nil, false
 		}
@@ -252,7 +239,7 @@ func (p *documentPackage) duplicateRepeatItem(body *node, item repeatItem) ([]re
 		return nil, err
 	}
 	id := int64(1)
-	for used[id] {
+	for used[id] != 0 {
 		id++
 	}
 	root := body.parent

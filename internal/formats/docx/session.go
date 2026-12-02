@@ -167,6 +167,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	targets := inspectSections(root, s.id, s.revision)
 	headers := s.pkg.headerFooterCatalog(targets)
 	_, _, settings, settingsErr := s.pkg.pageSettings(nil)
+	s.pkg.protectAmbiguousControlEdits(blocks, targetsByID)
 	projectRestrictedControlEdits(root, blocks, targetsByID, settings, settingsErr)
 	s.pkg.projectBoundControlEdits(blocks, targetsByID)
 	mode := modernControlMode(settings, settingsErr)
@@ -388,10 +389,24 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 	var nextRevisionID int64
 	var revisionDate string
 	var chartCounts map[string]int
-	var controlIDs map[int64]bool
+	var controlIDs controlIDCounts
 	var boundLeaves map[string]boundControlLeaf
 	nextControlID := int64(1)
 	for _, op := range input.Operations {
+		switch op.Type {
+		case "update_control_text", "update_control_date", "update_control_choice", "update_control_checkbox", "unwrap_control", "edit_repeat_section":
+			if control := targets[op.TargetID].node; control != nil && control.is("sdt") {
+				if controlIDs == nil {
+					controlIDs, err = s.pkg.contentControlIDs()
+					if err != nil {
+						return nil, err
+					}
+				}
+				if !controlIDs.allowsEdit(control) {
+					return nil, fmt.Errorf("ambiguous DOCX content control identity")
+				}
+			}
+		}
 		if op.SmartArtWidthEMU != nil && op.Type != "resize_smartart" {
 			return nil, fmt.Errorf("unexpected DOCX SmartArt width")
 		}
@@ -1156,7 +1171,8 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.Reference != nil {
 			return nil, fmt.Errorf("unexpected DOCX reference fields")
 		}
-		if op.Type == "move_picture_caption_up" || op.Type == "move_picture_caption_down" {
+		if op.Type == "move_picture_caption_up" || op.Type == "move_picture_caption_down" ||
+			op.Type == "move_picture_caption_previous_cell" || op.Type == "move_picture_caption_next_cell" {
 			if len(input.Operations) != 1 || op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil ||
 				op.ListDefinition != nil || op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" ||
 				op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil ||
@@ -1226,7 +1242,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 						return nil, err
 					}
 				}
-				for controlIDs[nextControlID] {
+				for controlIDs[nextControlID] != 0 {
 					nextControlID++
 				}
 				control := inlinePlainControl(nextControlID, op.Text)

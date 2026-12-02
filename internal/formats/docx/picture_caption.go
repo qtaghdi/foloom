@@ -252,14 +252,24 @@ func (p *documentPackage) editPictureCaption(t target, expected, text string) (r
 }
 
 func (p *documentPackage) movePictureCaption(t target, operation string) (replacement, error) {
-	other := t.moveDown
-	if operation == "move_picture_caption_up" {
+	var other *node
+	switch operation {
+	case "move_picture_caption_up":
 		other = t.moveUp
+	case "move_picture_caption_down":
+		other = t.moveDown
+	case "move_picture_caption_previous_cell":
+		other = t.moveCaptionPreviousCell
+	case "move_picture_caption_next_cell":
+		other = t.moveCaptionNextCell
 	}
-	caption := t.moveCaption
-	if t.kind != "picture" || other == nil || caption == nil ||
-		other.parent != t.paragraph.parent || caption.parent != t.paragraph.parent {
+	picture, caption := t.paragraph, t.moveCaption
+	if t.kind != "picture" || other == nil || picture == nil || caption == nil || caption.parent != picture.parent {
 		return replacement{}, fmt.Errorf("protected DOCX picture caption movement boundary")
+	}
+	if other.parent != picture.parent &&
+		(!picture.parent.is("tc") || !other.parent.is("tc") || other.parent.parent != picture.parent.parent) {
+		return replacement{}, fmt.Errorf("DOCX picture and caption can move between cells of the same row only")
 	}
 	inline, relationship := inlinePictureInfo(t.run)
 	if inline == nil {
@@ -268,10 +278,9 @@ func (p *documentPackage) movePictureCaption(t target, operation string) (replac
 	if _, _, err := imageConfig(p.partData(p.picturePartMap()[relationship], nil), maxImageReadBytes); err != nil {
 		return replacement{}, err
 	}
-	picture := t.paragraph
 	data := p.document
 	pair := data[picture.start:caption.end]
-	if operation == "move_picture_caption_up" {
+	if other.start < picture.start {
 		return replacement{other.start, caption.end, bytes.Join([][]byte{
 			pair, data[other.end:picture.start], data[other.start:other.end],
 		}, nil)}, nil

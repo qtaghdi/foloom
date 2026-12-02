@@ -97,6 +97,13 @@ Writer 재저장과 PDF에서 번호가 1로 남았고 링크의 클릭 위치�
 PDF 링크는 13.45pt 위로 옮겨진 캡션을 가리켰습니다.
 [보존 검사](../internal/formats/docx/picture_writer_caption_move_test.go)
 
+Writer 26.8.3.1에서 저장한 고정 폭 표에서 사진·번호 캡션을 같은 행의 인접한
+빈 셀로 옮겼습니다. Chrome과 MCP에서 저장·실행 취소·다시 실행·재열기를
+확인했습니다. Word 본문 part만 바뀌었고 그림과 관계는 원본 바이트를 유지했습니다.
+Writer 재저장과 PDF에서 번호는 1을 유지했고 본문의 번호 클릭 위치는 같았으며
+대상 북마크는 새 셀로 이동했습니다.
+[옆 셀로 이동하는 경우의 보존 검사](../internal/formats/docx/picture_caption_cell_move_test.go)
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,
@@ -162,7 +169,7 @@ Mac용 Word도 결과 파일을 네이티브 SmartArt로 열고 여덟 문구를
 | 글자·문단 서식·스타일 | 지원 글자 서식, 문단 정렬·간격·방향, 문단·글자 스타일과 언어를 지정합니다. 편집 run과 가져온 문단·글자 스타일의 라틴·동아시아 글꼴을 따로 지정합니다. | 부분 run 및 스타일을 변경한 뒤 주변 속성과 테마 글꼴, 직접 서식 보존을 비교했습니다. Chrome에서 문단 가운데의 서식 커서로 라틴 문자와 한글을 차례로 입력해 선택한 서식과 인접 run 보존을 확인했습니다. 테마 조판과 Word에서의 고급 혼합 서식은 추적 중입니다. [#87](https://github.com/qtaghdi/foloom/issues/87), [#184](https://github.com/qtaghdi/foloom/pull/184), [#198](https://github.com/qtaghdi/foloom/pull/198), [#238](https://github.com/qtaghdi/foloom/pull/238) |
 | 목록·탭 | 글머리·번호·상위 번호를 포함한 다단계 목록과 지원하는 탭 정지점·리더를 편집합니다. 소수점 탭은 브라우저 언어에 맞춰 표시합니다. | LibreOffice의 복합 목록 재저장과 영문 소수점 탭 위치를 확인했습니다. Chrome 영문·독문 및 390px 화면에서 소수점 위치를 비교했고 미리보기 다운로드는 원본과 바이트 단위로 일치했습니다. 번호 ID와 수준을 따로 상속하는 목록은 Writer의 번호 순서와 비교했습니다. 문단 스타일로 번호를 상속한 복합 목록의 하위 항목을 새 번호로 시작하고 Writer에서 순서를 확인했습니다. 간접 번호 스타일 연결과 복합 탭 조판은 계속 추적합니다. [#89](https://github.com/qtaghdi/foloom/issues/89), [#224](https://github.com/qtaghdi/foloom/pull/224), [#226](https://github.com/qtaghdi/foloom/pull/226) |
 | 표 | 단순 표의 삽입·삭제, 행·열과 높이 등을 변경합니다. 병합·중첩 및 복합 범위가 있는 표의 구조를 보호합니다. | 사각 표의 바뀌지 않은 셀을 비교했고 표로 시작하는 문서의 원본 표를 유지했습니다. [#91](https://github.com/qtaghdi/foloom/issues/91), [#206](https://github.com/qtaghdi/foloom/pull/206) |
-| 그림 | 지원 인라인 그림을 삽입·교체·삭제하고 크기·회전·자르기·대체 텍스트·캡션을 편집합니다. 그림과 번호 캡션을 본문과 단순 표의 같은 셀 안에서 함께 옮기고 전용 인라인 그림 문단을 정렬하거나 위아래 감싸기로 전환합니다. Writer에서 가져온 지원 부동 그림의 가로·세로 위치를 바꿉니다. | media 및 관계 파일과 저장·실행 취소 바이트를 비교했고 LibreOffice에서 캡션 순서, 위아래 감싸기 위치와 인라인 복원을 확인했습니다. 셀 안 이동은 번호·그림·인접 셀 보존과 실행 취소도 검사합니다. Chrome과 MCP로 옮긴 Writer 부동 그림은 PDF에서 바꾼 축만 이동했습니다. 세로 편집은 뒤쪽 문단의 공간을 함께 조절했고 앞쪽 문단과 그림 크기는 유지됐습니다. 임의 좌표·다른 감싸기·복합 구조와 Word 직접 확인은 추적 중입니다. [#92](https://github.com/qtaghdi/foloom/issues/92), [#222](https://github.com/qtaghdi/foloom/pull/222), [#241](https://github.com/qtaghdi/foloom/pull/241), [#251](https://github.com/qtaghdi/foloom/pull/251) |
+| 그림 | 지원 인라인 그림을 삽입·교체·삭제하고 크기·회전·자르기·대체 텍스트·캡션을 편집합니다. 그림과 번호 캡션을 본문과 단순 표의 같은 셀 안이나 같은 행의 지원 빈 셀로 함께 옮기고 전용 인라인 그림 문단을 정렬하거나 위아래 감싸기로 전환합니다. Writer에서 가져온 지원 부동 그림의 가로·세로 위치를 바꿉니다. | media 및 관계 파일과 저장·실행 취소 바이트를 비교했고 LibreOffice에서 캡션 순서, 위아래 감싸기 위치와 인라인 복원을 확인했습니다. 셀 안 이동은 번호·그림·인접 셀 보존과 실행 취소도 검사합니다. Chrome과 MCP로 옮긴 Writer 부동 그림은 PDF에서 바꾼 축만 이동했습니다. 세로 편집은 뒤쪽 문단의 공간을 함께 조절했고 앞쪽 문단과 그림 크기는 유지됐습니다. 임의 좌표·다른 감싸기·복합 구조와 Word 직접 확인은 추적 중입니다. [#92](https://github.com/qtaghdi/foloom/issues/92), [#222](https://github.com/qtaghdi/foloom/pull/222), [#241](https://github.com/qtaghdi/foloom/pull/241), [#251](https://github.com/qtaghdi/foloom/pull/251) |
 | 용지·구역·머리글·인쇄 | 용지·여백·구역 경계, 지원 머리글·바닥글, 홀짝·첫 페이지, 일부 쪽 번호 설정과 인쇄를 제공합니다. | Chrome과 LibreOffice PDF에서 단일 단 연속 구역의 같은 쪽 이어쓰기, 다음 단의 쪽 넘김과 뒤따르는 홀짝 빈 쪽을 비교했습니다. 여러 단·복합 설정과 Word 자동 조판은 계속 추적합니다. [#90](https://github.com/qtaghdi/foloom/issues/90), [#93](https://github.com/qtaghdi/foloom/issues/93), [#233](https://github.com/qtaghdi/foloom/pull/233) |
 | 링크·북마크·각주·필드 | 지원 링크·북마크·각주·미주, 일부 상호 참조, 날짜, 제목 목차와 그림·표 목록을 작성하거나 갱신합니다. 기존 내부 링크의 대상을 바꾸고, 번호가 붙은 표 캡션을 작성하거나 지원하는 텍스트 상호 참조의 저장값을 갱신할 수 있습니다. | LibreOffice에서 날짜·목차·번호 목록 및 각주·미주를 재저장했습니다. Writer 목차의 평문 또는 북마크 링크가 있는 항목 제목을 갱신했고, 기존 필드 명령, 쪽 번호 캐시와 목차 컨트롤 보존을 비교했습니다. 복합 참조의 구조 편집과 Word 페이지 번호 재계산은 추적 중입니다. [#95](https://github.com/qtaghdi/foloom/issues/95), [#217](https://github.com/qtaghdi/foloom/pull/217), [#228](https://github.com/qtaghdi/foloom/pull/228), [#236](https://github.com/qtaghdi/foloom/pull/236), [#244](https://github.com/qtaghdi/foloom/pull/244), [#250](https://github.com/qtaghdi/foloom/pull/250), [#253](https://github.com/qtaghdi/foloom/pull/253) |
 | 주석·변경 추적 | 지원 주석과 답글·해결, 텍스트·굵게·기울임·밑줄·취소선·문단 정렬의 변경 기록과 수락·거절을 제공합니다. | 지원하는 Word 변경 기록의 마크업과 원래 서식 복원을 비교했습니다. 복합 변경과 외부 편집기 간 위치 보존은 추적 중입니다. [#96](https://github.com/qtaghdi/foloom/issues/96), [#197](https://github.com/qtaghdi/foloom/pull/197), [#202](https://github.com/qtaghdi/foloom/pull/202), [#231](https://github.com/qtaghdi/foloom/pull/231) |
@@ -186,6 +193,22 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 개체에 다른 형식이나 공유 관계를 거부하고, 허용된 교체에서 대상 부분만 바뀌며
 저장·재열기·실행 취소에 원본과 리비전이 반영되는지 확인합니다.
 [#300](https://github.com/qtaghdi/foloom/issues/300)
+
+### 다음 단 구역 나눔
+
+Writer 26.8.3.1로 만든 1단·2단 합성 문서의 첫 문단 뒤에 Chrome
+1440px·390px와 MCP에서 새 구역을 삽입했습니다. OOXML에는 문단 끝
+단 나눔 대신 다음 구역의 `w:type="nextColumn"`이 저장됐습니다.
+용지, 단 수와 간격, Writer가 쓰는 꺼진 양식 보호·가로쓰기 기본값이
+그대로 남았고 `word/document.xml` 밖의 part는 동일했습니다. 마지막
+본문이나 오래된 리비전은 거절하며 실행 취소·다시 실행은 파일 바이트를
+복원합니다.
+
+1단 문서는 Chrome과 Writer PDF 모두 두 번째 문단을 다음 쪽에 놓았습니다.
+두 시험 문서에서 Writer가 저장본을 다시 내보낼 때 원래 `nextColumn`을
+다른 구역 유형으로 변환했습니다. 2단 문서에서는 `continuous`와
+`nextPage`를 사용했고 본문 세 문단을 유지했습니다. 그 문서의 정확한
+다음 단 조판과 Word 재저장은 [#90](https://github.com/qtaghdi/foloom/issues/90)에서 추적합니다.
 
 ## 고급 개체 QA
 

@@ -108,7 +108,8 @@ func parseCalcCountItem(kind, raw string) (calcCountItem, bool) {
 }
 
 func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.File, existing ownedPivot, op Operation, layout calcReportLayout, cache calcCacheDefinition, recordsPath string, records []byte, oldIndexes []int) ([]byte, error) {
-	items := cache.Fields[2].Shared.Items
+	valueField := op.Pivot.Values - 1
+	items := cache.Fields[valueField].Shared.Items
 	dictionary := make(map[calcCountItem]int, len(items))
 	typedItems := make([]calcCountItem, 0, len(items))
 	families := make(map[string]bool, 3)
@@ -133,7 +134,7 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 		if items[previous].XMLName.Local != "m" {
 			oldValues[i] = 1
 		}
-		address, _ := excelize.CoordinatesToCellName(col+2, row+i+1)
+		address, _ := excelize.CoordinatesToCellName(col+valueField, row+i+1)
 		kind, err := s.file.GetCellType(op.Sheet, address)
 		raw, readErr := s.file.GetCellValue(op.Sheet, address, excelize.Options{RawCellValue: true})
 		key, valid := calcCountWorksheetItem(kind, raw)
@@ -142,8 +143,7 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 			return nil, problem
 		}
 		if !found {
-			if !families[key.kind] || !key.canAppend() || len(dictionary) >= 500 ||
-				layout.Fields[2].Axis != "" || len(layout.Fields[2].Items) != 0 {
+			if !families[key.kind] || !key.canAppend() || len(dictionary) >= 500 || len(layout.Fields[valueField].Items) != 0 {
 				return nil, problem
 			}
 			next = len(dictionary)
@@ -159,7 +159,7 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 	if slices.Equal(oldIndexes, newIndexes) {
 		return content, nil
 	}
-	nextRecords, err := patchCalcValueIndexes(records, oldIndexes, newIndexes)
+	nextRecords, err := patchCalcValueIndexes(records, valueField, len(cache.Fields), oldIndexes, newIndexes)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.Fi
 		if err := checkCalcDefinitionOwners(parts, existing); err != nil {
 			return nil, err
 		}
-		nextCache, err := patchCalcCountDictionary(existing.cache, typedItems, added)
+		nextCache, err := patchCalcCountDictionary(existing.cache, valueField, typedItems, added)
 		if err != nil {
 			return nil, err
 		}
@@ -200,17 +200,22 @@ func calcCountWorksheetItem(kind excelize.CellType, raw string) (calcCountItem, 
 	return parseCalcCountItem("m", "")
 }
 
-var calcIndexedValueRecord = regexp.MustCompile(`<r><x v="[0-9]+"/><x v="[0-9]+"/><x v="([0-9]+)"/></r>`)
+var calcIndexedValueRecord = regexp.MustCompile(`<r>(?:<x v="[0-9]+"/>)+</r>`)
+var calcIndexedRecordValue = regexp.MustCompile(`<x v="([0-9]+)"/>`)
 
-func patchCalcValueIndexes(data []byte, old, updated []int) ([]byte, error) {
-	matches := calcIndexedValueRecord.FindAllSubmatchIndex(data, -1)
+func patchCalcValueIndexes(data []byte, field, width int, old, updated []int) ([]byte, error) {
+	matches := calcIndexedValueRecord.FindAllIndex(data, -1)
 	problem := fmt.Errorf("the imported pivot cache records could not be updated in place")
 	if len(matches) != len(old) {
 		return nil, problem
 	}
 	var splices []calcXMLSplice
 	for row, record := range matches {
-		start, end := record[2], record[3]
+		fields := calcIndexedRecordValue.FindAllSubmatchIndex(data[record[0]:record[1]], -1)
+		if len(fields) != width {
+			return nil, problem
+		}
+		start, end := record[0]+fields[field][2], record[0]+fields[field][3]
 		if string(data[start:end]) != strconv.Itoa(old[row]) {
 			return nil, problem
 		}
