@@ -2,19 +2,12 @@ package docx
 
 import "fmt"
 
-func sectionEndingSplitRun(paragraph *node, data []byte) *node {
+func sectionEndingSplitAllowed(paragraph *node, data []byte) bool {
 	props := paragraph.child("pPr")
 	closing := props.child("sectPr")
-	if closing == nil || countChild(props, "sectPr") != 1 || closing.has("sectPrChange") ||
-		len(paragraph.children) != 2 || paragraph.children[0] != props ||
-		!structuralParagraphContents(paragraph, data, "", closing) {
-		return nil
-	}
-	run := paragraph.children[1]
-	if !splittableTextRun(run) {
-		return nil
-	}
-	return run
+	return closing != nil && countChild(props, "sectPr") == 1 && !closing.has("sectPrChange") &&
+		len(paragraph.children) >= 2 && paragraph.children[0] == props &&
+		structuralParagraphContents(paragraph, data, "", closing)
 }
 
 func splitSectionEndingParagraph(data []byte, t target, op Operation, ids paragraphIDs) (replacement, error) {

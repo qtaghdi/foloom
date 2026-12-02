@@ -119,6 +119,27 @@ export function DocumentObjectTextToolbar(props:{
           </form>
           </Show>
         </Show>
+        <Show when={props.kind==='control'&&props.target?.checkboxInsertable}>
+          <form class="flex basis-full flex-wrap items-end gap-2" onSubmit={event=>{
+            event.preventDefault();
+            if(disabled()||!props.target?.checkboxInsertable)return;
+            const fields=event.currentTarget.elements;
+            const label=(fields.namedItem('checkboxLabel') as HTMLInputElement).value.trim();
+            const checked=(fields.namedItem('checkboxInitial') as HTMLInputElement).checked;
+            if(utf8Length(label)>160){setError('확인란 이름은 UTF-8 160바이트까지 입력할 수 있습니다.');return;}
+            const accepted=props.onApply({type:'insert_control_checkbox',targetId:props.target.id,checkbox:{checked,label}});
+            setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+          }}>
+            <label class="flex min-w-0 flex-col gap-1">확인란 이름
+              <input name="checkboxLabel" type="text" maxlength="160" disabled={disabled()}
+                class="min-h-11 rounded border border-slate-300 px-2"/>
+            </label>
+            <label class="flex min-h-11 items-center gap-2">
+              <input name="checkboxInitial" type="checkbox" disabled={disabled()}/>처음부터 선택
+            </label>
+            <button type="submit" class={buttonClass} disabled={disabled()}>확인란 삽입</button>
+          </form>
+        </Show>
         <Show when={objects().length}>
         <select aria-label={labels().select} class="editor-select min-h-11 max-w-56"
           value={selected()?.id??''} disabled={disabled()} onChange={event=>{setID(event.currentTarget.value);setPoint(0);setSeries(0);setError('');}}>
@@ -136,6 +157,22 @@ export function DocumentObjectTextToolbar(props:{
             <p class="basis-full text-slate-600">{t(lock()==='sdtLocked'?'docxControlRemoveLocked':
               lock()==='contentLocked'?'docxControlContentsLocked':'docxControlContentsAndRemoveLocked')}</p>
           }</Show>
+          <Show when={run.object?.checkbox!==undefined}>
+            <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
+              event.preventDefault();
+              const expected=run.object?.checkbox;
+              if(disabled()||expected===undefined)return;
+              const checked=(event.currentTarget.elements.namedItem('checkboxValue') as HTMLInputElement).checked;
+              if(checked===expected)return;
+              const accepted=props.onApply({type:'update_control_checkbox',targetId:run.id,checkbox:{expected,checked}});
+              setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+            }}>
+              <label class="flex min-h-11 items-center gap-2">
+                <input name="checkboxValue" type="checkbox" checked={run.object?.checkbox} disabled={disabled()}/>확인란 선택
+              </label>
+              <button type="submit" class={buttonClass} disabled={disabled()}>확인란 상태 적용</button>
+            </form>
+          </Show>
           <Show when={run.object?.dateControl}>{date=>
             <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
               event.preventDefault();
@@ -172,7 +209,7 @@ export function DocumentObjectTextToolbar(props:{
               <button type="submit" class={buttonClass} disabled={disabled()}>선택 적용</button>
             </form>
           }</Show>
-          <Show when={run.object?.editable&&!run.object.dateControl&&!run.object.choiceControl}>
+          <Show when={run.object?.editable&&!run.object.dateControl&&!run.object.choiceControl&&run.object.checkbox===undefined}>
           <form class="flex flex-wrap items-end gap-2" onSubmit={event=>{
             event.preventDefault();
             if (disabled()) return;

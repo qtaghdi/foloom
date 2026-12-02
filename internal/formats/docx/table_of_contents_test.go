@@ -216,3 +216,88 @@ func TestWriterTableOfContentsSharesProjectedBlockIndices(t *testing.T) {
 		})
 	}
 }
+
+const writerPaginatedTOC = `<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent>
+<w:p><w:r><w:t>Contents</w:t></w:r></w:p>
+<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>
+<w:r><w:instrText xml:space="preserve"> TOC \f \o</w:instrText></w:r><w:r><w:instrText xml:space="preserve"> "1-3" \h</w:instrText></w:r>
+<w:r><w:fldChar w:fldCharType="separate"/></w:r>
+<w:hyperlink w:anchor="_Toc123"><w:r><w:rPr><w:i/></w:rPr><w:t>Old second</w:t><w:tab/><w:t>4</w:t></w:r></w:hyperlink></w:p>
+<w:p><w:hyperlink w:anchor="FirstLink"><w:r><w:t>Old first</w:t></w:r><w:r><w:tab/><w:t>2</w:t></w:r></w:hyperlink>
+<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>
+</w:sdtContent></w:sdt>`
+
+const writerPaginatedHeadings = `<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:bookmarkStart w:id="1" w:name="FirstLink"/><w:r><w:t>First &amp; edited</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>
+<w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:bookmarkStart w:id="2" w:name="_Toc123"/><w:r><w:t>Second edited</w:t></w:r><w:bookmarkEnd w:id="2"/></w:p>`
+
+func TestWriterPaginatedTableOfContentsRefreshesLinkedLabelsOnly(t *testing.T) {
+	ctx := context.Background()
+	session, path := withDocument(t, bodyXML(writerPaginatedTOC+writerPaginatedHeadings))
+	before := fileBytes(t, path)
+	beforeXML := bytes.Clone(session.pkg.document)
+	v := mustSnapshot(t, session)
+	run := v.Blocks[0].Paragraph.Runs[0]
+	if run.Editable || run.Object == nil || !run.Object.Editable ||
+		run.Object.Text != "Contents\nOld second\t4\nOld first\t2" {
+		t.Fatal("linked cache and cached page values were not projected", run)
+	}
+	input := ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{{
+		Type: "update_reference", TargetID: run.ID, Reference: &ReferenceEdit{Action: "update_toc"},
+	}}}
+	current, err := session.Apply(ctx, input, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Contents\nSecond edited\t4\nFirst & edited\t2"
+	if current.Blocks[0].Paragraph.Runs[0].Object.Text != want {
+		t.Fatal("stored labels were not resolved in cached entry order")
+	}
+	wantXML := bytes.Replace(beforeXML, []byte(">Old second<"), []byte(">Second edited<"), 1)
+	wantXML = bytes.Replace(wantXML, []byte(">Old first<"), []byte(">First &amp; edited<"), 1)
+	if !bytes.Equal(wantXML, session.pkg.document) {
+		t.Fatal("refresh rewrote pages, links, formatting, or field structure")
+	}
+	reopened, err := Open(ctx, path)
+	if err != nil || mustSnapshot(t, reopened).Blocks[0].Paragraph.Runs[0].Object.Text != want {
+		t.Fatal("failed to reopen refreshed cache", err)
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(before, fileBytes(t, path)) {
+		t.Fatal("undo changed original bytes")
+	}
+}
+
+func TestWriterPaginatedTableOfContentsProtectsUnsafeEntry(t *testing.T) {
+	for name, content := range map[string]string{
+		"enclosing field": `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> IF 1 = 1 </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>` + writerPaginatedTOC +
+			`<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` + writerPaginatedHeadings,
+		"missing target":   strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="Missing"`, 1) + writerPaginatedHeadings,
+		"ambiguous target": writerPaginatedTOC + strings.Replace(writerPaginatedHeadings, `w:name="_Toc123"`, `w:name="FirstLink"`, 1),
+		"external link":    strings.Replace(writerPaginatedTOC, `w:anchor="FirstLink"`, `w:anchor="FirstLink" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"`, 1) + writerPaginatedHeadings,
+		"locked field":     strings.Replace(writerPaginatedTOC, `w:fldCharType="begin"`, `w:fldCharType="begin" w:fldLock="true"`, 1) + writerPaginatedHeadings,
+		"protected source": writerPaginatedTOC + strings.Replace(writerPaginatedHeadings, `<w:t>Second edited</w:t>`, `<w:t>Second edited</w:t><w:drawing/>`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, path := withDocument(t, bodyXML(content))
+			v := mustSnapshot(t, s)
+			run := v.Blocks[0].Paragraph.Runs[0]
+			for _, block := range v.Blocks {
+				for _, candidate := range block.Paragraph.Runs {
+					if candidate.Object != nil && candidate.Object.Kind == "toc" {
+						run = candidate
+						if run.Object.Editable {
+							t.Fatal("protected cache was editable")
+						}
+					}
+				}
+			}
+			before := fileBytes(t, path)
+			_, err := s.Apply(context.Background(), ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{{
+				Type: "update_reference", TargetID: run.ID, Reference: &ReferenceEdit{Action: "update_toc"},
+			}}}, "human")
+			if err == nil || !bytes.Equal(before, fileBytes(t, path)) || mustSnapshot(t, s).Revision != v.Revision {
+				t.Fatal("unsafe refresh did not reject atomically")
+			}
+		})
+	}
+}

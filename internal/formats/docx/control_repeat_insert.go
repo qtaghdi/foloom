@@ -13,29 +13,35 @@ type RepeatSectionInsert struct {
 	Items []string `json:"items"`
 }
 
-func repeatInsertCompatible(settings *node, err error) bool {
+func modernControlMode(settings *node, err error) string {
 	if !allowControlEditsInSettings(settings, err) {
-		return false
+		return ""
 	}
 	// Foloom's minimal documents have no settings part. Create a modern
 	// settings part when needed, without converting an imported settings file.
 	if settings == nil {
-		return true
+		return "15"
 	}
 	if countChild(settings, "compat") != 1 {
-		return false
+		return ""
 	}
 	var mode *node
 	for _, child := range settings.child("compat").children {
 		if child.is("compatSetting") && child.attr("name") == "compatibilityMode" {
 			if mode != nil {
-				return false
+				return ""
 			}
 			mode = child
 		}
 	}
-	return mode != nil && len(mode.children) == 0 && strings.TrimSpace(mode.text.String()) == "" &&
-		mode.attr("uri") == repeatCompatibilityURI && mode.attr("val") == "15"
+	if mode == nil || len(mode.children) != 0 || strings.TrimSpace(mode.text.String()) != "" || mode.attr("uri") != repeatCompatibilityURI {
+		return ""
+	}
+	return mode.attr("val")
+}
+
+func repeatInsertCompatible(settings *node, err error) bool {
+	return modernControlMode(settings, err) == "15"
 }
 
 func validRepeatSectionInsert(input *RepeatSectionInsert) bool {
@@ -52,7 +58,7 @@ func validRepeatSectionInsert(input *RepeatSectionInsert) bool {
 }
 
 func (p *documentPackage) insertRepeatSection(t target, input *RepeatSectionInsert, changes map[string][]byte) (replacement, error) {
-	if t.kind != "replace_paragraphs" || !t.repeatSectionInsertable || !validRepeatSectionInsert(input) {
+	if t.kind != "replace_paragraphs" || !t.bodyControlInsertable || !validRepeatSectionInsert(input) {
 		return replacement{}, fmt.Errorf("DOCX repeating section requires an eligible body paragraph, a title and 1 to 32 plain text items")
 	}
 	_, _, settings, settingsErr := p.pageSettings(nil)

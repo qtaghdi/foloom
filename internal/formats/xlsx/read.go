@@ -81,7 +81,7 @@ func (s *Session) ReadRange(sheet, ref string) (Range, error) {
 }
 
 func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataValidation, error) {
-	items, err := s.file.GetDataValidations(sheet)
+	items, err := s.readableDataValidations(sheet)
 	if err != nil {
 		return nil, fmt.Errorf("read data validations for %s: %w", sheet, err)
 	}
@@ -95,7 +95,7 @@ func (s *Session) validationsInRange(sheet string, c1, r1, c2, r2 int) ([]DataVa
 			if rangeIntersects(ref, c1, r1, c2, r2) {
 				result = append(result, DataValidation{
 					Range: ref, Type: item.Type, Operator: item.Operator,
-					Formula1: decodeValidationFormula(item.Formula1), Formula2: decodeValidationFormula(item.Formula2),
+					Formula1: item.Formula1, Formula2: item.Formula2,
 					AllowBlank: item.AllowBlank, ShowDropDown: item.ShowDropDown,
 					ShowErrorMessage: item.ShowErrorMessage, Error: optionalString(item.Error),
 					ErrorTitle: optionalString(item.ErrorTitle), ShowInputMessage: item.ShowInputMessage,

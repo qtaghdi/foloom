@@ -16,6 +16,10 @@ func bookmarkedPlainText(index *bookmarkIndex, start *node) string {
 	if end.parent == nil || end.parent.start != start.parent.start {
 		return ""
 	}
+	return plainBookmarkRangeText(start, end)
+}
+
+func plainBookmarkRangeText(start, end *node) string {
 	runs := start.parent.children
 	first := sort.Search(len(runs), func(i int) bool { return runs[i].start > start.start })
 	last := sort.Search(len(runs), func(i int) bool { return runs[i].start >= end.start })

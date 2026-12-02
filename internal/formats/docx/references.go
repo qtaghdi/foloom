@@ -172,7 +172,7 @@ func (p *documentPackage) referenceEdits(data []byte, t target, edit ReferenceEd
 		if edit.URL != "" || edit.Text != "" || edit.Bookmark != "" {
 			return nil, fmt.Errorf("unexpected DOCX table of contents fields")
 		}
-		return p.updateTableOfContents(t)
+		return p.updateTableOfContents(t, bookmarks)
 	}
 	paragraph := t.paragraph
 	if t.kind != "replace_paragraphs" || paragraph == nil || !paragraph.parent.is("body") {

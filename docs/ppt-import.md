@@ -35,3 +35,8 @@ FOLOOM_TEST_LIBREOFFICE=1 go test ./cmd/foloom -run TestConvertPPTWithLibreOffic
 ```
 
 이 검증은 LibreOffice의 로컬 헤드리스 가져오기와 저장 경로에 해당합니다.
+
+두 장의 발표자 노트 자료와 세 장의 이미지 자료도 별도로 가져왔습니다.
+Impress 재저장 뒤 슬라이드 순서, 한글 제목과 이미지 바이트를 비교했습니다.
+가져온 노트는 Foloom MCP로 편집하고 Impress에서 다시 저장했습니다.
+원본 PPT 해시와 노트 편집의 실행 취소 결과를 확인했습니다.

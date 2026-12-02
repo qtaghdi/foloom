@@ -31,6 +31,13 @@ func TestCalcResavesIndependentPivotReportsAndRules(t *testing.T) {
 	minimum, maximum := 5.0, 25.0
 	applyWorkbook(t, book, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "D2:D4",
 		Validation: &xlsx.ValidationRule{Type: "whole", Operator: "between", Minimum: &minimum, Maximum: &maximum}})
+	applyWorkbook(t, book, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "J2:J4",
+		Validation: &xlsx.ValidationRule{Type: "list", Options: []string{"Blue & Gold", "Ada's", "C &copy;", "Literal &apos;", "Numeric &#39;"}}})
+	threshold, equality := 2.0, 1.25
+	applyWorkbook(t, book, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "K2:K4",
+		Validation: &xlsx.ValidationRule{Type: "whole", Operator: "greaterThanOrEqual", Minimum: &threshold}})
+	applyWorkbook(t, book, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "L2:L4",
+		Validation: &xlsx.ValidationRule{Type: "decimal", Operator: "equal", Minimum: &equality}})
 	for index, fill := range []string{"#D0E0F0", "#C6EFCE"} {
 		priority := index + 1
 		applyWorkbook(t, book, xlsx.Operation{Type: "set_conditional_format", Sheet: "Rules", Range: "C2:C4",
@@ -49,14 +56,21 @@ func TestCalcResavesIndependentPivotReportsAndRules(t *testing.T) {
 		t.Fatalf("structured formula not preserved: %+v", formula)
 	}
 	verifyNativePivotFields(t, resaved)
-	rules, err := imported.ReadRange("Rules", "A2:F4")
+	rules, err := imported.ReadRange("Rules", "A2:L4")
 	hasList := slices.ContainsFunc(rules.Validations, func(v xlsx.DataValidation) bool {
 		return v.Range == "A2:A4" && v.Type == "list" && v.Formula1 == "$H$2:$H$3"
 	})
 	hasInteger := slices.ContainsFunc(rules.Validations, func(v xlsx.DataValidation) bool {
 		return v.Range == "D2:D4" && v.Type == "whole" && v.Formula1 == "5" && v.Formula2 == "25"
 	})
-	if err != nil || len(rules.Validations) != 2 || !hasList || !hasInteger {
+	hasRuleWithOptionalCalcPadding := func(address, kind, first string) bool {
+		return slices.ContainsFunc(rules.Validations, func(v xlsx.DataValidation) bool {
+			return v.Range == address && v.Type == kind && v.Formula1 == first && (v.Formula2 == "" || v.Formula2 == "0")
+		})
+	}
+	if err != nil || len(rules.Validations) != 5 || !hasList || !hasInteger ||
+		!hasRuleWithOptionalCalcPadding("J2:J4", "list", `"Blue & Gold,Ada's,C &copy;,Literal &apos;,Numeric &#39;"`) ||
+		!hasRuleWithOptionalCalcPadding("K2:K4", "whole", "2") || !hasRuleWithOptionalCalcPadding("L2:L4", "decimal", "1.25") {
 		t.Fatalf("expected saved Calc validations: %+v %v", rules.Validations, err)
 	}
 	var fills []string
@@ -70,31 +84,76 @@ func TestCalcResavesIndependentPivotReportsAndRules(t *testing.T) {
 	beforeReportParts := pivotParts(t, before)
 	for _, op := range []xlsx.Operation{
 		{Type: "refresh_pivot", Sheet: "Named"},
+		{Type: "configure_pivot", Sheet: "Fixed", Pivot: &xlsx.PivotSpec{Rows: 2, Columns: 1, Values: 3, Aggregate: "count"}},
 		{Type: "set_cell", Sheet: "Rules", Cell: "A2", Value: "outside list"},
 		{Type: "set_cell", Sheet: "Rules", Cell: "D2", Value: "26"},
+		{Type: "set_cell", Sheet: "Rules", Cell: "J2", Value: "Other"},
+		{Type: "set_cell", Sheet: "Rules", Cell: "J2", Value: "C ©"},
+		{Type: "set_cell", Sheet: "Rules", Cell: "K2", Value: 1},
+		{Type: "set_cell", Sheet: "Rules", Cell: "L2", Value: 1.5},
 	} {
 		_, err := imported.Apply(revision, "office-qa", []xlsx.Operation{op})
 		if err == nil || op.Type == "set_cell" && !errors.Is(err, xlsx.ErrDataValidation) {
-			t.Fatalf("%s unexpectedly accepted for Calc output", op.Type)
+			t.Fatalf("%s %s unexpectedly accepted for Calc output: %v", op.Type, op.Cell, err)
 		}
 		if imported.Snapshot().Revision != revision || !bytes.Equal(before, documentBytes(t, resaved)) {
 			t.Fatalf("%s changed the rejected candidate", op.Type)
 		}
 	}
 	applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: "Rules", Cell: "A2", Value: "South"})
+	applyWorkbook(t, imported, xlsx.Operation{Type: "paste_range", Sheet: "Rules", Range: "J2:L2",
+		Cells: [][]xlsx.CellInput{{{Value: "C &copy;"}, {Value: 2}, {Value: 1.25}}}})
+	applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: "Rules", Cell: "J3", Value: "Ada's"})
+	applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: "Rules", Cell: "J4", Value: "Literal &apos;"})
 	after := documentBytes(t, resaved)
 	if !reflect.DeepEqual(beforeReportParts, pivotParts(t, after)) {
 		t.Fatal("cell edit changed native Calc reports or caches")
 	}
 	marker := openWorkbook(t, resaved)
 	checkCell(t, marker, "Rules", "A2", "South")
+	checkCell(t, marker, "Rules", "J2", "C &copy;")
+	checkCell(t, marker, "Rules", "J3", "Ada's")
+	checkCell(t, marker, "Rules", "J4", "Literal &apos;")
+	checkCell(t, marker, "Rules", "K2", "2")
+	checkCell(t, marker, "Rules", "L2", "1.25")
 	checkCell(t, marker, "Named", "D6", "69")
 	checkCell(t, marker, "Fixed", "D5", "39")
-	savedRules, err := marker.ReadRange("Rules", "A2:F4")
+	savedRules, err := marker.ReadRange("Rules", "A2:L4")
 	if err != nil || !reflect.DeepEqual(rules.Validations, savedRules.Validations) ||
 		!reflect.DeepEqual(rules.ConditionalRules, savedRules.ConditionalRules) {
 		t.Fatalf("related and independent rules changed after the cell write: %v", err)
 	}
+
+	baseline := documentBytes(t, resaved)
+	applyWorkbook(t, marker, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "K2:K4",
+		Validation: &xlsx.ValidationRule{Type: "whole", Operator: "greaterThan", Minimum: &threshold}})
+	changed := documentBytes(t, resaved)
+	if bytes.Equal(baseline, changed) || !reflect.DeepEqual(beforeReportParts, pivotParts(t, changed)) {
+		t.Fatal("rule dialog edit failed to isolate the target from the native pivots")
+	}
+	if _, err := marker.RestoreHistory(marker.Snapshot().Revision, "office-qa", "undo"); err != nil ||
+		!bytes.Equal(baseline, documentBytes(t, resaved)) {
+		t.Fatalf("rule undo did not restore exact bytes: %v", err)
+	}
+
+	// A new explicitly owned report can still be refreshed in the same book
+	// without changing the reports and caches that Calc previously rewrote.
+	applyWorkbook(t, marker, xlsx.Operation{Type: "add_sheet", Sheet: "Fresh"})
+	applyWorkbook(t, marker, xlsx.Operation{Type: "create_pivot", Sheet: "Sheet1", Range: "A1:C4", Pivot: pivot("Fresh")})
+	checkCell(t, marker, "Fresh", "D6", "69")
+	applyWorkbook(t, marker, xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C2", Value: 13})
+	applyWorkbook(t, marker, xlsx.Operation{Type: "refresh_pivot", Sheet: "Fresh"})
+	checkCell(t, marker, "Fresh", "D6", "70")
+	checkCell(t, marker, "Named", "D6", "69")
+	checkCell(t, marker, "Fixed", "D5", "39")
+	reportParts := pivotParts(t, documentBytes(t, resaved))
+	for name, existing := range beforeReportParts {
+		if !bytes.Equal(existing, reportParts[name]) {
+			t.Fatalf("refresh of Fresh changed imported pivot part %s", name)
+		}
+	}
+	refreshResaved := resaveWithLibreOffice(t, executable, resaved, "xlsx:Calc MS Excel 2007 XML")
+	checkCell(t, openWorkbook(t, refreshResaved), "Fresh", "D6", "70")
 }
 
 func verifyNativePivotFields(t *testing.T, filename string) {
