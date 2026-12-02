@@ -1,4 +1,5 @@
-import { For,Show,createEffect,createMemo,createSignal } from 'solid-js';
+import { Index,Show,createEffect,createMemo,createSignal } from 'solid-js';
+import { createSectionSelection } from './section-selection';
 import type { SectionInfo,SectionFormat,HeaderFooterInfo } from './contracts';
 import { buttonClass,quietButtonClass } from '../ui/editor-chrome';
 
@@ -7,11 +8,11 @@ export function resolveHeaderText(sections:SectionInfo[],slot:HeaderFooterInfo|u
  if(!slot.linked)return slot.text;
  return sections.find(section=>section.id===slot.sourceSectionId)?.headerFooters?.find(info=>info.kind===slot.kind&&info.variant===slot.variant)?.text??'';
 }
-export function DocumentHeaderFooter(props:{evenAndOddHeaders?:boolean;onParityChange?:(enabled:boolean)=>boolean;sections:SectionInfo[];disabled:boolean;onApply:(id:string,format:SectionFormat)=>boolean}) {
- const [id,setId]=createSignal(''),[kind,setKind]=createSignal<'header'|'footer'>('header'),[variant,setVariant]=createSignal<'default'|'first'|'even'>('default'),[text,setText]=createSignal(''),[firstPage,setFirstPage]=createSignal(false),[error,setError]=createSignal('');
+export function DocumentHeaderFooter(props:{evenAndOddHeaders?:boolean;onParityChange?:(enabled:boolean)=>boolean;documentId?:string;sections:SectionInfo[];disabled:boolean;onApply:(id:string,format:SectionFormat)=>boolean}) {
+ const [kind,setKind]=createSignal<'header'|'footer'>('header'),[variant,setVariant]=createSignal<'default'|'first'|'even'>('default'),[text,setText]=createSignal(''),[firstPage,setFirstPage]=createSignal(false),[error,setError]=createSignal('');
  const [pageNumber,setPageNumber]=createSignal(false),[totalPages,setTotalPages]=createSignal(false);
  const [compact,setCompact]=createSignal(false);
- const selected=createMemo(()=>props.sections.find(section=>section.id===id())??props.sections[0]);
+ const {selected,selectedIndex,select}=createSectionSelection(()=>props.sections,()=>props.documentId);
  const slot=createMemo(()=>selected()?.headerFooters?.find(info=>info.kind===kind()&&info.variant===variant()));
  createEffect(()=>{
   const info=slot();
@@ -43,7 +44,7 @@ export function DocumentHeaderFooter(props:{evenAndOddHeaders?:boolean;onParityC
   <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">머리글·바닥글</summary>
   <Show when={selected()?.headerFooters?.length}>
   <div role="group" aria-label="머리글 바닥글 작성" class="flex max-h-[40dvh] min-w-0 flex-wrap items-center gap-2 overflow-y-auto overscroll-contain pb-2">
-   <select aria-label="머리글 바닥글 구역" class="editor-select min-h-11 max-w-full" value={selected()?.id??''} onChange={e=>setId(e.currentTarget.value)}><For each={props.sections}>{(section,index)=><option value={section.id}>구역 {index()+1}</option>}</For></select>
+   <select aria-label="머리글 바닥글 구역" class="editor-select min-h-11 max-w-full" value={String(selectedIndex())} onChange={e=>select(e.currentTarget.value)}><Index each={props.sections}>{(section,index)=><option value={index}>구역 {index+1}</option>}</Index></select>
    <select aria-label="머리글 바닥글 종류" class="editor-select min-h-11" value={kind()} onChange={e=>setKind(e.currentTarget.value as 'header'|'footer')}><option value="header">머리글</option><option value="footer">바닥글</option></select>
    <select aria-label="머리글 바닥글 페이지 구분" class="editor-select min-h-11" value={variant()} onChange={e=>setVariant(e.currentTarget.value as 'default'|'first'|'even')}><option value="default">기본·홀수 페이지</option><option value="first">첫 페이지</option><option value="even">짝수 페이지</option></select>
    <label class="flex min-h-11 cursor-pointer items-center gap-2"><input type="checkbox" aria-label="첫 페이지 머리글 바닥글 구분" disabled={props.disabled||!selected()?.editable} checked={firstPage()} onChange={e=>setFirstPage(e.currentTarget.checked)}/>첫 페이지 구분</label>
