@@ -61,6 +61,7 @@ const smartArtSchema = z.object({
   items: z.array(z.string().max(259)).min(1).max(32),
   parents: z.array(z.number().int().min(-1).max(30)).max(32).optional(),
   editableItems: z.array(z.number().int().min(1).max(32)).max(32).optional(),
+  processEdit: z.object({append:z.boolean(),deleteLast:z.boolean()}).optional(),
   truncated: z.boolean().optional(),
 }).refine(diagram => !diagram.parents || (
   diagram.parents.length === diagram.items.length && diagram.parents.every((parent, index) => parent < index)
@@ -219,6 +220,8 @@ export type ObjectTextOperation = {
   type:'insert_control_checkbox';targetId:string;checkbox:{checked:boolean;label?:string};
 } | {
   type:'update_control_checkbox';targetId:string;checkbox:{checked:boolean;expected:boolean};
+} | {
+  type:'update_smartart_structure';targetId:string;smartArtStructure:{action:'append'|'delete_last';expectedLast:string;label?:string};
 } | {type:'update_smartart_text';targetId:string;smartArtItem:number;expectedText:string;text:string} | {type:'insert_control_date';targetId:string;expectedText:string;text:string;controlDateFormat?:ControlDateFormat} | {type:'insert_control_text'|'update_control_text'|'update_control_date'|'update_control_choice'|'update_textbox_text'|'insert_textbox'|'update_chart_title';targetId:string;expectedText:string;text:string} | {type:'resize_chart';targetId:string;chartWidthEmu:number} |
   {type:'resize_textbox';targetId:string;textBoxSize:{widthEmu:number;heightEmu:number}} |
   {type:'delete_textbox';targetId:string} |

@@ -570,6 +570,19 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		if op.ChartWidthEMU != nil && op.Type != "resize_chart" {
 			return nil, fmt.Errorf("unexpected DOCX chart width")
 		}
+		if op.SmartArtStructure != nil && op.Type != "update_smartart_structure" {
+			return nil, fmt.Errorf("unexpected DOCX Basic Process structure")
+		}
+		if op.Type == "update_smartart_structure" {
+			dedicated := Operation{Type: op.Type, TargetID: op.TargetID, SmartArtStructure: op.SmartArtStructure}
+			if len(input.Operations) != 1 || !reflect.DeepEqual(op, dedicated) {
+				return nil, fmt.Errorf("DOCX Basic Process changes require one standalone operation")
+			}
+			if err := s.pkg.updateSmartArtStructure(targets[op.TargetID], op.SmartArtStructure, parts); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if op.SmartArtItem != nil && op.Type != "update_smartart_text" {
 			return nil, fmt.Errorf("unexpected DOCX SmartArt item")
 		}

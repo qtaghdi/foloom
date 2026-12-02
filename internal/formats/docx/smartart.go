@@ -17,11 +17,17 @@ const (
 	maxSmartArtPartBytes   = 1 << 20
 )
 
+type SmartArtProcessPreview struct {
+	Append     bool `json:"append"`
+	DeleteLast bool `json:"deleteLast"`
+}
+
 type SmartArtPreview struct {
-	Items         []string `json:"items"`
-	Parents       []int    `json:"parents,omitempty"`
-	EditableItems []int    `json:"editableItems,omitempty"`
-	Truncated     bool     `json:"truncated,omitempty"`
+	ProcessEdit   *SmartArtProcessPreview `json:"processEdit,omitempty"`
+	Items         []string                `json:"items"`
+	Parents       []int                   `json:"parents,omitempty"`
+	EditableItems []int                   `json:"editableItems,omitempty"`
+	Truncated     bool                    `json:"truncated,omitempty"`
 }
 
 func diagramDataID(run *node) string {
@@ -293,10 +299,15 @@ func (p *documentPackage) projectSmartArt(blocks []Block, targets map[string]tar
 				// A cached preview may be reused by another placement. Edit
 				// capabilities are per placement and must not alter that cache.
 				copy := *preview
-				for item := range p.smartArtTextEdits(targets[run.ID]) {
+				model := p.localBasicProcess(targets[run.ID])
+				for item := range model.textEdits() {
 					copy.EditableItems = append(copy.EditableItems, item)
 				}
 				sort.Ints(copy.EditableItems)
+				if process := model.process(); process != nil {
+					count := len(process.steps)
+					copy.ProcessEdit = &SmartArtProcessPreview{Append: count < maxProcessSteps, DeleteLast: count > minProcessSteps}
+				}
 				run.Object.SmartArt = &copy
 				count++
 			}

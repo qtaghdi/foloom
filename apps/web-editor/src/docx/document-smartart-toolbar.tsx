@@ -23,7 +23,7 @@ export function DocumentSmartArtToolbar(props: {
         event.preventDefault();
         const target = selected();
         if (props.disabled || !target) return;
-        const text = (event.currentTarget.elements.namedItem('label') as HTMLInputElement).value.trim().replace(/s+/g, ' ');
+        const text = (event.currentTarget.elements.namedItem('label') as HTMLInputElement).value.trim().replace(/\s+/g, ' ');
         if (!text || utf8Length(text) > 256) {
           setError('문구를 UTF-8 256바이트 이하로 입력하세요.');
           return;
@@ -50,6 +50,68 @@ export function DocumentSmartArtToolbar(props: {
         }</Show>
         <Show when={error()}><p class="basis-full text-red-800" role="status">{error()}</p></Show>
       </form>
+    </details>
+  </Show>;
+}
+
+
+export function DocumentSmartArtStructureToolbar(props: {
+  snapshot?: Snapshot;
+  disabled: boolean;
+  onApply: (operation: ObjectTextOperation) => boolean;
+}) {
+  const [selectedID, select] = createSignal('');
+  const [error, setError] = createSignal('');
+  const processes = () => props.snapshot?.blocks.flatMap(block => block.type==='paragraph'
+    ? block.paragraph.runs.flatMap(run => {
+      const process = run.object?.smartArt;
+      return process?.processEdit ? [{id:run.id, items:process.items, actions:process.processEdit}] : [];
+    }) : []) ?? [];
+  const selected = () => processes().find(process=>process.id===selectedID());
+  const submit = (action:'append'|'delete_last', label?:string) => {
+    const target=selected(), expectedLast=target?.items.at(-1);
+    if(props.disabled||!target||expectedLast===undefined) return;
+    if(action==='append'&&(!target.actions.append||!label||utf8Length(label)>48)) {
+      setError('새 단계의 문구를 UTF-8 48바이트 이하로 입력하세요.');
+      return;
+    }
+    if(action==='delete_last'&&!target.actions.deleteLast) return;
+    const accepted=props.onApply({type:'update_smartart_structure',targetId:target.id,smartArtStructure:{action,expectedLast,label}});
+    setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+  };
+  return <Show when={processes().length}>
+    <details class="min-w-0 shrink-0 border-b border-slate-200 bg-stone-50 px-3 text-xs sm:px-6">
+      <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">SmartArt 단계 편집</summary>
+      <div class="flex min-w-0 flex-wrap items-end gap-2 pb-2">
+        <label class="flex min-w-0 flex-col gap-1">SmartArt 프로세스
+          <select aria-label="SmartArt 프로세스" class="editor-select min-h-11 max-w-56"
+            value={selected()?.id??''} disabled={props.disabled} onChange={event=>{select(event.currentTarget.value);setError('');}}>
+            <option value="">프로세스 선택</option>
+            <For each={processes()}>{(process,index)=><option value={process.id}>{index()+1}. {process.items[0]} · {process.items.length}단계</option>}</For>
+          </select>
+        </label>
+        <Show when={selected()} keyed>{process=>
+          <>
+            <Show when={process.actions.append}>
+              <form class="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event=>{
+                event.preventDefault();
+                const value=(event.currentTarget.elements.namedItem('newProcessStep') as HTMLInputElement).value.trim().replace(/\s+/g,' ');
+                submit('append',value);
+              }}>
+                <label class="flex min-w-0 flex-col gap-1">새 SmartArt 단계
+                  <input name="newProcessStep" maxlength="48" required disabled={props.disabled}
+                    class="min-h-11 rounded border border-slate-300 px-2"/>
+                </label>
+                <button type="submit" class={buttonClass} disabled={props.disabled}>끝에 단계 추가</button>
+              </form>
+            </Show>
+            <button type="button" class={buttonClass} disabled={props.disabled||!process.actions.deleteLast}
+              onClick={()=>submit('delete_last')}>마지막 단계 삭제</button>
+            <p class="text-slate-600">마지막 단계 {process.items.at(-1)}</p>
+          </>
+        }</Show>
+        <Show when={error()}><p class="basis-full text-red-800" role="status">{error()}</p></Show>
+      </div>
     </details>
   </Show>;
 }
