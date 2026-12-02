@@ -229,6 +229,13 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 저장·재열기·실행 취소에 원본과 리비전이 반영되는지 확인합니다.
 [#300](https://github.com/qtaghdi/foloom/issues/300)
 
+Writer 26.8.3.1에서 저장한 네 단계 기본 프로세스에서 Chrome과 MCP로
+인접 단계 순서를 바꿨습니다. 연결 화살표와 단계의 논리·표시 ID, 레이아웃,
+색, 테마, 관계를 유지한 채 데이터와 표시 part를 갱신했습니다. 실행 취소는
+원본 파일을 바이트 단위로 복원했습니다. Writer 재저장과 PDF에서 바뀐 순서를
+확인했습니다.
+[단계 순서 보존 검사](../internal/formats/docx/smartart_process_reorder_test.go)
+
 ### 다음 단 구역 나눔
 
 Writer 26.8.3.1로 만든 1단·2단 합성 문서의 첫 문단 뒤에 Chrome

@@ -12,9 +12,13 @@ const maxProcessSteps = 12
 const maxProcessStepBytes = 48
 
 type SmartArtStructureEdit struct {
-	Action       string `json:"action" jsonschema:"append or delete_last"`
-	ExpectedLast string `json:"expectedLast" jsonschema:"Exact label of the last current Basic Process step"`
-	Label        string `json:"label,omitempty" jsonschema:"New label for append only"`
+	Action              string `json:"action" jsonschema:"append, delete_last, or move_step"`
+	ExpectedLast        string `json:"expectedLast" jsonschema:"Exact label of the last current Basic Process step"`
+	Label               string `json:"label,omitempty" jsonschema:"New label for append only"`
+	Step                int    `json:"step,omitempty" jsonschema:"One-based step to move"`
+	Destination         int    `json:"destination,omitempty" jsonschema:"One-based adjacent destination for move_step"`
+	ExpectedStep        string `json:"expectedStep,omitempty" jsonschema:"Exact current label of step for move_step"`
+	ExpectedDestination string `json:"expectedDestination,omitempty" jsonschema:"Exact current label of destination for move_step"`
 }
 
 type basicProcess struct {
@@ -28,6 +32,7 @@ type basicProcess struct {
 
 type processStep struct {
 	logical, parent, sibling, display, arrow, arrowText *node
+	baseLink, displayLink                               *node
 	label                                               smartArtTextEdit
 }
 
@@ -107,7 +112,7 @@ func (model *localSmartArt) processWithLabels(labels map[int]smartArtTextEdit) *
 			if logicalType != "" && logicalType != "node" {
 				return nil
 			}
-			p.steps[order] = processStep{logical: pointMap[dst], parent: parent, sibling: sibling, label: labels[order+1]}
+			p.steps[order] = processStep{logical: pointMap[dst], parent: parent, sibling: sibling, baseLink: n, label: labels[order+1]}
 		} else if attribute(n, "", "presId") != p.layoutID || attribute(n, "", "parTransId") != "" || attribute(n, "", "sibTransId") != "" {
 			return nil
 		}
@@ -154,8 +159,8 @@ func (model *localSmartArt) processWithLabels(labels map[int]smartArtTextEdit) *
 		item, sib := modelID(step.logical), modelID(step.sibling)
 		step.display = presentations[item]["node"]
 		did := modelID(step.display)
-		if !processRole(step.display, "node1", i, count) || !need("presOf", item, did, 0) ||
-			!need("presParOf", p.presentationRoot, did, 2*i) {
+		step.displayLink = actual[processEdge{"presParOf", p.presentationRoot, did, 2 * i}]
+		if !processRole(step.display, "node1", i, count) || !need("presOf", item, did, 0) || step.displayLink == nil {
 			return nil
 		}
 		if i == count-1 {
@@ -295,6 +300,23 @@ func (p *documentPackage) updateSmartArtStructure(t target, edit *SmartArtStruct
 	process := p.localBasicProcess(t).process()
 	if edit == nil || process == nil || edit.ExpectedLast != process.steps[len(process.steps)-1].label.semantic.text.String() {
 		return fmt.Errorf("protected or stale DOCX Basic Process structure")
+	}
+	if edit.Action == "move_step" {
+		if edit.Step < 1 || edit.Step > len(process.steps) || edit.Destination < 1 || edit.Destination > len(process.steps) ||
+			(edit.Destination != edit.Step+1 && edit.Destination != edit.Step-1) || edit.Label != "" ||
+			edit.ExpectedStep != process.steps[edit.Step-1].label.semantic.text.String() ||
+			edit.ExpectedDestination != process.steps[edit.Destination-1].label.semantic.text.String() {
+			return fmt.Errorf("DOCX Basic Process needs adjacent steps and their current labels")
+		}
+		data, drawing, err := process.reorder(edit.Step-1, edit.Destination-1)
+		if err != nil {
+			return err
+		}
+		parts[process.dataPart], parts[process.drawingPart] = data, drawing
+		return nil
+	}
+	if edit.Step != 0 || edit.Destination != 0 || edit.ExpectedStep != "" || edit.ExpectedDestination != "" {
+		return fmt.Errorf("unexpected DOCX Basic Process movement fields")
 	}
 	switch edit.Action {
 	case "append":
