@@ -71,6 +71,8 @@ func movePreservedParagraph(data []byte, target target, operation string) (repla
 		requiredKind = "note_paragraph"
 	case "move_chart_up", "move_chart_down":
 		requiredKind = "chart"
+	case "move_display_up", "move_display_down":
+		requiredKind = "math_object"
 	case "move_smartart_up", "move_smartart_down":
 		requiredKind = "smartart_text"
 	case "move_shape_up", "move_shape_down":

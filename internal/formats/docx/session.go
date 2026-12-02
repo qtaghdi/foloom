@@ -204,6 +204,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	projectShapeAnchorOffsets(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectTextBoxEdits(blocks, targetsByID, s.pkg.document, settings, settingsErr)
 	projectShapeMoves(blocks, targetsByID, settings, settingsErr)
+	projectDisplayMathMoves(blocks, targetsByID, settings, settingsErr)
 	for _, kind := range []string{"footnote", "endnote"} {
 		if root.has(kind + "Reference") {
 			s.pkg.projectNotes(kind, root.child("body"), blocks, targetsByID, settings, settingsErr == nil && len(targets) == 1)
@@ -1040,6 +1041,26 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			return nil, fmt.Errorf("unexpected DOCX table fields")
 		}
 		if op.Type == "update_math" {
+			if op.Math != nil && (op.Math.Action == "move_display_up" || op.Math.Action == "move_display_down") {
+				dedicated := Operation{Type: op.Type, TargetID: op.TargetID, Math: &MathEdit{Action: op.Math.Action}}
+				if len(input.Operations) != 1 || !reflect.DeepEqual(op, dedicated) {
+					return nil, fmt.Errorf("DOCX display equation movement requires one standalone operation")
+				}
+				_, _, settings, settingsErr := s.pkg.pageSettings(nil)
+				if !allowDisplayMathMoves(settings, settingsErr) {
+					return nil, fmt.Errorf("protected DOCX display equation movement")
+				}
+				_, styledTargets, _, err := inspectDocument(root, s.id, s.revision, s.pkg.styles)
+				if err != nil {
+					return nil, err
+				}
+				edit, err := movePreservedParagraph(s.pkg.document, styledTargets[op.TargetID], op.Math.Action)
+				if err != nil {
+					return nil, err
+				}
+				edits = append(edits, edit)
+				continue
+			}
 			t, ok := targets[op.TargetID]
 			if !ok || op.Math == nil || op.Comment != nil || op.Reference != nil || op.Image != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || op.Text != "" || op.ExpectedText != "" || referenceCount >= 32 {
 				return nil, fmt.Errorf("invalid DOCX equation operation")

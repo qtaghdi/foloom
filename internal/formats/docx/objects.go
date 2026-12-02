@@ -8,7 +8,7 @@ import (
 const mathNS = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 
 type MathEdit struct {
-	Action     string              `json:"action" jsonschema:"insert, insert_fraction, replace, replace_fraction, insert_root, replace_root, insert_matrix, edit_matrix_cell, edit_matrix_axis, insert_nested, edit_nested_leaf, or delete"`
+	Action     string              `json:"action" jsonschema:"insert, insert_fraction, replace, replace_fraction, insert_root, replace_root, insert_matrix, edit_matrix_cell, edit_matrix_axis, insert_nested, edit_nested_leaf, move_display_up, move_display_down, or delete"`
 	Matrix     [][]string          `json:"matrix,omitempty" jsonschema:"Two through four rows and columns of rectangular plain-text matrix entries"`
 	MatrixCell *MathMatrixCellEdit `json:"matrixCell,omitempty"`
 	MatrixAxis *MathMatrixAxisEdit `json:"matrixAxis,omitempty"`
@@ -24,6 +24,8 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	MoveDisplayMathUp       bool                  `json:"moveDisplayMathUp,omitempty"`
+	MoveDisplayMathDown     bool                  `json:"moveDisplayMathDown,omitempty"`
 	SmartArtFrame           *SmartArtFrame        `json:"smartArtFrame,omitempty"`
 	MoveSmartArtUp          bool                  `json:"moveSmartArtUp,omitempty"`
 	MoveSmartArtDown        bool                  `json:"moveSmartArtDown,omitempty"`

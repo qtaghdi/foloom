@@ -433,10 +433,12 @@ const emptyMatrix=(rows=2,columns=2):MathMatrix=>Array.from({length:rows},()=>Ar
 const matrixPositions=(matrix:MathMatrix)=>matrix.flatMap((row,i)=>row.map((_,j)=>({row:i,column:j,label:`${i+1}행 ${j+1}열`})));
 const validMatrixEntry=(value:string)=>Boolean(value.trim())&&utf8Length(value)<=256;
 
+type MathToolbarAction=Exclude<MathOperation['math']['action'],'move_display_up'|'move_display_down'>|'move_display';
+
 export function DocumentMathToolbar(props:{
   snapshot?:Snapshot;target?:Paragraph;pending:boolean;disabled:boolean;onApply:(operation:MathOperation)=>boolean;
 }) {
-  const [action,setAction]=createSignal<MathOperation['math']['action']>('insert');
+  const [action,setAction]=createSignal<MathToolbarAction>('insert');
   const [id,setID]=createSignal(''),[expression,setExpression]=createSignal(''),[error,setError]=createSignal('');
   const [numerator,setNumerator]=createSignal(''),[denominator,setDenominator]=createSignal('');
   const [matrix,setMatrix]=createSignal<MathMatrix>(emptyMatrix());
@@ -449,16 +451,18 @@ export function DocumentMathToolbar(props:{
   const [axisIndex,setAxisIndex]=createSignal(1),[axisValues,setAxisValues]=createSignal<string[]>([]);
   const [nestedKind,setNestedKind]=createSignal<'root_fraction'|'fraction_root_numerator'|'fraction_root_denominator'>('root_fraction');
   const [nestedLeaf,setNestedLeaf]=createSignal<'numerator'|'denominator'>('numerator'),[nestedText,setNestedText]=createSignal('');
+  const movingDisplay=()=>action()==='move_display';
   const objects=createMemo(()=>{
     const paragraphs=props.snapshot?.blocks.flatMap(block=>block.type==='paragraph'?[block.paragraph]:block.rows.flatMap(row=>row.cells.flatMap(cell=>cell.paragraphs)))??[];
     return paragraphs.flatMap(paragraph=>paragraph.runs.filter(run=>
       run.object?.kind==='math'&&run.object.editable&&
-      (action()==='delete'?run.object.deleteEditable===true:
+      (movingDisplay()?Boolean(run.object.moveDisplayMathUp||run.object.moveDisplayMathDown):
+        action()==='delete'?run.object.deleteEditable===true:
         action()==='edit_matrix_cell'||action()==='edit_matrix_axis'?Boolean(run.object.matrix):
         action()==='edit_nested_leaf'?Boolean(run.object.nestedMath):action()==='replace_root'?Boolean(run.object.squareRoot):action()==='replace_fraction'?Boolean(run.object.fraction):
         !run.object.squareRoot&&!run.object.fraction&&!run.object.matrix&&!run.object.nestedMath))).slice(0,200);
   });
-  const selected=()=>objects().find(item=>item.id===id())??(action()==='delete'?undefined:objects()[0]);
+  const selected=()=>objects().find(item=>item.id===id())??(action()==='delete'||movingDisplay()?undefined:objects()[0]);
   const storedNestedText=()=>selected()?.object?.nestedMath?.[nestedLeaf()]??'';
   createEffect(()=>setNestedText(storedNestedText()));
   const axisSize=()=>axisKind()==='row'?(selected()?.object?.matrix?.length??0):(selected()?.object?.matrix?.[0]?.length??0);
@@ -490,10 +494,17 @@ export function DocumentMathToolbar(props:{
   const editingFraction=()=>action()==='insert_fraction'||action()==='replace_fraction'||action()==='insert_nested';
   const editingMatrix=()=>action()==='insert_matrix'||action()==='edit_matrix_cell'||action()==='edit_matrix_axis';
   const targetID=()=>inserting()?props.target?.id:selected()?.id;
+  const moveDisplay=(direction:'up'|'down')=>{
+    const run=selected();
+    if(!run||disabled()||!(direction==='up'?run.object?.moveDisplayMathUp:run.object?.moveDisplayMathDown))return;
+    const action=direction==='up'?'move_display_up':'move_display_down';
+    const accepted=props.onApply({type:'update_math',targetId:run.id,math:{action}});
+    setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+  };
   const apply=()=>{
     const id=targetID();
-    if(!id||disabled())return;
     const mode=action();
+    if(!id||disabled()||mode==='move_display')return;
     let math: MathOperation['math'];
     if (mode==='insert_matrix'){
       if(!matrix().flat().every(validMatrixEntry)){setError('모든 셀에 각각 UTF-8 256바이트 이하로 입력하세요.');return;}
@@ -528,16 +539,19 @@ export function DocumentMathToolbar(props:{
     <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">수식</summary>
     <div class="flex max-h-[35dvh] min-w-0 flex-wrap items-center gap-2 overflow-y-auto pb-2">
       <select aria-label="수식 작업" class="editor-select min-h-11" disabled={disabled()} value={action()}
-        onChange={event=>{setID('');setAction(event.currentTarget.value as MathOperation['math']['action']);}}>
+        onChange={event=>{setID('');setAction(event.currentTarget.value as MathToolbarAction);}}>
         <option value="insert">단순 수식 삽입</option><option value="insert_fraction">분수 삽입</option><option value="insert_root">제곱근 삽입</option><option value="insert_matrix">행렬 삽입</option><option value="edit_matrix_cell">행렬 셀 편집</option><option value="edit_matrix_axis">행렬 행·열 편집</option><option value="insert_nested">중첩 수식 삽입</option><option value="edit_nested_leaf">중첩 수식 편집</option><option value="replace_root">제곱근 바꾸기</option><option value="replace_fraction">분수 바꾸기</option><option value="replace">단순 수식 바꾸기</option><option value="delete">수식 전체 삭제</option>
+        <option value="move_display">{t('docxDisplayMathMove')}</option>
       </select>
       <Show when={!inserting()}><select aria-label="편집할 수식" class="editor-select min-h-11 max-w-48"
         disabled={disabled()} value={selected()?.id??''} onChange={event=>setID(event.currentTarget.value)}>
-        <Show when={action()==='delete'||!objects().length}><option value="">{objects().length?'삭제할 수식 선택':'편집할 수식 없음'}</option></Show>
+        <Show when={action()==='delete'||movingDisplay()||!objects().length}><option value="">{movingDisplay()
+          ?t(objects().length?'docxDisplayMathSelect':'docxDisplayMathNoTargets')
+          :objects().length?'삭제할 수식 선택':'편집할 수식 없음'}</option></Show>
         <For each={objects()}>{item=><option value={item.id}>{item.object?.matrix?`${item.object.matrix.length}×${item.object.matrix[0]?.length} 행렬 · ${item.object.matrix[0]?.[0]?.slice(0,30)}`:
           item.object?.nestedMath?`중첩 수식 · ${item.object.nestedMath.numerator.slice(0,30)} / ${item.object.nestedMath.denominator.slice(0,30)}`:item.object?.fraction?item.object.fraction.numerator+' / '+item.object.fraction.denominator:item.object?.squareRoot||item.object?.text||'수식'}</option>}</For>
       </select></Show>
-      <Show when={action()!=='delete'&&action()!=='edit_nested_leaf'&&!editingFraction()&&!editingMatrix()}><input type="text" maxlength="256" aria-label={editingRoot()?'피제곱근':'수식 텍스트'} placeholder="x² + y²"
+      <Show when={!movingDisplay()&&action()!=='delete'&&action()!=='edit_nested_leaf'&&!editingFraction()&&!editingMatrix()}><input type="text" maxlength="256" aria-label={editingRoot()?'피제곱근':'수식 텍스트'} placeholder="x² + y²"
         class="min-h-11 min-w-24 rounded border border-slate-300 px-2" disabled={disabled()} value={expression()}
         onInput={event=>setExpression(event.currentTarget.value)}/></Show>
       <Show when={editingFraction()}>
@@ -596,7 +610,12 @@ export function DocumentMathToolbar(props:{
           </Show>
         </Show>
       </Show>
-      <button type="button" class={buttonClass} disabled={disabled()||!targetID()} onClick={apply}>수식 적용</button>
+      <Show when={movingDisplay()} fallback={<button type="button" class={buttonClass} disabled={disabled()||!targetID()} onClick={apply}>수식 적용</button>}>
+        <button type="button" class={buttonClass} disabled={disabled()||!selected()?.object?.moveDisplayMathUp}
+          onClick={()=>moveDisplay('up')}>{t('docxDisplayMathUp')}</button>
+        <button type="button" class={buttonClass} disabled={disabled()||!selected()?.object?.moveDisplayMathDown}
+          onClick={()=>moveDisplay('down')}>{t('docxDisplayMathDown')}</button>
+      </Show>
       <Show when={props.pending}><p class="basis-full text-slate-600">저장하거나 실행 취소하세요.</p></Show>
       <Show when={error()}><p role="alert" class="basis-full text-red-700">{error()}</p></Show>
     </div>

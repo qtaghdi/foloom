@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-func smartArtMoveParagraph(p *node, data []byte, styles previewStyles, isText bool, view *Paragraph) bool {
+func movableVisualParagraph(p *node, data []byte, styles previewStyles, isText bool, view *Paragraph) bool {
 	if bytes.Contains(data[p.start:p.end], []byte("<!--")) || strings.TrimSpace(p.text.String()) != "" {
 		return false
 	}
@@ -23,8 +23,8 @@ func smartArtMoveParagraph(p *node, data []byte, styles previewStyles, isText bo
 	}
 	props := p.child("pPr")
 	if countChild(p, "pPr") > 1 || props != nil && p.children[0] != props ||
-		!smartArtMoveVisualProperties(props, true) ||
-		!smartArtMoveVisualProperties(styles.defaults.child("pPrDefault").child("pPr"), false) {
+		!movableVisualProperties(props, true) ||
+		!movableVisualProperties(styles.defaults.child("pPrDefault").child("pPr"), false) {
 		return false
 	}
 	styleID := props.child("pStyle").attr("val")
@@ -35,7 +35,7 @@ func smartArtMoveParagraph(p *node, data []byte, styles previewStyles, isText bo
 		style := styles.byID[styleID]
 		if style == nil || !style.is("style") || style.attr("type") != "paragraph" || style.child("basedOn") != nil ||
 			styleID != styles.paragraph && (styleID != "Normal" || !strings.EqualFold(style.child("name").attr("val"), "Normal")) ||
-			countChild(style, "pPr") > 1 || !smartArtMoveVisualProperties(style.child("pPr"), false) {
+			countChild(style, "pPr") > 1 || !movableVisualProperties(style.child("pPr"), false) {
 			return false
 		}
 	}
@@ -56,7 +56,7 @@ func smartArtMoveParagraph(p *node, data []byte, styles previewStyles, isText bo
 
 // Writer adds direct settings even to ordinary inline paragraphs. Permit the
 // known visual properties without letting layout or numbering boundaries move.
-func smartArtMoveVisualProperties(props *node, direct bool) bool {
+func movableVisualProperties(props *node, direct bool) bool {
 	if props == nil {
 		return true
 	}
@@ -76,21 +76,21 @@ func smartArtMoveVisualProperties(props *node, direct bool) bool {
 				return false
 			}
 		case "pStyle":
-			if !direct || child.attr("val") == "" || !smartArtMoveWordFields(child, "val") {
+			if !direct || child.attr("val") == "" || !movableVisualWordFields(child, "val") {
 				return false
 			}
 		case "widowControl", "autoSpaceDE", "suppressAutoHyphens", "bidi":
 			value := child.attr("val")
-			if !smartArtMoveWordFields(child, "val") || !slices.Contains([]string{"", "0", "1", "off", "on", "false", "true"}, value) ||
+			if !movableVisualWordFields(child, "val") || !slices.Contains([]string{"", "0", "1", "off", "on", "false", "true"}, value) ||
 				key == "bidi" && !slices.Contains([]string{"0", "off", "false"}, value) {
 				return false
 			}
 		case "jc":
-			if !smartArtMoveWordFields(child, "val") || !slices.Contains([]string{"left", "start", "center", "right", "end"}, child.attr("val")) {
+			if !movableVisualWordFields(child, "val") || !slices.Contains([]string{"left", "start", "center", "right", "end"}, child.attr("val")) {
 				return false
 			}
 		case "spacing":
-			if !smartArtMoveWordFields(child, "before", "after", "line", "lineRule") ||
+			if !movableVisualWordFields(child, "before", "after", "line", "lineRule") ||
 				!slices.Contains([]string{"", "auto", "atLeast", "exact"}, child.attr("lineRule")) {
 				return false
 			}
@@ -108,7 +108,7 @@ func smartArtMoveVisualProperties(props *node, direct bool) bool {
 	return true
 }
 
-func smartArtMoveWordFields(n *node, fields ...string) bool {
+func movableVisualWordFields(n *node, fields ...string) bool {
 	for _, field := range n.attrs {
 		if !isNamespaceAttribute(field) && (field.Name.Space != wordNS || !slices.Contains(fields, field.Name.Local)) {
 			return false
