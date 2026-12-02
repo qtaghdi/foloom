@@ -34,8 +34,7 @@ export function previewPages(blocks:Snapshot['blocks'], sections?:SectionInfo[])
     }
     page.blocks.push({block,index});
     const columns = sectionId === undefined ? 1 : columnsBySection.get(sectionId) ?? 1;
-    const nextColumn = columns > 1 && paragraph?.columnBreakAfter;
-    if (nextColumn) usedColumns++;
+    if (paragraph?.columnBreakAfter) usedColumns++;
     nextPage = Boolean(paragraph?.pageBreakAfter || usedColumns > columns);
   });
   return pages;
