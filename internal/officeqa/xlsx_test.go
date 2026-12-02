@@ -32,7 +32,7 @@ func TestCalcResavesIndependentPivotReportsAndRules(t *testing.T) {
 	applyWorkbook(t, book, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "D2:D4",
 		Validation: &xlsx.ValidationRule{Type: "whole", Operator: "between", Minimum: &minimum, Maximum: &maximum}})
 	applyWorkbook(t, book, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "J2:J4",
-		Validation: &xlsx.ValidationRule{Type: "list", Options: []string{"Blue", "Red"}}})
+		Validation: &xlsx.ValidationRule{Type: "list", Options: []string{"Blue & Gold", "Ada's", "C &copy;", "Literal &apos;", "Numeric &#39;"}}})
 	threshold, equality := 2.0, 1.25
 	applyWorkbook(t, book, xlsx.Operation{Type: "set_data_validation", Sheet: "Rules", Range: "K2:K4",
 		Validation: &xlsx.ValidationRule{Type: "whole", Operator: "greaterThanOrEqual", Minimum: &threshold}})
@@ -69,7 +69,7 @@ func TestCalcResavesIndependentPivotReportsAndRules(t *testing.T) {
 		})
 	}
 	if err != nil || len(rules.Validations) != 5 || !hasList || !hasInteger ||
-		!hasRuleWithOptionalCalcPadding("J2:J4", "list", `"Blue,Red"`) ||
+		!hasRuleWithOptionalCalcPadding("J2:J4", "list", `"Blue & Gold,Ada's,C &copy;,Literal &apos;,Numeric &#39;"`) ||
 		!hasRuleWithOptionalCalcPadding("K2:K4", "whole", "2") || !hasRuleWithOptionalCalcPadding("L2:L4", "decimal", "1.25") {
 		t.Fatalf("expected saved Calc validations: %+v %v", rules.Validations, err)
 	}
@@ -88,6 +88,7 @@ func TestCalcResavesIndependentPivotReportsAndRules(t *testing.T) {
 		{Type: "set_cell", Sheet: "Rules", Cell: "A2", Value: "outside list"},
 		{Type: "set_cell", Sheet: "Rules", Cell: "D2", Value: "26"},
 		{Type: "set_cell", Sheet: "Rules", Cell: "J2", Value: "Other"},
+		{Type: "set_cell", Sheet: "Rules", Cell: "J2", Value: "C ©"},
 		{Type: "set_cell", Sheet: "Rules", Cell: "K2", Value: 1},
 		{Type: "set_cell", Sheet: "Rules", Cell: "L2", Value: 1.5},
 	} {
@@ -101,14 +102,18 @@ func TestCalcResavesIndependentPivotReportsAndRules(t *testing.T) {
 	}
 	applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: "Rules", Cell: "A2", Value: "South"})
 	applyWorkbook(t, imported, xlsx.Operation{Type: "paste_range", Sheet: "Rules", Range: "J2:L2",
-		Cells: [][]xlsx.CellInput{{{Value: "Blue"}, {Value: 2}, {Value: 1.25}}}})
+		Cells: [][]xlsx.CellInput{{{Value: "C &copy;"}, {Value: 2}, {Value: 1.25}}}})
+	applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: "Rules", Cell: "J3", Value: "Ada's"})
+	applyWorkbook(t, imported, xlsx.Operation{Type: "set_cell", Sheet: "Rules", Cell: "J4", Value: "Literal &apos;"})
 	after := documentBytes(t, resaved)
 	if !reflect.DeepEqual(beforeReportParts, pivotParts(t, after)) {
 		t.Fatal("cell edit changed native Calc reports or caches")
 	}
 	marker := openWorkbook(t, resaved)
 	checkCell(t, marker, "Rules", "A2", "South")
-	checkCell(t, marker, "Rules", "J2", "Blue")
+	checkCell(t, marker, "Rules", "J2", "C &copy;")
+	checkCell(t, marker, "Rules", "J3", "Ada's")
+	checkCell(t, marker, "Rules", "J4", "Literal &apos;")
 	checkCell(t, marker, "Rules", "K2", "2")
 	checkCell(t, marker, "Rules", "L2", "1.25")
 	checkCell(t, marker, "Named", "D6", "69")

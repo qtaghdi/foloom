@@ -604,7 +604,7 @@ func (s *Session) validateDataEntries(operations []Operation) error {
 }
 
 func (s *Session) activeValidationRules(sheet string) ([]applicableValidation, error) {
-	values, err := s.file.GetDataValidations(sheet)
+	values, err := s.readableDataValidations(sheet)
 	if err != nil {
 		return nil, fmt.Errorf("read existing data validation: %w", err)
 	}
@@ -613,8 +613,7 @@ func (s *Session) activeValidationRules(sheet string) ([]applicableValidation, e
 		if !value.ShowErrorMessage || (value.ErrorStyle != nil && *value.ErrorStyle != "" && *value.ErrorStyle != "stop") {
 			continue
 		}
-		rule := parseSupportedValidation(value.Type, value.Operator,
-			decodeValidationFormula(value.Formula1), decodeValidationFormula(value.Formula2), value.AllowBlank)
+		rule := parseSupportedValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
 		if rule == nil {
 			continue
 		}
