@@ -231,7 +231,8 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     </div>
     <Show when={page.blocks.length} fallback={<p>{t('noBodyTextCanBeDisplayedTheOriginal')}</p>}>
     <Show when={section()}>{section=><p contentEditable={false} data-docx-print-hide class="mb-3 select-none text-xs text-stone-500">구역 {(props.snapshot.sections?.findIndex(s=>s.id===section().id)??0)+1} · {section().orientation==='landscape'?'가로 용지':'세로 용지'} · {section().columns}단</p>}</Show>
-    <div style={{'column-count':section()?.columns,'column-gap':section()?`${section()!.columnSpace/20}pt`:undefined}}>
+    <div style={{'column-count':section()?.columns,'column-gap':section()?`${section()!.columnSpace/20}pt`:undefined,
+      'column-rule':section()?.columnSeparator?'0.5pt solid currentColor':undefined}}>
     <For each={page.blocks}>{({ block, index, continuousSectionStart }) => <>
       <Show when={continuousSectionStart}>
         <p contentEditable={false} data-docx-print-hide data-docx-continuous-section

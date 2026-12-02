@@ -29,27 +29,30 @@ type SectionFormat struct {
 	Left             *int                 `json:"left,omitempty"`
 	Columns          *int                 `json:"columns,omitempty"`
 	ColumnSpace      *int                 `json:"columnSpace,omitempty"`
+	ColumnSeparator  *bool                `json:"columnSeparator,omitempty" jsonschema:"Draw a separator between equal columns"`
 	BreakType        string               `json:"breakType,omitempty"`
 }
 type SectionInfo struct {
-	PageNumberStart  *int               `json:"pageNumberStart,omitempty"`
-	PageNumberFormat string             `json:"pageNumberFormat,omitempty"`
-	Gutter           *int               `json:"gutter,omitempty"`
-	GutterAtTop      bool               `json:"gutterAtTop,omitempty"`
-	HeaderDistance   *int               `json:"headerDistance,omitempty"`
-	FooterDistance   *int               `json:"footerDistance,omitempty"`
-	HeaderFooters    []HeaderFooterInfo `json:"headerFooters"`
-	FirstPage        bool               `json:"firstPage"`
-	ID               string             `json:"id"`
-	StartBlock       int                `json:"startBlock"`
-	EndBlock         int                `json:"endBlock"`
-	Page             PageLayout         `json:"page"`
-	Orientation      string             `json:"orientation"`
-	Columns          int                `json:"columns"`
-	ColumnSpace      int                `json:"columnSpace"`
-	BreakType        string             `json:"breakType"`
-	Editable         bool               `json:"editable"`
-	SimplePageFlow   bool               `json:"simplePageFlow,omitempty"`
+	PageNumberStart    *int               `json:"pageNumberStart,omitempty"`
+	PageNumberFormat   string             `json:"pageNumberFormat,omitempty"`
+	Gutter             *int               `json:"gutter,omitempty"`
+	GutterAtTop        bool               `json:"gutterAtTop,omitempty"`
+	HeaderDistance     *int               `json:"headerDistance,omitempty"`
+	FooterDistance     *int               `json:"footerDistance,omitempty"`
+	HeaderFooters      []HeaderFooterInfo `json:"headerFooters"`
+	FirstPage          bool               `json:"firstPage"`
+	ID                 string             `json:"id"`
+	StartBlock         int                `json:"startBlock"`
+	EndBlock           int                `json:"endBlock"`
+	Page               PageLayout         `json:"page"`
+	Orientation        string             `json:"orientation"`
+	Columns            int                `json:"columns"`
+	ColumnSpace        int                `json:"columnSpace"`
+	ColumnSeparator    bool               `json:"columnSeparator,omitempty"`
+	ColumnRuleEditable bool               `json:"columnRuleEditable,omitempty"`
+	BreakType          string             `json:"breakType"`
+	Editable           bool               `json:"editable"`
+	SimplePageFlow     bool               `json:"simplePageFlow,omitempty"`
 }
 type sectionTarget struct {
 	info  SectionInfo
@@ -72,6 +75,18 @@ func sectionPage(props *node) PageLayout {
 	return page
 }
 
+func equalColumnDefinition(cols *node) bool {
+	if cols != nil && len(cols.children) != 0 {
+		return false
+	}
+	switch cols.attr("equalWidth") {
+	case "", "1", "true", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 // Section properties belong to the section ending at their paragraph. The final
 // section uses body/sectPr, including when it has no body blocks of its own.
 func inspectSections(root *node, session string, revision uint64) []sectionTarget {
@@ -85,11 +100,12 @@ func inspectSections(root *node, session string, revision uint64) []sectionTarge
 	out := []sectionTarget{}
 	start, index := 0, 0
 	appendSection := func(props *node, end int) {
+		cols := props.child("cols")
 		columns, space := 1, 720
-		if n := previewNumber(props.child("cols").attr("num"), 1, 12); n != nil {
+		if n := previewNumber(cols.attr("num"), 1, 12); n != nil {
 			columns = *n
 		}
-		if n := previewNumber(props.child("cols").attr("space"), 0, 14400); n != nil {
+		if n := previewNumber(cols.attr("space"), 0, 14400); n != nil {
 			space = *n
 		}
 		orientation := "portrait"
@@ -113,20 +129,22 @@ func inspectSections(root *node, session string, revision uint64) []sectionTarge
 		}
 		margins := props.child("pgMar")
 		out = append(out, sectionTarget{SectionInfo{
-			ID:               fmt.Sprintf("section-%s-%d-%d", session, revision, len(out)),
-			PageNumberStart:  previewNumber(attribute(props.child("pgNumType"), wordNS, "start"), 0, 2147483647),
-			PageNumberFormat: attribute(props.child("pgNumType"), wordNS, "fmt"),
-			HeaderDistance:   previewNumber(attribute(margins, wordNS, "header"), 0, maxHeaderFooterDistance),
-			FooterDistance:   previewNumber(attribute(margins, wordNS, "footer"), 0, maxHeaderFooterDistance),
-			StartBlock:       start,
-			EndBlock:         end,
-			Page:             sectionPage(props),
-			Orientation:      orientation,
-			Columns:          columns,
-			ColumnSpace:      space,
-			BreakType:        kind,
-			Editable:         editable,
-			SimplePageFlow:   editable && simpleSectionPageFlow(props),
+			ID:                 fmt.Sprintf("section-%s-%d-%d", session, revision, len(out)),
+			PageNumberStart:    previewNumber(attribute(props.child("pgNumType"), wordNS, "start"), 0, 2147483647),
+			PageNumberFormat:   attribute(props.child("pgNumType"), wordNS, "fmt"),
+			HeaderDistance:     previewNumber(attribute(margins, wordNS, "header"), 0, maxHeaderFooterDistance),
+			FooterDistance:     previewNumber(attribute(margins, wordNS, "footer"), 0, maxHeaderFooterDistance),
+			StartBlock:         start,
+			EndBlock:           end,
+			Page:               sectionPage(props),
+			Orientation:        orientation,
+			Columns:            columns,
+			ColumnSpace:        space,
+			ColumnSeparator:    equalColumnDefinition(cols) && onOff(cols.attr("sep"), false),
+			ColumnRuleEditable: editable && sectionChildCount(props, "cols") <= 1 && equalColumnDefinition(cols),
+			BreakType:          kind,
+			Editable:           editable,
+			SimplePageFlow:     editable && simpleSectionPageFlow(props),
 		}, props, body})
 		start = end + 1
 	}
@@ -253,7 +271,9 @@ func simpleNumberedColumns(columns *node, breakType string) bool {
 				return false
 			}
 		case "sep":
-			if value != "0" && value != "false" && value != "off" {
+			switch value {
+			case "0", "false", "off", "1", "true", "on":
+			default:
 				return false
 			}
 		default:
@@ -283,7 +303,7 @@ func (p *documentPackage) sectionReplacement(data []byte, root *node, session st
 	}
 	f := op.Section
 	if f.Width == nil && f.Height == nil && f.Top == nil && f.Right == nil && f.Bottom == nil && f.Left == nil &&
-		f.Gutter == nil && f.HeaderDistance == nil && f.FooterDistance == nil && f.Columns == nil && f.ColumnSpace == nil &&
+		f.Gutter == nil && f.HeaderDistance == nil && f.FooterDistance == nil && f.Columns == nil && f.ColumnSpace == nil && f.ColumnSeparator == nil &&
 		f.Orientation == "" && f.BreakType == "" && f.FirstPage == nil && f.PageNumberStart == nil &&
 		f.PageNumberFormat == "" && len(f.HeaderFooters) == 0 {
 		return replacement{}, fmt.Errorf("DOCX section update requires a property")
@@ -304,7 +324,7 @@ func (p *documentPackage) sectionReplacement(data []byte, root *node, session st
 	props := target.props
 	bodyWidth, bodyHeight := page.Width-page.Left-page.Right, page.Height-page.Top-page.Bottom
 	if f.Gutter != nil || f.Width != nil || f.Height != nil || f.Left != nil || f.Right != nil ||
-		f.Top != nil || f.Bottom != nil || f.Columns != nil || f.ColumnSpace != nil {
+		f.Top != nil || f.Bottom != nil || f.Columns != nil || f.ColumnSpace != nil || f.ColumnSeparator != nil {
 		_, _, settings, err := p.pageSettings(changes)
 		side := ""
 		if err == nil {
@@ -339,13 +359,21 @@ func (p *documentPackage) sectionReplacement(data []byte, root *node, session st
 	}
 	cols := props.child("cols")
 	editColumns := f.Columns != nil || f.ColumnSpace != nil
-	validateColumns := editColumns || f.Gutter != nil
+	validateColumns := editColumns || f.Gutter != nil || f.ColumnSeparator != nil
 	count, space := target.info.Columns, target.info.ColumnSpace
 	if f.Columns != nil {
 		count = *f.Columns
 	}
 	if f.ColumnSpace != nil {
 		space = *f.ColumnSpace
+	}
+	if f.ColumnSeparator != nil {
+		if *f.ColumnSeparator && count < 2 {
+			return replacement{}, fmt.Errorf("DOCX column separator requires at least two columns")
+		}
+		if !target.info.ColumnRuleEditable {
+			return replacement{}, fmt.Errorf("custom unequal DOCX columns are protected")
+		}
 	}
 	if cols != nil && len(cols.children) > 0 {
 		if validateColumns {
@@ -420,8 +448,18 @@ func (p *documentPackage) sectionReplacement(data []byte, root *node, session st
 			return replacement{}, err
 		}
 	}
-	if editColumns {
-		if err := set("cols", map[string]string{"num": strconv.Itoa(count), "space": strconv.Itoa(space), "equalWidth": "1"}); err != nil {
+	if editColumns || f.ColumnSeparator != nil {
+		values := map[string]string{}
+		if editColumns {
+			values = map[string]string{"num": strconv.Itoa(count), "space": strconv.Itoa(space), "equalWidth": "1"}
+		}
+		if f.ColumnSeparator != nil {
+			values["sep"] = "0"
+			if *f.ColumnSeparator {
+				values["sep"] = "1"
+			}
+		}
+		if err := set("cols", values); err != nil {
 			return replacement{}, err
 		}
 	}

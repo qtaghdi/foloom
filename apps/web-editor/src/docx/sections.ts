@@ -16,6 +16,7 @@ export function previewSection(original:SectionInfo,format:SectionFormat):Sectio
   orientation:format.orientation??original.orientation,
   columns:format.columns??original.columns,
   columnSpace:format.columnSpace??original.columnSpace,
+  columnSeparator:format.columnSeparator??original.columnSeparator,
   breakType:format.breakType??original.breakType,
  };
 }
