@@ -100,6 +100,10 @@ func attachSpeakerNotes(parts map[string]*zip.File, slides []slidePart) {
 }
 
 func scanSpeakerNotes(data []byte) []textRun {
+	return scanNotesText(data, false)
+}
+
+func scanNotesText(data []byte, includeTextBoxes bool) []textRun {
 	shapePath := []xml.Name{{Space: presentationNS, Local: "notes"}, {Space: presentationNS, Local: "cSld"},
 		{Space: presentationNS, Local: "spTree"}, {Space: presentationNS, Local: "sp"}}
 	placeholderPath := []xml.Name{{Space: presentationNS, Local: "nvSpPr"}, {Space: presentationNS, Local: "nvPr"}, {Space: presentationNS, Local: "ph"}}
@@ -107,9 +111,9 @@ func scanSpeakerNotes(data []byte) []textRun {
 		{Space: drawingNS, Local: "r"}, {Space: drawingNS, Local: "t"}}
 	decoder := xml.NewDecoder(bytes.NewReader(data))
 	var stack []xml.Name
-	var shapeRuns, bodyRuns []textRun
+	var shapeRuns, bodyRuns, textBoxes []textRun
 	var bodies int
-	var inShape, isBody bool
+	var inShape, isBody, hasPlaceholder bool
 	var current *textRun
 	var value strings.Builder
 	for {
@@ -128,10 +132,11 @@ func scanSpeakerNotes(data []byte) []textRun {
 			}
 			stack = append(stack, node.Name)
 			if slices.Equal(stack, shapePath) {
-				inShape, isBody, shapeRuns = true, false, nil
+				inShape, isBody, hasPlaceholder, shapeRuns = true, false, false, nil
 			} else if inShape {
 				relative := stack[len(shapePath):]
 				if slices.Equal(relative, placeholderPath) {
+					hasPlaceholder = true
 					for _, attr := range node.Attr {
 						isBody = isBody || (attr.Name == (xml.Name{Local: "type"}) && attr.Value == "body")
 					}
@@ -160,6 +165,8 @@ func scanSpeakerNotes(data []byte) []textRun {
 				if isBody {
 					bodies++
 					bodyRuns = shapeRuns
+				} else if includeTextBoxes && !hasPlaceholder {
+					textBoxes = append(textBoxes, shapeRuns...)
 				}
 				inShape = false
 			}
@@ -169,6 +176,9 @@ func scanSpeakerNotes(data []byte) []textRun {
 				return nil
 			}
 		}
+	}
+	if includeTextBoxes {
+		return append(bodyRuns, textBoxes...)
 	}
 	if bodies != 1 {
 		return nil

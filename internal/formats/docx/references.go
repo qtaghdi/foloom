@@ -32,6 +32,7 @@ type BookmarkInfo struct {
 	Figure          bool   `json:"figure,omitempty"`
 	Table           bool   `json:"table,omitempty"`
 	NumberReference bool   `json:"numberReference,omitempty"`
+	PageReference   bool   `json:"pageReference,omitempty"`
 	TextReference   bool   `json:"textReference,omitempty"`
 	Name            string `json:"name"`
 	ParagraphID     string `json:"paragraphId"`
@@ -440,8 +441,10 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 				if number != "" {
 					numberTexts[key] = number
 				}
+				textReference := !figure && !table && text != ""
 				bookmarks = append(bookmarks, BookmarkInfo{Name: name, ParagraphID: block.Paragraph.ID, Figure: figure, Table: table,
-					RenameEditable: targets[block.Paragraph.ID].kind == "bookmark_paragraph", TextReference: !figure && !table && text != "", NumberReference: number != ""})
+					RenameEditable: targets[block.Paragraph.ID].kind == "bookmark_paragraph", TextReference: textReference,
+					PageReference: !figure && !table && (textReference || isBodyPointBookmark(&index, marker)), NumberReference: number != ""})
 			}
 		}
 	}

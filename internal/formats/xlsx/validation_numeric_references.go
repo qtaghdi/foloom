@@ -9,73 +9,41 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-type validationNumericOperand struct {
-	number *float64
-	cell   string
+func (r ValidationRule) hasReferencedBounds() bool {
+	return r.MinimumCell != "" || r.MaximumCell != ""
 }
 
-type validationNumericBounds struct {
-	first  validationNumericOperand
-	second validationNumericOperand
+func numericValidationFormula(number *float64, cell string) string {
+	if number != nil {
+		return strconv.FormatFloat(*number, 'g', -1, 64)
+	}
+	return canonicalConditionalCell(cell)
 }
 
-// Imported rules can use a fixed cell on the same sheet as a numeric bound.
-// Keep these rules in their native form and resolve only stored numbers.
-func parseValidationNumericBounds(kind, operator, first, second string, allowBlank bool) (*ValidationRule, *validationNumericBounds) {
-	if kind != "whole" && kind != "decimal" {
-		return nil, nil
-	}
-	firstNumber, firstCell := conditionalOperand(first)
-	if !validConditionalOperand(firstNumber, firstCell) {
-		return nil, nil
-	}
-	bounds := validationNumericBounds{first: validationNumericOperand{number: firstNumber, cell: firstCell}}
-	switch operator {
-	case "", "between", "notBetween":
-		if operator == "" {
-			operator = "between"
-		}
-		number, cell := conditionalOperand(second)
-		if !validConditionalOperand(number, cell) {
-			return nil, nil
-		}
-		bounds.second = validationNumericOperand{number: number, cell: cell}
-	case "equal", "notEqual", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual":
-		// Calc can emit a zero as the unused second operand.
-		if second != "" && second != "0" {
-			return nil, nil
-		}
-	default:
-		return nil, nil
-	}
-	if bounds.first.cell == "" && bounds.second.cell == "" {
-		return nil, nil
-	}
-	return &ValidationRule{Type: kind, Operator: operator, AllowBlank: allowBlank}, &bounds
-}
-
-func (s *Session) resolveValidationNumericBounds(sheet string, entry applicableValidation, changes map[string]CellChange) (ValidationRule, error) {
-	rule := entry.rule
+// Resolve references from stored numbers and the final pending cell values.
+// Formula values and a rule pointing into its own target stay unsupported.
+func (s *Session) resolveValidationNumericBounds(sheet string, target validationRect, rule ValidationRule, changes map[string]CellChange) (ValidationRule, error) {
 	var err error
-	rule.Minimum, err = s.readValidationNumericOperand(sheet, entry.rectangle, entry.fixedBounds.first, changes)
+	rule.Minimum, err = s.readValidationNumericOperand(sheet, target, rule.Minimum, rule.MinimumCell, changes)
 	if err != nil {
 		return ValidationRule{}, err
 	}
-	rule.Maximum, err = s.readValidationNumericOperand(sheet, entry.rectangle, entry.fixedBounds.second, changes)
+	rule.Maximum, err = s.readValidationNumericOperand(sheet, target, rule.Maximum, rule.MaximumCell, changes)
 	if err != nil {
 		return ValidationRule{}, err
 	}
 	if rule.Maximum != nil && *rule.Maximum < *rule.Minimum {
 		return ValidationRule{}, fmt.Errorf("%w: saved numeric rule on %s has reversed bounds", ErrDataValidation, sheet)
 	}
+	rule.MinimumCell, rule.MaximumCell = "", ""
 	return rule, nil
 }
 
-func (s *Session) readValidationNumericOperand(sheet string, target validationRect, operand validationNumericOperand, changes map[string]CellChange) (*float64, error) {
-	if operand.cell == "" {
-		return operand.number, nil
+func (s *Session) readValidationNumericOperand(sheet string, target validationRect, number *float64, cell string, changes map[string]CellChange) (*float64, error) {
+	if cell == "" {
+		return number, nil
 	}
-	address := strings.ReplaceAll(operand.cell, "$", "")
+	address := strings.ReplaceAll(canonicalConditionalCell(cell), "$", "")
 	source, _ := validationRef(address)
 	if target.intersects(source) {
 		return nil, fmt.Errorf("%w: numeric validation source %s!%s overlaps its target range", ErrDataValidation, sheet, address)
@@ -104,9 +72,9 @@ func (s *Session) readValidationNumericOperand(sheet string, target validationRe
 			}
 		}
 	}
-	number, err := strconv.ParseFloat(raw, 64)
-	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) {
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
 		return nil, fmt.Errorf("%w: numeric validation source %s!%s must contain a finite stored number", ErrDataValidation, sheet, address)
 	}
-	return &number, nil
+	return &value, nil
 }

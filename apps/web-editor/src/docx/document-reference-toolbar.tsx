@@ -20,7 +20,15 @@ export function DocumentReferenceToolbar(props:{
   const [bookmark,setBookmark]=createSignal(''),[text,setText]=createSignal(''),[url,setURL]=createSignal(''),[anchor,setAnchor]=createSignal('');
   const crossReference=()=>mode()==='reference'||mode()==='pageReference'||mode()==='numberReference';
   const regularBookmarks=()=>props.bookmarks.filter(item=>!item.figure&&!item.table);
-  const bookmarkChoices=()=>crossReference()?regularBookmarks().filter(item=>mode()==='numberReference'?item.numberReference:item.textReference):regularBookmarks();
+  const bookmarkChoices=()=>{
+    const available=regularBookmarks();
+    switch(mode()){
+      case 'reference':return available.filter(item=>item.textReference);
+      case 'pageReference':return available.filter(item=>item.pageReference??item.textReference);
+      case 'numberReference':return available.filter(item=>item.numberReference);
+      default:return available;
+    }
+  };
   const [figureId,setFigureId]=createSignal('');
   const figureTarget=()=>props.figures.find(figure=>figure.id===figureId())??props.figures[0];
   const [tableId,setTableId]=createSignal('');
@@ -66,7 +74,7 @@ export function DocumentReferenceToolbar(props:{
       reference={action:'insert_table_ref',tableId:table.id};
     }else if(crossReference()){
       const name=targetBookmark();
-      if(!name){setError('평문 북마크를 선택하세요.');return;}
+      if(!name){setError(mode()==='pageReference'?'쪽 번호를 참조할 북마크를 선택하세요.':'평문 북마크를 선택하세요.');return;}
       const action=mode()==='pageReference'?'insert_bookmark_page_ref':
         mode()==='numberReference'?'insert_bookmark_number_ref':'insert_bookmark_ref';
       reference={action,bookmark:name};

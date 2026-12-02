@@ -19,6 +19,20 @@ func bookmarkedPlainText(index *bookmarkIndex, start *node) string {
 	return plainBookmarkRangeText(start, end)
 }
 
+func isBodyPointBookmark(index *bookmarkIndex, start *node) bool {
+	if !index.safeStart(start) || !start.parent.is("p") || !start.parent.parent.is("body") {
+		return false
+	}
+	end := index.ends[start.attr("id")][0]
+	if end.parent != start.parent || len(start.children) != 0 || len(end.children) != 0 ||
+		strings.TrimSpace(start.text.String()) != "" || strings.TrimSpace(end.text.String()) != "" {
+		return false
+	}
+	siblings := start.parent.children
+	next := sort.Search(len(siblings), func(i int) bool { return siblings[i].start > start.start })
+	return next < len(siblings) && siblings[next] == end
+}
+
 func plainBookmarkRangeText(start, end *node) string {
 	runs := start.parent.children
 	first := sort.Search(len(runs), func(i int) bool { return runs[i].start > start.start })
@@ -85,7 +99,7 @@ func bookmarkFieldXML(index *bookmarkIndex, name, action, number string) (string
 			continue
 		}
 		text := bookmarkedPlainText(index, starts[0])
-		if text == "" {
+		if text == "" && (action != "insert_bookmark_page_ref" || !isBodyPointBookmark(index, starts[0])) {
 			break
 		}
 		instruction := "REF " + name + ` \h`

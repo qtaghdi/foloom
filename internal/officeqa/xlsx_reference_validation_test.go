@@ -95,7 +95,7 @@ func TestCalcResavesAbsoluteValidationOperands(t *testing.T) {
 	refuse(cell("A2", 6), cell("D1", true))
 	refuse(xlsx.Operation{Type: "set_formula", Sheet: sheet, Cell: "D1", Formula: "=1+4"}, cell("A2", 6))
 	refuse(cell("D1", 15), cell("A2", 11))
-	refuse(xlsx.Operation{Type: "delete_data_validation", Sheet: sheet, Range: "A2:A4"})
+	refuse(xlsx.Operation{Type: "delete_data_validation", Sheet: sheet, Range: "A2:A3"})
 	apply(cell("A2", 11), cell("D2", 12))
 	apply(cell("D1", 6), cell("C2", 6.25))
 	refuse(cell("A2", 11), cell("D2", 10))
@@ -107,5 +107,21 @@ func TestCalcResavesAbsoluteValidationOperands(t *testing.T) {
 	after := read(reopened)
 	if !reflect.DeepEqual(before.Validations, after.Validations) || !reflect.DeepEqual(before.ConditionalRules, after.ConditionalRules) {
 		t.Fatalf("Calc resave changed validation or conditional formatting: before %+v %+v; after %+v %+v", before.Validations, before.ConditionalRules, after.Validations, after.ConditionalRules)
+	}
+	removed, err := reopened.Apply(reopened.Snapshot().Revision, "office-qa", []xlsx.Operation{
+		{Type: "delete_data_validation", Sheet: sheet, Range: "A2:A4"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterDelete := read(reopened)
+	if len(afterDelete.Validations) != 2 || !reflect.DeepEqual(afterDelete.ConditionalRules, before.ConditionalRules) {
+		t.Fatalf("deleting the exact imported range affected adjacent rules: %+v", afterDelete)
+	}
+	if _, err := reopened.RestoreHistory(removed.Revision, "office-qa", "undo"); err != nil {
+		t.Fatal(err)
+	}
+	if restored := read(reopened); !reflect.DeepEqual(restored.Validations, before.Validations) {
+		t.Fatalf("undo failed to restore Calc's imported rule: %+v", restored.Validations)
 	}
 }

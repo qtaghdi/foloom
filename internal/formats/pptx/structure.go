@@ -52,9 +52,10 @@ type slideStructure struct {
 }
 
 type structureParts struct {
-	changes map[string][]byte
-	removed map[string]bool
-	added   []structurePart
+	changes            map[string][]byte
+	removed            map[string]bool
+	added              []structurePart
+	removedSpeakerText bool
 }
 
 type structurePart struct {
@@ -126,7 +127,7 @@ func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	if err := structure.updateSlideCount(plan.changes, count); err != nil {
+	if err := structure.updateSlideCount(plan.changes, count, plan.removedSpeakerText); err != nil {
 		return nil, err
 	}
 	candidate, err := writeStructureParts(structure.archive, plan)
@@ -212,7 +213,7 @@ func openSlideStructure(data []byte) (*slideStructure, error) {
 		identities: list.identities, rels: rels, referencedBy: references, showSlides: list.showSlides}, nil
 }
 
-func (s *slideStructure) updateSlideCount(changes map[string][]byte, count int) error {
+func (s *slideStructure) updateSlideCount(changes map[string][]byte, count int, removedSpeakerText bool) error {
 	if s.properties == "" {
 		return nil
 	}
@@ -220,19 +221,45 @@ func (s *slideStructure) updateSlideCount(changes map[string][]byte, count int) 
 	if err != nil {
 		return err
 	}
+	var names []string
 	fields, _, err := locateStructureChildren(data, xml.Name{Space: extendedPropsNS, Local: "Properties"}, func(element xml.StartElement) bool {
-		return element.Name == (xml.Name{Space: extendedPropsNS, Local: "Slides"})
+		if element.Name.Space != extendedPropsNS || (element.Name.Local != "Slides" && !(removedSpeakerText && element.Name.Local == "Notes")) {
+			return false
+		}
+		names = append(names, element.Name.Local)
+		return true
 	})
 	if err != nil {
 		return err
 	}
-	if len(fields) > 1 {
-		return fmt.Errorf("PPTX 문서 속성에 슬라이드 수가 여러 번 지정되었습니다")
+	seen := make(map[string]bool)
+	updated := data
+	for i, field := range slices.Backward(fields) {
+		name := names[i]
+		if seen[name] {
+			return fmt.Errorf("PPTX 문서 속성에 같은 항목의 개수가 여러 번 지정되었습니다")
+		}
+		seen[name] = true
+		value := count
+		if name == "Notes" {
+			var scalar string
+			if err := xml.Unmarshal(data[field.start:field.end], &scalar); err != nil {
+				return err
+			}
+			value, err = strconv.Atoi(strings.TrimSpace(scalar))
+			if err != nil || value < 0 {
+				return fmt.Errorf("PPTX 문서 속성에서 발표자 노트 개수를 확인할 수 없습니다")
+			}
+			if value == 0 {
+				continue
+			}
+			value--
+		}
+		replacement := fmt.Sprintf(`<%s xmlns="%s">%d</%s>`, name, extendedPropsNS, value, name)
+		updated = replaceStructureRange(updated, field.start, field.end, replacement)
 	}
-	if len(fields) == 1 {
-		field := fields[0]
-		replacement := fmt.Sprintf(`<Slides xmlns="%s">%d</Slides>`, extendedPropsNS, count)
-		changes[s.properties] = replaceStructureRange(data, field.start, field.end, replacement)
+	if len(seen) > 0 && !bytes.Equal(updated, data) {
+		changes[s.properties] = updated
 	}
 	return nil
 }
@@ -259,7 +286,7 @@ func (s *slideStructure) planAppend(choice int) (structureParts, error) {
 	} else {
 		last := s.slides[len(s.slides)-1].name
 		var err error
-		layout, err = s.reusableLayout(last, false)
+		layout, err = s.reusableLayout(last)
 		if err != nil {
 			return structureParts{}, err
 		}
@@ -320,14 +347,29 @@ func (s *slideStructure) planDelete(position int) (structureParts, error) {
 		}
 	}
 	name := s.slides[position-1].name
-	if _, err := s.reusableLayout(name, true); err != nil {
+	if _, err := s.reusableLayout(name); err != nil {
+		return structureParts{}, err
+	}
+	slideRels := partRelationshipsName(name)
+	links, err := readRelationships(s.parts[slideRels])
+	if err != nil {
+		return structureParts{}, err
+	}
+	notes, err := s.slideDeletionNotes(name, links)
+	if err != nil {
 		return structureParts{}, err
 	}
 	span := s.slideIDs[position-1]
+	notesRels := partRelationshipsName(notes.name)
 	for _, ref := range s.referencedBy[strings.ToLower(name)] {
-		if ref.part != s.mainRels || ref.id != relID || ref.kind != officeRelNS+"/slide" {
-			return structureParts{}, fmt.Errorf("다른 슬라이드나 구성 파일이 이 슬라이드를 참조하고 있습니다")
+		if ref == (structureReference{s.mainRels, relID, officeRelNS + "/slide"}) ||
+			(notes.name != "" && ref == (structureReference{notesRels, notes.slideBacklink, officeRelNS + "/slide"})) {
+			continue
 		}
+		return structureParts{}, fmt.Errorf("다른 슬라이드나 구성 파일이 이 슬라이드를 참조하고 있습니다")
+	}
+	if len(s.referencedBy[strings.ToLower(slideRels)]) != 0 {
+		return structureParts{}, fmt.Errorf("다른 구성 파일이 삭제할 슬라이드의 관계를 참조하고 있습니다")
 	}
 	rels, _, err := locateStructureChildren(s.relationships, xml.Name{Space: packageRelNS, Local: "Relationships"}, func(element xml.StartElement) bool {
 		return element.Name == (xml.Name{Space: packageRelNS, Local: "Relationship"}) && unqualifiedAttr(element, "Id") == relID
@@ -335,28 +377,24 @@ func (s *slideStructure) planDelete(position int) (structureParts, error) {
 	if err != nil {
 		return structureParts{}, err
 	}
-	var correctType bool
-	types, _, err := locateStructureChildren(s.contentTypes, xml.Name{Space: contentTypeNS, Local: "Types"}, func(element xml.StartElement) bool {
-		if element.Name == (xml.Name{Space: contentTypeNS, Local: "Override"}) &&
-			strings.EqualFold(unqualifiedAttr(element, "PartName"), "/"+name) {
-			correctType = unqualifiedAttr(element, "ContentType") == slidePartType
-			return true
-		}
-		return false
-	})
+	if len(rels) != 1 {
+		return structureParts{}, fmt.Errorf("삭제할 슬라이드의 관계를 확인할 수 없습니다")
+	}
+	types, err := s.removeSlideContentTypes(name, notes.name)
 	if err != nil {
 		return structureParts{}, err
 	}
-	if len(rels) != 1 || len(types) != 1 || !correctType {
-		return structureParts{}, fmt.Errorf("삭제할 슬라이드의 관계 또는 구성 유형을 확인할 수 없습니다")
+	removed := map[string]bool{name: true, slideRels: true}
+	if notes.name != "" {
+		removed[notes.name], removed[notesRels] = true, true
 	}
 	return structureParts{
 		changes: map[string][]byte{
 			s.main:          replaceStructureRange(s.presentation, span.start, span.end, ""),
 			s.mainRels:      replaceStructureRange(s.relationships, rels[0].start, rels[0].end, ""),
-			contentTypeFile: replaceStructureRange(s.contentTypes, types[0].start, types[0].end, ""),
+			contentTypeFile: types,
 		},
-		removed: map[string]bool{name: true, partRelationshipsName(name): true},
+		removed: removed, removedSpeakerText: notes.containsText,
 	}, nil
 }
 
@@ -403,13 +441,10 @@ func (s *slideStructure) nextSlideID() (uint64, error) {
 }
 
 // Validate the layout and master graph through its package relationships.
-func (s *slideStructure) reusableLayout(slide string, onlyLayout bool) (string, error) {
+func (s *slideStructure) reusableLayout(slide string) (string, error) {
 	rels, err := readRelationships(s.parts[partRelationshipsName(slide)])
 	if err != nil {
 		return "", err
-	}
-	if onlyLayout && len(rels) != 1 {
-		return "", fmt.Errorf("다른 개체를 연결하는 슬라이드는 삭제할 수 없습니다")
 	}
 	layout, err := uniqueStructureTarget(path.Dir(slide), rels, "slideLayout")
 	if err != nil {
