@@ -119,6 +119,7 @@ const paragraphSchema = z.object({
   sectionId:z.string().optional(),styleId:z.string().max(120).optional(),id: z.string(), runs: z.array(runSchema), structureEditable: z.boolean().optional(),
   pageBreakBefore: z.boolean().optional(), pageBreakAfter: z.boolean().optional(), columnBreakAfter: z.boolean().optional(),
   moveNoteUp:z.boolean().optional(),moveNoteDown:z.boolean().optional(),
+  moveCommentUp:z.boolean().optional(),moveCommentDown:z.boolean().optional(),
   moveHyperlinkUp:z.boolean().optional(),moveHyperlinkDown:z.boolean().optional(),
   moveBookmarkUp:z.boolean().optional(),moveBookmarkDown:z.boolean().optional(),
   layout: paragraphFormatSchema.optional(),
@@ -213,7 +214,8 @@ export type MathOperation = {type:'update_math';targetId:string;math:{action:'in
   {action:'move_display_up'|'move_display_down'}|{action:'insert_nested';nested:z.infer<typeof nestedMathSchema>}|{action:'edit_nested_leaf';nestedLeaf:{leaf:'numerator'|'denominator';expectedText:string;text:string}}};
 export type ParagraphMoveOperation = {type:'move_bookmark_up';targetId:string} | {type:'move_bookmark_down';targetId:string} |
   {type:'move_hyperlink_up';targetId:string} | {type:'move_hyperlink_down';targetId:string} |
-  {type:'move_note_up';targetId:string} | {type:'move_note_down';targetId:string};
+  {type:'move_note_up';targetId:string} | {type:'move_note_down';targetId:string} |
+  {type:'move_comment_up';targetId:string} | {type:'move_comment_down';targetId:string};
 export type RevisionReviewOperation = {type:'accept_revision';targetId:string}|{type:'reject_revision';targetId:string};
 export type TrackTextOperation = {type:'track_run_text';targetId:string;expectedText:string;text:string} |
   {type:'track_run_bold';targetId:string;expectedText:string;bold:boolean} |

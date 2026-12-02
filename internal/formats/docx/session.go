@@ -135,7 +135,7 @@ func (s *Session) snapshotLocked() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
-	blocks, targetsByID, unsupported, err := s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
+	blocks, targetsByID, unsupported, err := s.pkg.inspectWithPreservedParagraphMoves(root, s.id, s.revision)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -782,7 +782,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			var err error
 			switch op.Type {
 			case "split_note_paragraph":
-				_, noteTargets, _, inspectErr := s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
+				_, noteTargets, _, inspectErr := s.pkg.inspectWithPreservedParagraphMoves(root, s.id, s.revision)
 				if inspectErr != nil {
 					return nil, inspectErr
 				}
@@ -869,14 +869,14 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			continue
 		}
 		if op.Type == "move_bookmark_up" || op.Type == "move_bookmark_down" || op.Type == "move_hyperlink_up" || op.Type == "move_hyperlink_down" ||
-			op.Type == "move_note_up" || op.Type == "move_note_down" {
+			op.Type == "move_note_up" || op.Type == "move_note_down" || op.Type == "move_comment_up" || op.Type == "move_comment_down" {
 			if op.Image != nil || op.Reference != nil || op.Math != nil || op.Comment != nil || op.ListDefinition != nil ||
 				op.Table != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil ||
 				op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || op.Text != "" || op.ExpectedText != "" {
 				return nil, fmt.Errorf("invalid DOCX paragraph move fields")
 			}
 			if layoutTargets == nil {
-				_, layoutTargets, _, err = s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
+				_, layoutTargets, _, err = s.pkg.inspectWithPreservedParagraphMoves(root, s.id, s.revision)
 				if err != nil {
 					return nil, err
 				}
@@ -1295,7 +1295,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			}
 			if op.Image.Action == "align" || op.Image.Action == "set_placement" {
 				if layoutTargets == nil {
-					_, layoutTargets, _, err = s.pkg.inspectWithNoteParagraphs(root, s.id, s.revision)
+					_, layoutTargets, _, err = s.pkg.inspectWithPreservedParagraphMoves(root, s.id, s.revision)
 					if err != nil {
 						return nil, err
 					}

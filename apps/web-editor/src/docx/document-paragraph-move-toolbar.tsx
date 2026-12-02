@@ -18,7 +18,7 @@ export function DocumentBodyParagraphMoveToolbar(props:{
 
 export function DocumentParagraphMoveToolbar(props:{
   paragraphs: Paragraph[];
-  kind: 'bookmark'|'hyperlink'|'note';
+  kind: 'bookmark'|'hyperlink'|'note'|'comment';
   pending: boolean;
   disabled: boolean;
   onApply:(operation:ParagraphMoveOperation)=>boolean;
@@ -26,7 +26,7 @@ export function DocumentParagraphMoveToolbar(props:{
   const [id,setID]=createSignal(''),[error,setError]=createSignal('');
   const selected=()=>props.paragraphs.find(paragraph=>paragraph.id===id());
   const disabled=()=>props.disabled||props.pending;
-  const label={bookmark:'북마크',hyperlink:'링크',note:'각주·미주'}[props.kind];
+  const label={bookmark:'북마크',hyperlink:'링크',note:'각주·미주',comment:'주석'}[props.kind];
   const canMove=(direction:'up'|'down')=>{
     const paragraph=selected();
     if (!paragraph) return false;
@@ -34,6 +34,7 @@ export function DocumentParagraphMoveToolbar(props:{
       case 'bookmark': return direction==='up'?paragraph.moveBookmarkUp:paragraph.moveBookmarkDown;
       case 'hyperlink': return direction==='up'?paragraph.moveHyperlinkUp:paragraph.moveHyperlinkDown;
       case 'note': return direction==='up'?paragraph.moveNoteUp:paragraph.moveNoteDown;
+      case 'comment': return direction==='up'?paragraph.moveCommentUp:paragraph.moveCommentDown;
     }
   };
   const move=(direction:'up'|'down')=>{
@@ -44,7 +45,7 @@ export function DocumentParagraphMoveToolbar(props:{
   };
   return <Show when={props.paragraphs.length}>
     <details class="min-w-0 shrink-0 border-b border-slate-200 bg-stone-50 px-3 text-xs sm:px-6">
-      <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">{`${label}가 있는 문단 이동`}</summary>
+      <summary class="min-h-11 cursor-pointer content-center focus-visible:outline-2 focus-visible:outline-teal-700">{props.kind==='comment'?'주석이 있는 문단 이동':`${label}가 있는 문단 이동`}</summary>
       <div class="flex min-w-0 flex-wrap items-center gap-2 pb-2">
         <select aria-label={`이동할 ${label} 문단`} class="editor-select min-h-11 max-w-64" disabled={disabled()}
           value={selected()?.id??''} onChange={event=>{setID(event.currentTarget.value);setError('');}}>

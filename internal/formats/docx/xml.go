@@ -871,6 +871,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	markBookmarkParagraphs(root, bodyParagraphs, protected, targets)
 	markHyperlinkParagraphs(root, bodyParagraphs, protected, targets)
 	markNoteParagraphs(root, bodyParagraphs, protected, targets)
+	markCommentParagraphs(root, bodyParagraphs, protected, targets)
 	markCaptionedPictureMoves(root, bodyParagraphs, protected, targets)
 	markDrawingMoves(root, bodyParagraphs, protected, targets, styles)
 	markDisplayMathMoves(root, bodyParagraphs, protected, targets, styles)

@@ -1499,6 +1499,13 @@ HTTP·MCP는 첫 문단 ID와 `comment.startRunId`·`comment.endRunId`를 받습
 주석을 단 문단의 내용은 수정할 수 있으며 범위를 없앨 수 있는 구조 조작은
 보호합니다. [Word 주석 구조](https://learn.microsoft.com/en-us/office/open-xml/word/how-to-insert-a-comment-into-a-word-processing-document)를 사용합니다.
 
+`페이지 → 주석이 있는 문단 이동`에서는 시작·끝·참조가 모두 한 일반 본문
+문단 안에 있는 주석을 바로 앞이나 뒤의 일반 문단과 함께 위치를 바꿀 수
+있습니다. 주석 범위, 기존 Word 문단 ID, 답글과 해결 상태가 유지됩니다.
+여러 문단에 걸친 주석과 목록·구역·페이지 경계는 보호합니다. HTTP·MCP에서는
+해당 방향의 `moveCommentUp` 또는 `moveCommentDown`이 있는 현재 본문 문단 ID와
+`move_comment_up` 또는 `move_comment_down`을 보냅니다.
+
 기존 주석이 없는 문서에서 새로 주석을 작성하면 Word 확장 메타데이터가 함께
 저장돼 작성 직후 답글과 해결 상태를 사용할 수 있습니다. 확장 정보가 없는
 기존 주석과 Word의 별도 확장 형식은 그대로 보존합니다.

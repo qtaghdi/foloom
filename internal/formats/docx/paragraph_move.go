@@ -69,6 +69,8 @@ func movePreservedParagraph(data []byte, target target, operation string) (repla
 		requiredKind = "hyperlink_paragraph"
 	case "move_note_up", "move_note_down":
 		requiredKind = "note_paragraph"
+	case "move_comment_up", "move_comment_down":
+		requiredKind = "comment_paragraph"
 	case "move_chart_up", "move_chart_down":
 		requiredKind = "chart"
 	case "move_display_up", "move_display_down":

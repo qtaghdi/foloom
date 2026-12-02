@@ -41,7 +41,7 @@ func markNoteParagraphs(root *node, paragraphs map[*node]*Paragraph, protected m
 	if !body.has("footnoteReference") && !body.has("endnoteReference") {
 		return
 	}
-	markBodyParagraphMoves(root, paragraphs, protected, func(p *node) bool {
+	markBodyParagraphMoves(root, paragraphs, protected, nil, func(p *node) bool {
 		for _, run := range p.children {
 			if plainBodyNoteReference(run) != nil {
 				return structuralParagraphContents(p, root.source, "note", nil)
@@ -70,7 +70,7 @@ func markNoteParagraphs(root *node, paragraphs map[*node]*Paragraph, protected m
 	})
 }
 
-func (p *documentPackage) inspectWithNoteParagraphs(root *node, sessionID string, revision uint64) ([]Block, map[string]target, bool, error) {
+func (p *documentPackage) inspectWithPreservedParagraphMoves(root *node, sessionID string, revision uint64) ([]Block, map[string]target, bool, error) {
 	blocks, targets, unsupported, err := inspectDocument(root, sessionID, revision, p.styles)
 	if err != nil {
 		return nil, nil, false, err
@@ -108,6 +108,7 @@ func (p *documentPackage) inspectWithNoteParagraphs(root *node, sessionID string
 			targets[split.ID] = t
 		}
 	}
+	p.validateCommentParagraphMoves(blocks, targets)
 	return blocks, targets, unsupported, nil
 }
 
