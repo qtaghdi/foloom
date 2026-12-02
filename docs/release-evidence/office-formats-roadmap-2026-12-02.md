@@ -95,7 +95,7 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | 작업 | 확인한 결과 |
 | --- | --- |
 | [DOCX Writer 차트 #381](https://github.com/qtaghdi/foloom/issues/381) | Chrome 1024px·390px에서 제목이 있는 차트와 없는 차트의 저장된 계열과 읽기 전용 이유를 표시했습니다. Writer가 서로 다른 두 원본 셀 범위를 같은 내부 참조로 바꾸는 경우를 재현했습니다. MCP의 모호한 값 쓰기는 리비전과 파일을 변경하지 않고 거부했습니다. 명시적 원본 주소가 있는 대조본의 값 변경은 정확한 차트 캐시와 XLSX 셀만 바꾸었고, Writer 재저장에서도 그 값과 내장 XLSX를 유지했습니다. |
-| [DOCX SmartArt #299](https://github.com/qtaghdi/foloom/issues/299) | Word에서 만든 Basic Process와 Hierarchy의 검증된 관계를 Chrome 1440px·390px와 MCP에서 각각 순서와 계층으로 표시했습니다. Writer가 다시 저장하고 PDF로 렌더링한 사본도 확인했습니다. 검증되지 않은 연결은 평면 목록으로 표시하고 관련 파트와 원래 배열을 보존합니다. |
+| [DOCX SmartArt #299](https://github.com/qtaghdi/foloom/issues/299) | Word에서 만든 Basic Process와 Hierarchy의 검증된 관계를 Chrome 1440px·390px와 MCP에서 각각 순서와 계층으로 표시했습니다. Writer가 다시 저장하고 PDF로 렌더링한 사본도 확인했습니다. 검증되지 않은 연결은 평면 목록으로 표시합니다. Basic Process의 지원 글자를 Chrome과 MCP에서 수정하면 의미 데이터와 캐시 도형의 텍스트만 함께 바뀝니다. Writer PDF와 재저장 사본은 새 텍스트를 표시했고 실행 취소로 원본 바이트가 복원됐습니다. |
 | [DOCX 스타일과 번호 수준 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 390px·800px·1200px와 MCP에서 상속된 목록 ID와 직접 단계가 조합된 항목을 `2.1.`로 확인했습니다. 번호 해제와 나머지 항목을 포함한 아홉 줄의 번호가 Writer 재저장·PDF에서 일치했습니다. Foloom은 편집 대상 본문만 수정했고 실행 취소로 정확한 원본을 복원했습니다. |
 | [DOCX 홀짝 구역 #90](https://github.com/qtaghdi/foloom/issues/90) | 번호를 7 또는 8에서 다시 시작할 때 Chrome 390px·1024px와 Writer의 실제 물리적 쪽을 비교했습니다. 명시적 홀짝 경계에 필요한 빈 쪽과 본문 순서가 일치했습니다. 기존 CLI PDF에서 빠지던 빈 2쪽을 그대로 보존하도록 수정했습니다. 미리보기의 머리글은 설정된 번호를 사용하고, Writer PDF의 홀짝 머리글은 Writer의 조판을 따릅니다. |
 
