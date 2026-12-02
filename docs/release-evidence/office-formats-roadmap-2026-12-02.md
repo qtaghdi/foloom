@@ -104,7 +104,7 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | 작업 | 확인한 결과 |
 | --- | --- |
 | [DOCX 쪽·단 나눔 유지 #405](https://github.com/qtaghdi/foloom/issues/405) | Chrome 390px·1024px에서 문단을 분리하고 오른쪽에 원래 나눔과 커서를 유지했습니다. 저장·재열기와 실행 취소의 정확한 원본 복원을 확인했고, MCP는 이전 리비전을 거절했습니다. Writer PDF와 재저장 뒤 PDF에서도 뒤쪽 문구가 같은 2쪽 또는 2단 x=324.1pt에 놓였습니다. |
-| [DOCX Writer 목차 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer가 문서 파트로 변환한 한 문단 평문 목차를 표시하고 제목 변경 뒤 캐시를 갱신합니다. 필드 코드, 서식, 잠금 범위와 목차 앞뒤의 구역·북마크 위치를 검증했습니다. 여러 문단·링크·쪽 번호 필드로 구성된 목차는 편집 대상에서 제외됩니다. |
+| [DOCX Writer 목차 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer가 문서 파트로 변환한 한 문단 평문 목차를 Chrome 390px·1200px와 MCP에서 갱신·저장·실행 취소했습니다. Writer 재저장으로 캐시와 필드 코드를 확인했고, Chrome 800px로 그 사본을 열어 목차 뒤 북마크 이동을 확인했습니다. 잠금 범위와 구역·북마크 위치도 검사했습니다. 여러 문단·링크·쪽 번호 필드로 구성된 목차는 편집 대상에서 제외됩니다. |
 | [DOCX Writer 그림 위치 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1024px·390px와 MCP에서 원래 가로 위치 50pt를 각각 100·65·80pt로 바꿨습니다. 세로 25pt, 감싸기·그림·관계는 유지됐습니다. Writer 재저장 PDF에서도 그림의 x만 이동했고 y=609.6pt와 주변 본문은 그대로였습니다. 실행 취소와 지원 범위를 넘는 요청 거절도 확인했습니다. |
 
 ## 남은 기능과 환경
