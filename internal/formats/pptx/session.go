@@ -26,15 +26,16 @@ var starter []byte
 var ErrConflict = errors.New("프레젠테이션이 변경되었습니다. 다시 연 다음 변경 사항을 확인하세요")
 
 type Snapshot struct {
-	ID        string        `json:"id"`
-	Name      string        `json:"name"`
-	Revision  int           `json:"revision"`
-	Slides    []Slide       `json:"slides"`
-	ReadOnly  bool          `json:"readOnly"`
-	SlideSize *SlideSize    `json:"slideSize,omitempty"`
-	Layouts   []SlideLayout `json:"layouts,omitempty"`
-	CanUndo   bool          `json:"canUndo"`
-	CanRedo   bool          `json:"canRedo"`
+	ID                string             `json:"id"`
+	Name              string             `json:"name"`
+	Revision          int                `json:"revision"`
+	Slides            []Slide            `json:"slides"`
+	ReadOnly          bool               `json:"readOnly"`
+	SlideSize         *SlideSize         `json:"slideSize,omitempty"`
+	Layouts           []SlideLayout      `json:"layouts,omitempty"`
+	MasterBackgrounds []MasterBackground `json:"masterBackgrounds,omitempty"`
+	CanUndo           bool               `json:"canUndo"`
+	CanRedo           bool               `json:"canRedo"`
 }
 
 type SlideSize struct {
@@ -165,8 +166,13 @@ func (s *Session) snapshot() Snapshot {
 	}
 	snapshot := Snapshot{ID: s.id, Name: filepath.Base(s.filename), Revision: s.revision, Slides: slides, ReadOnly: s.signed,
 		CanUndo: s.history.canUndo(), CanRedo: s.history.canRedo()}
+	lastMaster := 0
 	for _, layout := range s.layouts {
 		snapshot.Layouts = append(snapshot.Layouts, layout.SlideLayout)
+		if !s.signed && layout.Master != lastMaster && layout.masterColor != "" {
+			snapshot.MasterBackgrounds = append(snapshot.MasterBackgrounds, MasterBackground{Master: layout.Master, Color: layout.masterColor})
+			lastMaster = layout.Master
+		}
 	}
 	if s.size.WidthEMU > 0 {
 		size := s.size

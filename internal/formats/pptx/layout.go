@@ -21,9 +21,11 @@ type SlideLayout struct {
 
 type registeredLayout struct {
 	SlideLayout
-	part       string
-	background flatBackground
-	colors     map[string]string
+	part        string
+	background  flatBackground
+	colors      map[string]string
+	masterPart  string
+	masterColor string
 }
 
 type layoutRef struct {
@@ -35,14 +37,17 @@ type layoutRef struct {
 // not block opening or ordinary text editing for existing slides.
 func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registeredLayout {
 	var budget uint64 = 16 << 20
-	read := func(name string, value any) bool {
+	read := func(name string, value any) []byte {
 		part := parts[name]
 		if part == nil || part.UncompressedSize64 > budget {
-			return false
+			return nil
 		}
 		budget -= part.UncompressedSize64
 		raw, err := readPart(part, 2<<20)
-		return err == nil && xml.Unmarshal(raw, value) == nil
+		if err != nil || xml.Unmarshal(raw, value) != nil {
+			return nil
+		}
+		return raw
 	}
 	readRels := func(name string) ([]relationship, error) {
 		part := parts[name]
@@ -56,7 +61,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		XMLName xml.Name    `xml:"http://schemas.openxmlformats.org/presentationml/2006/main presentation"`
 		Masters []layoutRef `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldMasterIdLst>sldMasterId"`
 	}
-	if !read(main, &catalog) || len(catalog.Masters) > 24 {
+	if read(main, &catalog) == nil || len(catalog.Masters) > 24 {
 		return nil
 	}
 	var types struct {
@@ -66,7 +71,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			Type string `xml:"ContentType,attr"`
 		} `xml:"http://schemas.openxmlformats.org/package/2006/content-types Override"`
 	}
-	if !read(contentTypeFile, &types) {
+	if read(contentTypeFile, &types) == nil {
 		return nil
 	}
 	overrides := make(map[string]string, len(types.Overrides))
@@ -119,9 +124,11 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			Canvas    []previewCanvas   `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
 			ColorMaps []previewColorMap `xml:"http://schemas.openxmlformats.org/presentationml/2006/main clrMap"`
 		}
-		if !read(master, &contents) {
+		masterXML := read(master, &contents)
+		if masterXML == nil {
 			continue
 		}
+		masterColor, _ := masterBackgroundValue(masterXML)
 		masterRels, err := readRels(partRelationshipsName(master))
 		if err != nil {
 			continue
@@ -151,7 +158,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 				Canvas            []previewCanvas           `xml:"http://schemas.openxmlformats.org/presentationml/2006/main cSld"`
 				ColorMapOverrides []previewColorMapOverride `xml:"http://schemas.openxmlformats.org/presentationml/2006/main clrMapOvr"`
 			}
-			if !read(target, &layout) {
+			if read(target, &layout) == nil {
 				continue
 			}
 			relations, err := readRels(partRelationshipsName(target))
@@ -184,7 +191,7 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 			}
 			layouts = append(layouts, registeredLayout{SlideLayout: SlideLayout{
 				ID: len(layouts) + 1, Name: name, Type: kind, Master: masterIndex + 1,
-			}, part: target, background: background, colors: layoutColors})
+			}, part: target, background: background, colors: layoutColors, masterPart: master, masterColor: masterColor})
 		}
 	}
 	return layouts
@@ -284,16 +291,16 @@ func changeSlideLayoutTarget(xmlBytes []byte, target string) ([]byte, error) {
 		return nil, fmt.Errorf("슬라이드 레이아웃 관계를 확인할 수 없습니다")
 	}
 	current := matches[0]
-	start, end, ok := rawRelationshipTarget(xmlBytes[current.start:current.end])
+	start, end, ok := rawAttributeRange(xmlBytes[current.start:current.end], "Target")
 	if !ok {
 		return nil, fmt.Errorf("슬라이드 레이아웃 관계 대상을 확인할 수 없습니다")
 	}
 	return replaceStructureRange(xmlBytes, current.start+start, current.start+end, escapedXML("/"+target)), nil
 }
 
-// Preserve the original relationship's lexical form and attributes. The
-// relationship XML has already been validated before inspecting its bytes.
-func rawRelationshipTarget(opening []byte) (int, int, bool) {
+// Locate a plain attribute in an already decoded opening tag without
+// re-encoding the surrounding formatting or namespaces.
+func rawAttributeRange(opening []byte, target string) (int, int, bool) {
 	offset := 1
 	for offset < len(opening) && !attributeDelimiter(opening[offset]) {
 		offset++
@@ -323,7 +330,7 @@ func rawRelationshipTarget(opening []byte) (int, int, bool) {
 			return 0, 0, false
 		}
 		valueEnd := valueStart + valueLen
-		if name == "Target" {
+		if name == target {
 			if start != 0 {
 				return 0, 0, false
 			}

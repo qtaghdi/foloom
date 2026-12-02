@@ -14,6 +14,7 @@ import { objectSchema, type Geometry, type SlideObject } from './placement-types
 import '../styles.css';
 import './presentation-desk.css';
 
+const rgb = z.string().regex(/^#[0-9A-F]{6}$/);
 const snapshotSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -23,10 +24,11 @@ const snapshotSchema = z.object({
   canRedo: z.boolean().default(false),
   layouts: z.array(z.object({ id: z.number().int().positive(), name: z.string().optional(),
     type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
+  masterBackgrounds: z.array(z.object({ master: z.number().int().positive(), color: rgb })).max(24).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
   slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), groupedObjects: z.array(objectSchema).optional(),
     notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional(),
-    background: z.string().regex(/^#[0-9A-F]{6}$/).optional(),
+    background: rgb.optional(),
     layout: z.number().int().positive().optional(), canChangeLayout: z.boolean().optional() })),
 });
 
@@ -35,7 +37,8 @@ type TextEdit = { slide: number; run: number; expectedText: string; text: string
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
 type StructureEdit = { structure: { append: true; layout?: number } | { delete: number } |
-  { changeLayout: { slide: number; expected: number; layout: number } } };
+  { changeLayout: { slide: number; expected: number; layout: number } } |
+  { masterBackground: { master: number; expected: string; color: string } } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
 type Edit = TextEdit | ObjectEdit | OrderEdit | NoteEdit;
@@ -247,6 +250,15 @@ function PresentationEditor() {
     } }] }, selected.number);
   };
 
+  const changeMasterBackground = async (master: number, color: string) => {
+    const base = snapshot();
+    const background = base?.masterBackgrounds.find(item => item.master === master);
+    if (!base || !background || base.readOnly || busy() || dirty() || !rgb.safeParse(color).success || background.color === color) return;
+    await commit(base, { operations: [{ structure: {
+      masterBackground: { master, expected: background.color, color },
+    } }] }, currentSlide());
+  };
+
   const authorObject = async (authoring: AuthoringAction) => {
     const base = snapshot();
     if (!base || base.readOnly || busy() || dirty()) return;
@@ -383,6 +395,26 @@ function PresentationEditor() {
                   <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideApplyLayout')}</button>
                 </form>
               )}</Show>
+              <Show when={!deck().readOnly && deck().masterBackgrounds.length > 0}>
+                <details class="mt-3 rounded-md border border-slate-200 p-3 text-sm">
+                  <summary class="cursor-pointer font-medium">{t('slideMasterBackground')}</summary>
+                  <p class="my-2 text-slate-600">{t('slideMasterBackgroundHint')}</p>
+                  <Index each={deck().masterBackgrounds}>{item => (
+                    <form class="mt-2 flex flex-wrap items-center gap-2" onSubmit={event => {
+                      event.preventDefault();
+                      const value = new FormData(event.currentTarget).get('color');
+                      if (typeof value === 'string') void changeMasterBackground(item().master, value.toUpperCase());
+                    }}>
+                      <label class="flex flex-wrap items-center gap-2">
+                        {t('slideMasterBackgroundColor', { number: item().master })}
+                        <input type="color" name="color" class="h-9 w-14 rounded border border-slate-300 bg-white px-1"
+                          value={item().color} disabled={busy() || dirty()}/>
+                      </label>
+                      <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideMasterBackgroundApply')}</button>
+                    </form>
+                  )}</Index>
+                </details>
+              </Show>
               <Show when={!deck().readOnly && deck().slideSize}>{size =>
                 <AddSlideObject disabled={busy() || dirty()} geometry={defaultObjectPosition(size())} identity={`${deck().revision}:${currentSlide()}`} onChange={authorObject}/>
               }</Show>
