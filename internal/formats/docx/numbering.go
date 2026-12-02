@@ -16,6 +16,7 @@ var listCounter = regexp.MustCompile(`%[1-9]`)
 type listLevel struct {
 	kind    string
 	text    string
+	style   string
 	start   int
 	legal   bool
 	restart *int
@@ -38,7 +39,8 @@ func listInt(raw string, fallback int) int {
 func readListLevel(n *node) listLevel {
 	start := listInt(n.child("start").attr("val"), 1)
 	legal := n.child("isLgl")
-	level := listLevel{kind: n.child("numFmt").attr("val"), text: n.child("lvlText").attr("val"), start: start, legal: legal != nil && onOff(legal.attr("val"), true)}
+	level := listLevel{kind: n.child("numFmt").attr("val"), text: n.child("lvlText").attr("val"),
+		style: n.child("pStyle").attr("val"), start: start, legal: legal != nil && onOff(legal.attr("val"), true)}
 	index := listInt(n.attr("ilvl"), 0)
 	restart := listInt(n.child("lvlRestart").attr("val"), -1)
 	if restart >= 0 && restart <= min(index, 7) {
@@ -87,7 +89,9 @@ func readNumbering(root *node) numberingCatalog {
 				continue
 			}
 			start := listInt(level.child("start").attr("val"), -1)
-			validCompoundProperties = validCompoundProperties && level.child("pStyle") == nil &&
+			link := level.child("pStyle")
+			validCompoundProperties = validCompoundProperties && countChild(level, "pStyle") <= 1 &&
+				(link == nil || len(link.children) == 0 && styleText(link.attr("val"), false)) &&
 				countChild(level, "start") == 1 && start >= 1 && start <= 9999 &&
 				countChild(level, "numFmt") == 1 && countChild(level, "lvlText") == 1
 		}

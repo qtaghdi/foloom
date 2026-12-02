@@ -11,8 +11,8 @@ type CompoundRestartInfo struct {
 	Terminal     bool `json:"terminal,omitempty"`
 }
 
-func directRestartParagraph(p *Paragraph, targets map[string]target, ranged map[*node]bool) bool {
-	if p == nil || p.List == nil || !p.StructureEditable {
+func restartableCompoundParagraph(p *Paragraph, targets map[string]target, ranged map[*node]bool, catalog numberingCatalog, styles previewStyles) bool {
+	if p == nil || p.List == nil || !p.StructureEditable || !catalog.compoundSources[p.List.ID] {
 		return false
 	}
 	t := targets[p.ID]
@@ -20,12 +20,41 @@ func directRestartParagraph(p *Paragraph, targets map[string]target, ranged map[
 		return false
 	}
 	props := t.paragraph.child("pPr")
+	if props == nil {
+		return false
+	}
 	ref := props.child("numPr")
-	return countChild(props, "numPr") == 1 && countChild(ref, "ilvl") == 1 && countChild(ref, "numId") == 1 &&
-		listInt(ref.child("ilvl").attr("val"), -1) == p.List.Level && listInt(ref.child("numId").attr("val"), -1) == p.List.ID
+	if countChild(props, "numPr") > 1 || countChild(ref, "ilvl") > 1 || countChild(ref, "numId") > 1 {
+		return false
+	}
+	level, instance := ref.child("ilvl"), ref.child("numId")
+	if level != nil && listInt(level.attr("val"), -1) != p.List.Level ||
+		instance != nil && listInt(instance.attr("val"), -1) != p.List.ID {
+		return false
+	}
+	if level != nil && instance != nil {
+		return true
+	}
+	if ref != nil {
+		for _, property := range ref.children {
+			if !property.is("ilvl") && !property.is("numId") {
+				return false
+			}
+		}
+	}
+	linked := catalog.levels[p.List.ID][p.List.Level].style
+	if linked == "" {
+		return false
+	}
+	for _, style := range styles.chain(p.StyleID, "paragraph") {
+		if style.attr("styleId") == linked {
+			return true
+		}
+	}
+	return false
 }
 
-func projectCompoundRestarts(body *node, blocks []Block, targets map[string]target, catalog numberingCatalog) {
+func projectCompoundRestarts(body *node, blocks []Block, targets map[string]target, catalog numberingCatalog, styles previewStyles) {
 	if len(catalog.compoundSources) == 0 || body.has("permStart") || body.has("permEnd") {
 		return
 	}
@@ -56,7 +85,7 @@ func projectCompoundRestarts(body *node, blocks []Block, targets map[string]targ
 	}
 	for i := 0; i < len(blocks); i++ {
 		parent := blocks[i].Paragraph
-		if !directRestartParagraph(parent, targets, ranged) || parent.List.Level != 0 || !catalog.compoundSources[parent.List.ID] {
+		if !restartableCompoundParagraph(parent, targets, ranged, catalog, styles) || parent.List.Level != 0 {
 			continue
 		}
 		number := listInt(strings.TrimSuffix(parent.ListLabel, "."), 0)
@@ -66,7 +95,7 @@ func projectCompoundRestarts(body *node, blocks []Block, targets map[string]targ
 		end := i + 1
 		for end < len(blocks) {
 			child := blocks[end].Paragraph
-			if !directRestartParagraph(child, targets, ranged) || child.List.ID != parent.List.ID || child.List.Level != 1 {
+			if !restartableCompoundParagraph(child, targets, ranged, catalog, styles) || child.List.ID != parent.List.ID || child.List.Level != 1 {
 				break
 			}
 			end++
@@ -95,7 +124,7 @@ func (p *documentPackage) restartCompoundSublevel(root *node, input ApplyInput, 
 		return nil, err
 	}
 	catalog := p.projectNumbering(blocks)
-	projectCompoundRestarts(root.child("body"), blocks, targets, catalog)
+	projectCompoundRestarts(root.child("body"), blocks, targets, catalog, p.styles)
 	first, last := -1, -1
 	for i, block := range blocks {
 		if block.ID == op.TargetID {
@@ -127,13 +156,32 @@ func (p *documentPackage) restartCompoundSublevel(root *node, input ApplyInput, 
 		return nil, err
 	}
 	var edits []replacement
+	list := &ParagraphList{ID: ids[key], Level: 1}
 	for _, block := range blocks[first : last+1] {
-		ref := targets[block.ID].paragraph.child("pPr").child("numPr").child("numId")
-		raw, err := patchProperty(ref, p.document, "numId", map[string]string{"val": strconv.Itoa(ids[key])}, nil)
+		props := targets[block.ID].paragraph.child("pPr")
+		ref := props.child("numPr")
+		if ref.child("ilvl") != nil && ref.child("numId") != nil {
+			ref = ref.child("numId")
+			raw, err := patchProperty(ref, p.document, "numId", map[string]string{"val": strconv.Itoa(list.ID)}, nil)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, replacement{ref.start, ref.end, []byte(raw)})
+			continue
+		}
+		if ref != nil {
+			raw, err := patchParagraphList(ref, p.document, list)
+			if err != nil {
+				return nil, err
+			}
+			edits = append(edits, replacement{ref.start, ref.end, []byte(raw)})
+			continue
+		}
+		raw, err := paragraphProperties(props, p.document, &ParagraphFormat{List: list})
 		if err != nil {
 			return nil, err
 		}
-		edits = append(edits, replacement{ref.start, ref.end, []byte(raw)})
+		edits = append(edits, replacement{props.start, props.end, []byte(raw)})
 	}
 	return edits, nil
 }
