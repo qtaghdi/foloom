@@ -69,3 +69,44 @@ func TestXLSXValidationBrowserAndMCPUseSavedRule(t *testing.T) {
 		t.Fatalf("browser did not see MCP value and persisted rule: %d %s", read.Code, read.Body)
 	}
 }
+
+func TestXLSXConditionalRuleBrowserAndMCP(t *testing.T) {
+	api, path := newSecurityServer(t)
+	defer api.Close()
+	workbook := openWorkspaceFile(t, api, path)
+	writePath := "/api/operations?document=" + workbook.ID
+	create := `{"baseRevision":1,"operations":[{"type":"set_conditional_format","sheet":"Sheet1","range":"A2:A6","conditional":{"operator":"greaterThan","minimum":12,"fill":"#FFE5AD"}}]}`
+	if result := workspaceRequest(api, http.MethodPost, writePath, create); result.Code != http.StatusOK {
+		t.Fatalf("browser author: %d %s", result.Code, result.Body)
+	}
+
+	ctx := context.Background()
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	server, err := api.mcpServer().Connect(ctx, serverTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "rules-qa", Version: "1"}, nil).Connect(ctx, clientTransport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	const rangePath = "/api/range?sheet=Sheet1&range=A2:A6&document="
+	read := workspaceRequest(api, http.MethodGet, rangePath+workbook.ID, "")
+	if read.Code != http.StatusOK || !bytes.Contains(read.Body.Bytes(), []byte(`"existingPriority":1`)) || !bytes.Contains(read.Body.Bytes(), []byte(`"fill":"#FFE5AD"`)) {
+		t.Fatalf("browser read: %d %s", read.Code, read.Body)
+	}
+	priority := 1
+	removed, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "apply_operations", Arguments: map[string]any{
+		"documentId": workbook.ID, "baseRevision": 2,
+		"operations": []xlsx.Operation{{Type: "delete_conditional_format", Sheet: "Sheet1", Range: "A2:A6", RulePriority: &priority}},
+	}})
+	if err != nil || removed.IsError {
+		t.Fatalf("MCP removal: %+v %v", removed, err)
+	}
+	read = workspaceRequest(api, http.MethodGet, rangePath+workbook.ID, "")
+	if read.Code != http.StatusOK || bytes.Contains(read.Body.Bytes(), []byte(`"conditionalRules"`)) {
+		t.Fatalf("browser read after MCP removal: %d %s", read.Code, read.Body)
+	}
+}

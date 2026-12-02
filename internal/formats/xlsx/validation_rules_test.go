@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -112,7 +113,7 @@ func TestValidationRulePreservesExtendedAndUnsupportedRules(t *testing.T) {
 	}
 }
 
-func assertOtherPartsEqual(t *testing.T, before, after []byte, target string) {
+func assertOtherPartsEqual(t *testing.T, before, after []byte, targets ...string) {
 	t.Helper()
 	load := func(data []byte) map[string]uint32 {
 		archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -121,7 +122,7 @@ func assertOtherPartsEqual(t *testing.T, before, after []byte, target string) {
 		}
 		parts := make(map[string]uint32)
 		for _, part := range archive.File {
-			if part.Name != target {
+			if !slices.Contains(targets, part.Name) {
 				parts[part.Name] = part.CRC32
 			}
 		}

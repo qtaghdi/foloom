@@ -99,6 +99,15 @@ func validationRef(value string) (validationRect, error) {
 	return validationRect{c1, r1, c2, r2}, nil
 }
 
+func canonicalValidationRef(rect validationRect) string {
+	first, _ := excelize.CoordinatesToCellName(rect.c1, rect.r1)
+	last, _ := excelize.CoordinatesToCellName(rect.c2, rect.r2)
+	if first == last {
+		return first
+	}
+	return first + ":" + last
+}
+
 func (r validationRect) intersects(other validationRect) bool {
 	return r.c1 <= other.c2 && r.c2 >= other.c1 && r.r1 <= other.r2 && r.r2 >= other.r1
 }
@@ -359,12 +368,7 @@ func readNativeValidation(decoder *xml.Decoder, element xml.StartElement, start 
 
 func encodeNativeValidation(namespace, ref string, rule ValidationRule) ([]byte, error) {
 	rect, _ := validationRef(ref)
-	first, _ := excelize.CoordinatesToCellName(rect.c1, rect.r1)
-	last, _ := excelize.CoordinatesToCellName(rect.c2, rect.r2)
-	ref = first
-	if last != first {
-		ref += ":" + last
-	}
+	ref = canonicalValidationRef(rect)
 	node := struct {
 		XMLName    xml.Name `xml:"dataValidation"`
 		Namespace  string   `xml:"xmlns,attr"`

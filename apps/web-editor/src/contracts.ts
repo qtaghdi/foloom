@@ -58,6 +58,7 @@ export interface WorkbookRange {
   merges?: string[];
   validations?: DataValidation[];
   conditionalFormatting?: ConditionalFormat[];
+  conditionalRules?: EditableConditionalRule[];
 }
 
 export interface DataValidation {
@@ -173,10 +174,26 @@ export type ValidationRule =
 export type ValidationOperation =
   | (RangeOperation & { type: 'set_data_validation'; validation: ValidationRule })
   | (RangeOperation & { type: 'delete_data_validation' });
+export interface ConditionalRule {
+  priority?: number;
+  operator: string;
+  minimum: number;
+  maximum?: number;
+  fill: string;
+}
+export interface EditableConditionalRule extends ConditionalRule {
+  range: string;
+  existingPriority: number;
+}
+export type ConditionalOperation =
+  | { type: 'set_conditional_format'; sheet: string; range: string; rulePriority?: number; conditional: ConditionalRule }
+  | { type: 'delete_conditional_format'; sheet: string; range: string; rulePriority: number };
+export type RuleOperation = ValidationOperation | ConditionalOperation;
+
 
 export type WorkbookOperation =
   | WorksheetOperation
-  | ValidationOperation
+  | RuleOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })
   | (CellOperation & { type: 'set_formula'; formula: string })
   | (RangeOperation & { type: 'paste_range'; cells: CellInput[][] })
@@ -208,7 +225,7 @@ interface EventBase {
 export type WorkbookEvent =
   | (EventBase & {
       type: 'workbook.reload';
-      state: 'undo' | 'redo' | 'objects' | 'worksheets' | 'validation' | 'resync';
+      state: 'undo' | 'redo' | 'objects' | 'worksheets' | 'rules' | 'resync';
     })
   | (EventBase & {
       type: 'presence.update';

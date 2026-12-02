@@ -1,23 +1,13 @@
 import { For, Show, createSignal } from 'solid-js';
 import type { DataValidation, ValidationOperation, ValidationRule } from '../contracts';
 import { buttonClass, quietButtonClass } from './editor-chrome';
+import { t } from '../i18n';
+import { canonicalRuleRange, ruleField as field, ruleOperators as operators, ruleProblem } from './workbook-rule-fields';
 
 export interface ValidationActions {
   target(): { sheets: string[]; sheet: string; range: string };
   read(sheet: string, range: string): Promise<DataValidation[]>;
   write(operation: ValidationOperation): Promise<void>;
-}
-
-const operators = [
-  ['between', '사이'], ['notBetween', '사이 밖'],
-  ['equal', '같음'], ['notEqual', '다름'], ['greaterThan', '초과'],
-  ['greaterThanOrEqual', '이상'], ['lessThan', '미만'], ['lessThanOrEqual', '이하'],
-] as const;
-const field = 'block w-full min-h-10 rounded-md border border-slate-300 px-2 py-1.5 text-sm text-slate-900';
-
-function canonicalRange(range: string) {
-  const [start, end] = range.replaceAll('$', '').trim().toUpperCase().split(':');
-  return end && end !== start ? `${start}:${end}` : start;
 }
 
 export function WorkbookValidation(props: { actions: ValidationActions; disabled: boolean }) {
@@ -62,16 +52,16 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
     setNotice('');
     setError('');
     try { await work(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
+    catch (cause) { setError(ruleProblem(cause)); }
     finally { setBusy(false); }
   };
 
   const read = () => action(async () => {
     const rules = await props.actions.read(sheet(), range());
-    const target = canonicalRange(range());
-    const matching = rules.filter(rule => canonicalRange(rule.range) === target);
+    const target = canonicalRuleRange(range());
+    const matching = rules.filter(rule => canonicalRuleRange(rule.range) === target);
     if (matching.length !== 1) {
-      setNotice(rules.length ? '겹치는 규칙이 있습니다. 수정하려면 저장된 범위 전체를 입력하세요.' : '이 범위에 저장된 규칙이 없습니다.');
+      setNotice(rules.length ? t('workbookRuleOverlap') : t('workbookRuleMissing'));
       return;
     }
     const rule = matching[0]!;
@@ -85,92 +75,92 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
       setMinimum(rule.formula1);
       setMaximum(rule.formula2 ?? '');
     } else {
-      setNotice('이 규칙은 읽기 전용입니다.');
+      setNotice(t('workbookRuleReadOnly'));
       return;
     }
     setAllowBlank(Boolean(rule.allowBlank));
-    setNotice('현재 규칙을 불러왔습니다.');
+    setNotice(t('workbookRuleLoaded'));
   });
 
   const write = (remove: boolean) => action(async () => {
     const target = { sheet: sheet(), range: range().trim() };
-    if (!target.sheet || !target.range) throw new Error('워크시트와 범위를 입력하세요.');
+    if (!target.sheet || !target.range) throw new Error(t('workbookRuleTargetMissing'));
     if (remove) {
       await props.actions.write({ type: 'delete_data_validation', ...target });
       resetRule();
-      setNotice('규칙을 삭제했습니다.');
+      setNotice(t('workbookRuleDeleted'));
       return;
     }
     let validation: ValidationRule;
     if (type() === 'list') {
       validation = { type: 'list', options: options().split('\n').map(value => value.trim()).filter(Boolean), allowBlank: allowBlank() };
-      if (!validation.options.length) throw new Error('목록 값을 한 줄에 하나씩 입력하세요.');
+      if (!validation.options.length) throw new Error(t('workbookRuleOptionsMissing'));
     } else {
-      if (!minimum().trim() || (hasMaximum() && !maximum().trim())) throw new Error('비교 값을 입력하세요.');
+      if (!minimum().trim() || (hasMaximum() && !maximum().trim())) throw new Error(t('workbookRuleValueMissing'));
       validation = { type: type() as 'whole' | 'decimal', operator: operator(), minimum: Number(minimum()), allowBlank: allowBlank() };
       if (hasMaximum()) validation.maximum = Number(maximum());
     }
     await props.actions.write({ type: 'set_data_validation', ...target, validation });
-    setNotice('규칙을 저장했습니다.');
+    setNotice(t('workbookRuleSaved'));
   });
 
   return <>
-    <button type="button" class={quietButtonClass} disabled={props.disabled} onClick={open}>데이터 유효성</button>
+    <button type="button" class={quietButtonClass} disabled={props.disabled} onClick={open}>{t('workbookDataValidation')}</button>
     <dialog ref={dialog} aria-labelledby="workbook-validation-title" onCancel={event => { if (busy()) event.preventDefault(); }}
       class="m-auto max-h-[85dvh] w-[min(32rem,calc(100vw-1.5rem))] overflow-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl backdrop:bg-slate-900/30 sm:p-6">
       <form class="grid gap-3" onSubmit={event => { event.preventDefault(); void write(false); }}>
-        <h2 id="workbook-validation-title" class="text-lg font-semibold">데이터 유효성 규칙</h2>
+        <h2 id="workbook-validation-title" class="text-lg font-semibold">{t('workbookDataValidationRules')}</h2>
         <fieldset class="grid gap-3" disabled={busy()}>
           <div class="grid gap-3 sm:grid-cols-2">
-            <label class="grid gap-1 text-sm">워크시트
+            <label class="grid gap-1 text-sm">{t('workbookRuleWorksheet')}
               <select class={field} value={sheet()} onChange={event => setSheet(event.currentTarget.value)}>
                 <For each={sheets()}>{name => <option value={name}>{name}</option>}</For>
               </select>
             </label>
-            <label class="grid gap-1 text-sm">범위
+            <label class="grid gap-1 text-sm">{t('workbookRuleRange')}
               <input autofocus required class={field} placeholder="A1:A5" value={range()} onInput={event => setRange(event.currentTarget.value)}/>
             </label>
           </div>
-          <button type="button" class={buttonClass} onClick={() => void read()}>현재 규칙 불러오기</button>
-          <label class="grid gap-1 text-sm">규칙 종류
+          <button type="button" class={buttonClass} onClick={() => void read()}>{t('loadWorkbookRule')}</button>
+          <label class="grid gap-1 text-sm">{t('workbookRuleType')}
             <select class={field} value={type()} onChange={event => {
               const value = event.currentTarget.value;
               if (value === 'list' || value === 'whole' || value === 'decimal') setType(value);
             }}>
-              <option value="list">드롭다운 목록</option>
-              <option value="whole">정수</option>
-              <option value="decimal">숫자</option>
+              <option value="list">{t('workbookRuleList')}</option>
+              <option value="whole">{t('workbookRuleInteger')}</option>
+              <option value="decimal">{t('workbookRuleDecimal')}</option>
             </select>
           </label>
           <Show when={type() === 'list'} fallback={<>
-            <label class="grid gap-1 text-sm">비교 조건
+            <label class="grid gap-1 text-sm">{t('workbookRuleComparison')}
               <select class={field} value={operator()} onChange={event => setOperator(event.currentTarget.value)}>
-                <For each={operators}>{([value, label]) => <option value={value}>{label}</option>}</For>
+                <For each={operators}>{([value, label]) => <option value={value}>{t(label)}</option>}</For>
               </select>
             </label>
             <div class="grid gap-3 sm:grid-cols-2">
-              <label class="grid gap-1 text-sm">{hasMaximum() ? '최솟값' : '비교 값'}
+              <label class="grid gap-1 text-sm">{hasMaximum() ? t('workbookRuleMinimum') : t('workbookRuleValue')}
                 <input type="number" step="any" class={field} value={minimum()} onInput={event => setMinimum(event.currentTarget.value)} />
               </label>
-              <Show when={hasMaximum()}><label class="grid gap-1 text-sm">최댓값
+              <Show when={hasMaximum()}><label class="grid gap-1 text-sm">{t('workbookRuleMaximum')}
                 <input type="number" step="any" class={field} value={maximum()} onInput={event => setMaximum(event.currentTarget.value)} />
               </label></Show>
             </div>
           </>}>
-            <label class="grid gap-1 text-sm">목록 값
-              <textarea class={field} rows={3} placeholder="한 줄에 하나씩 입력" value={options()} onInput={event => setOptions(event.currentTarget.value)}/>
+            <label class="grid gap-1 text-sm">{t('workbookRuleOptions')}
+              <textarea class={field} rows={3} placeholder={t('workbookRuleOptionsHint')} value={options()} onInput={event => setOptions(event.currentTarget.value)}/>
             </label>
           </Show>
           <label class="flex min-h-10 items-center gap-2 text-sm">
-            <input type="checkbox" checked={allowBlank()} onChange={event => setAllowBlank(event.currentTarget.checked)} /> 빈 셀 허용
+            <input type="checkbox" checked={allowBlank()} onChange={event => setAllowBlank(event.currentTarget.checked)} /> {t('workbookRuleAllowBlank')}
           </label>
         </fieldset>
         <Show when={error()}>{text => <p role="alert" class="text-sm text-red-700">{text()}</p>}</Show>
         <Show when={notice()}>{text => <p role="status" class="text-sm text-slate-700">{text()}</p>}</Show>
         <div class="flex flex-wrap justify-end gap-2">
-          <button type="button" class={quietButtonClass} disabled={busy()} onClick={() => dialog.close()}>닫기</button>
-          <button type="button" class={buttonClass} disabled={busy()} onClick={() => void write(true)}>규칙 삭제</button>
-          <button type="submit" class={buttonClass} disabled={busy()}>{busy() ? '처리 중' : '규칙 저장'}</button>
+          <button type="button" class={quietButtonClass} disabled={busy()} onClick={() => dialog.close()}>{t('workbookRuleClose')}</button>
+          <button type="button" class={buttonClass} disabled={busy()} onClick={() => void write(true)}>{t('workbookRuleDelete')}</button>
+          <button type="submit" class={buttonClass} disabled={busy()}>{busy() ? t('workbookRuleBusy') : t('workbookRuleSave')}</button>
         </div>
       </form>
     </dialog>
