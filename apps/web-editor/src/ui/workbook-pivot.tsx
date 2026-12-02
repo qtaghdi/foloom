@@ -1,0 +1,118 @@
+import { For, Show, createSignal } from 'solid-js';
+import type { CreatePivotOperation, WorkbookRange } from '../contracts';
+import { t } from '../i18n';
+import { buttonClass, quietButtonClass } from './editor-chrome';
+import { ruleField, ruleProblem } from './workbook-rule-fields';
+
+export interface PivotActions {
+  target(): { sheets: string[]; sheet: string; range: string };
+  read(sheet: string, range: string): Promise<WorkbookRange>;
+  create(operation: CreatePivotOperation): Promise<void>;
+}
+
+export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean }) {
+  let dialog!: HTMLDialogElement;
+  const [sheets, setSheets] = createSignal<string[]>([]);
+  const [sheet, setSheet] = createSignal('');
+  const [range, setRange] = createSignal('');
+  const [outputSheet, setOutputSheet] = createSignal('');
+  const [fields, setFields] = createSignal<string[]>([]);
+  const [rows, setRows] = createSignal(1);
+  const [columns, setColumns] = createSignal(2);
+  const [values, setValues] = createSignal(3);
+  const [filter, setFilter] = createSignal(0);
+  const [aggregate, setAggregate] = createSignal<'sum' | 'count'>('sum');
+  const [busy, setBusy] = createSignal(false);
+  const [saved, setSaved] = createSignal(false);
+  const [error, setError] = createSignal('');
+
+  const open = () => {
+    const selection = props.actions.target();
+    setSheets(selection.sheets);
+    setSheet(selection.sheet);
+    setOutputSheet(selection.sheets.find(name => name !== selection.sheet) ?? '');
+    setRange(selection.range);
+    setFields([]);
+    setRows(1); setColumns(2); setValues(3); setFilter(0); setAggregate('sum');
+    setSaved(false);
+    setError('');
+    dialog.showModal();
+  };
+
+  const run = async (action: () => Promise<void>) => {
+    if (busy() || saved()) return;
+    setBusy(true);
+    setError('');
+    try { await action(); }
+    catch (cause) { setError(ruleProblem(cause)); }
+    finally { setBusy(false); }
+  };
+
+  const read = () => run(async () => {
+    setFields([]);
+    const source = await props.actions.read(sheet(), range().trim());
+    const headers = source.rows[0]?.map(cell => cell.value || cell.address) ?? [];
+    if (headers.length < 3) throw new Error(t('workbookPivotSource'));
+    setFields(headers);
+  });
+
+  const fieldSelect = (label: string, value: () => number, update: (field: number) => void, optional = false) =>
+    <label class="grid gap-1 text-sm">{label}
+      <select class={ruleField} value={value()} onChange={event => update(Number(event.currentTarget.value))}>
+        <Show when={optional}><option value="0">{t('workbookPivotNoFilter')}</option></Show>
+        <For each={fields()}>{(name, i) => <option value={i() + 1}>{name}</option>}</For>
+      </select>
+    </label>;
+
+  const create = () => run(async () => {
+    await props.actions.create({ type: 'create_pivot', sheet: sheet(), range: range().trim(), pivot: {
+      outputSheet: outputSheet(), rows: rows(), columns: columns(), values: values(), filter: filter(), aggregate: aggregate(),
+    } });
+    setSaved(true);
+  });
+
+  return <>
+    <button type="button" class={quietButtonClass} disabled={props.disabled} onClick={open}>{t('workbookPivotCreate')}</button>
+    <dialog ref={dialog} aria-labelledby="workbook-pivot-title" onCancel={event => { if (busy()) event.preventDefault(); }}
+      class="m-auto max-h-[85dvh] w-[min(32rem,calc(100vw-1.5rem))] overflow-auto rounded-lg border border-slate-200 bg-white p-4 shadow-xl backdrop:bg-slate-900/30 sm:p-6">
+      <form class="grid gap-3" onSubmit={event => { event.preventDefault(); void create(); }}>
+        <h2 id="workbook-pivot-title" class="text-lg font-semibold">{t('workbookPivotCreate')}</h2>
+        <p class="text-sm text-slate-700">{t('workbookPivotHelp')}</p>
+        <fieldset class="grid gap-3 sm:grid-cols-2" disabled={busy() || saved()}>
+          <label class="grid gap-1 text-sm">{t('workbookRuleWorksheet')}
+            <select class={ruleField} value={sheet()} onChange={event => { setSheet(event.currentTarget.value); setFields([]); setOutputSheet(sheets().find(name => name !== sheet()) ?? ''); }}>
+              <For each={sheets()}>{name => <option value={name}>{name}</option>}</For>
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm">{t('workbookRuleRange')}
+            <input autofocus required class={ruleField} value={range()} onInput={event => { setRange(event.currentTarget.value); setFields([]); }}/>
+          </label>
+          <button type="button" class={buttonClass} onClick={() => void read()}>{t('workbookPivotLoad')}</button>
+          <label class="grid gap-1 text-sm">{t('workbookPivotOutput')}
+            <select class={ruleField} value={outputSheet()} onChange={event => setOutputSheet(event.currentTarget.value)}>
+              <For each={sheets().filter(name => name !== sheet())}>{name => <option value={name}>{name}</option>}</For>
+            </select>
+          </label>
+          <Show when={fields().length > 0}>
+            {fieldSelect(t('workbookPivotRows'), rows, setRows)}
+            {fieldSelect(t('workbookPivotColumns'), columns, setColumns)}
+            {fieldSelect(t('workbookPivotValues'), values, setValues)}
+            {fieldSelect(t('workbookPivotFilter'), filter, setFilter, true)}
+            <label class="grid gap-1 text-sm">{t('workbookPivotAggregate')}
+              <select class={ruleField} value={aggregate()} onChange={event => setAggregate(event.currentTarget.value === 'count' ? 'count' : 'sum')}>
+                <option value="sum">{t('workbookPivotSum')}</option>
+                <option value="count">{t('workbookPivotCount')}</option>
+              </select>
+            </label>
+          </Show>
+        </fieldset>
+        <Show when={error()}>{message => <p role="alert" class="text-sm text-red-700">{message()}</p>}</Show>
+        <Show when={saved()}><p role="status" class="text-sm">{t('workbookPivotSaved')}</p></Show>
+        <div class="flex flex-wrap justify-end gap-2">
+          <button type="button" class={quietButtonClass} disabled={busy()} onClick={() => dialog.close()}>{t('workbookRuleClose')}</button>
+          <button type="submit" class={buttonClass} disabled={busy() || saved() || !outputSheet() || !fields().length}>{t('workbookPivotCreate')}</button>
+        </div>
+      </form>
+    </dialog>
+  </>;
+}

@@ -170,6 +170,19 @@ Power Query, 콘텐츠 타입으로 선언한 데이터 모델입니다. 쓰기 
 [Power Query Custom XML 명세](https://learn.microsoft.com/en-us/openspecs/office_file_formats/ms-qdeff/41c5ab1e-6fcc-4355-9543-3125b01bed19)와
 [Excel 데이터 모델 part 명세](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/2e8ec4ac-000c-46e0-a1a7-8f7cb5b4e862)를 참고했습니다.
 
+### XLSX 로컬 피벗
+
+**피벗 만들기**에서 저장된 원본 범위의 머리글을 불러옵니다. 행·열·값과
+선택 필터를 정하고 비어 있는 별도 워크시트에 합계 또는 개수 보고서를
+작성합니다. 새 파일에는 현재 표시값과 표준 XLSX 피벗·캐시 정의가 함께
+저장됩니다. 이미 피벗이나 캐시가 있는 파일은 그대로 보존합니다. 원본
+값을 바꾼 뒤 새로 고침은 호환 스프레드시트 앱에서 수행합니다.
+
+MCP의 독립 `create_pivot` 작업은 `sheet`, `range`, 그리고
+`pivot: {outputSheet, rows, columns, values, filter, aggregate}`를 사용합니다.
+각 필드 번호는 원본 범위 안에서 1부터 시작합니다. `filter`는 생략할 수 있고
+`aggregate`는 `sum` 또는 `count`입니다.
+
 ## 변환 정책
 
 기존 PPT 가져오기는 [로컬 명령줄](ppt-import.md)에서 제공합니다. 다른 변환은 표의 인수 기준을 따릅니다. 각 방향마다 원본, 대상,

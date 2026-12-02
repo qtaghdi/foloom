@@ -192,6 +192,8 @@ export interface EditableConditionalRule extends ConditionalRule {
 export type ConditionalOperation =
   | { type: 'set_conditional_format'; sheet: string; range: string; rulePriority?: number; conditional: ConditionalRule }
   | { type: 'delete_conditional_format'; sheet: string; range: string; rulePriority: number };
+export type CreatePivotOperation = { type: 'create_pivot'; sheet: string; range: string;
+  pivot: { outputSheet: string; rows: number; columns: number; values: number; filter: number; aggregate: 'sum' | 'count' } };
 export type AddWorkbookImageOperation = { type: 'add_image'; sheet: string; cell: string; imageBase64: string };
 export interface TableFilter {
   column: number;
@@ -220,6 +222,7 @@ export type WorkbookOperation =
   | RuleOperation
   | CreateTableOperation
   | AddWorkbookImageOperation
+  | CreatePivotOperation
   | TableFilterOperation
   | TableManagementOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })

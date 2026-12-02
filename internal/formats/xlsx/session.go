@@ -188,7 +188,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		if isWorksheetOperation(op.Type) && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("worksheet changes require their own operation request")
 		}
-		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isTableFilterOperation(op.Type) || isTableManagementOperation(op.Type)) && len(operations) != 1 {
+		if (isValidationOperation(op.Type) || isConditionalOperation(op.Type) || op.Type == "create_table" || op.Type == "add_image" || isTableFilterOperation(op.Type) || isTableManagementOperation(op.Type) || op.Type == "create_pivot") && len(operations) != 1 {
 			return Snapshot{}, fmt.Errorf("rule, table and image insertion changes require their own operation request")
 		}
 		if err := s.validateOperation(op); err != nil {
@@ -222,9 +222,16 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	management := isTableManagementOperation(operations[0].Type)
 	tableChange := tableCreation || filterChange || management
 	imageChange := operations[0].Type == "add_image"
-	packageChange := ruleChange || tableChange || imageChange
+	pivotChange := operations[0].Type == "create_pivot"
+	packageChange := ruleChange || tableChange || imageChange || pivotChange
 	validationDisplay := s.validationDisplay
 	workingBytes := previous
+	if pivotChange {
+		workingBytes, err = s.createNativePivot(previous, operations[0])
+		if err != nil {
+			return Snapshot{}, err
+		}
+	}
 	if imageChange {
 		workingBytes, err = addPictureToWorkbook(previous, operations[0])
 		if err != nil {
@@ -383,7 +390,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	var structuralDimensions map[string]SheetDimensions
-	if worksheetChange || containsStructuralOperation(operations) {
+	if worksheetChange || pivotChange || containsStructuralOperation(operations) {
 		var dimensionsErr error
 		structuralDimensions, dimensionsErr = inspectSheetDimensions(s.file)
 		if dimensionsErr != nil {
@@ -474,7 +481,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 		if packageChange {
 			state := "rules"
-			if tableChange {
+			if tableChange || pivotChange {
 				state = "tables"
 			} else if imageChange {
 				state = "objects"

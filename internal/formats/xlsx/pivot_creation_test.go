@@ -1,0 +1,84 @@
+package xlsx
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/xuri/excelize/v2"
+)
+
+func TestNativePivotCreatesValuesAndProtectsOtherParts(t *testing.T) {
+	for _, aggregate := range []string{"sum", "count"} {
+		t.Run(aggregate, func(t *testing.T) {
+			book := excelize.NewFile()
+			defer book.Close()
+			if _, err := book.NewSheet("Summary"); err != nil {
+				t.Fatal(err)
+			}
+			for row, values := range [][]any{
+				{"Team", "Region", "Units", "Quarter"},
+				{"A", "North", 12, "Q1"}, {"A", "South", 15, "Q2"},
+				{"B", "North", 5, "Q1"}, {"B", "South", 17, "Q2"},
+			} {
+				address, _ := excelize.CoordinatesToCellName(1, row+1)
+				if err := book.SetSheetRow("Sheet1", address, &values); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file := filepath.Join(t.TempDir(), "Pivot exercise.xlsx")
+			if err := book.SaveAs(file); err != nil {
+				t.Fatal(err)
+			}
+			initial, _ := os.ReadFile(file)
+			session, err := Open(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer session.Close()
+			pivot := &PivotSpec{OutputSheet: "Summary", Rows: 1, Columns: 2, Values: 3, Filter: 4, Aggregate: aggregate}
+			operation := Operation{Type: "create_pivot", Sheet: "Sheet1", Range: "A1:D5", Pivot: pivot}
+			snapshot, err := session.Apply(session.Snapshot().Revision, "human", []Operation{operation})
+			if err != nil {
+				t.Fatal(err)
+			}
+			native, _ := os.ReadFile(file)
+			assertOtherPartsEqual(t, initial, native, "[Content_Types].xml", pivotWorkbookPath, pivotWorkbookRels,
+				"xl/worksheets/sheet2.xml", "xl/worksheets/_rels/sheet2.xml.rels", pivotDefinitionPath, pivotDefinitionRels, pivotTablePath)
+			parts, _, _, err := conditionalPackageParts(native, "Summary")
+			if err != nil {
+				t.Fatal(err)
+			}
+			definition, err := readWorksheetForValidation(parts[pivotTablePath])
+			if err != nil || !strings.Contains(string(definition), `subtotal="`+aggregate+`"`) ||
+				!strings.Contains(string(definition), "<pageFields") {
+				t.Fatal("missing native aggregation/filter", string(definition), err)
+			}
+			grid, err := session.ReadRange("Summary", "A1:D7")
+			expected := "49"
+			if aggregate == "count" {
+				expected = "4"
+			}
+			if err != nil || grid.Rows[0][0].Value != "Quarter" || grid.Rows[3][1].Value != "North" ||
+				grid.Rows[6][3].Value != expected {
+				t.Fatal("report was not populated", grid, err)
+			}
+			if _, err := session.Apply(snapshot.Revision, "ai", []Operation{operation}); err == nil {
+				t.Fatal("existing pivot should be protected")
+			}
+			disk, _ := os.ReadFile(file)
+			if !bytes.Equal(disk, native) || session.Snapshot().Revision != snapshot.Revision {
+				t.Fatal("rejected request changed workbook")
+			}
+			if _, err := session.RestoreHistory(snapshot.Revision, "human", "undo"); err != nil {
+				t.Fatal(err)
+			}
+			disk, _ = os.ReadFile(file)
+			if !bytes.Equal(disk, initial) {
+				t.Fatal("undo did not restore original")
+			}
+		})
+	}
+}

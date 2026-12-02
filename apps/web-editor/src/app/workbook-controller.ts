@@ -17,6 +17,7 @@ import type {
   RuleOperation,
   AddWorkbookImageOperation,
   CreateTableOperation,
+  CreatePivotOperation,
   TableFilterOperation,
   TableManagementOperation,
 } from '../contracts';
@@ -149,7 +150,7 @@ export class WorkbookController {
     return data;
   }
 
-  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | TableManagementOperation | AddWorkbookImageOperation): Promise<void> {
+  async writeWorkbookFeature(operation: RuleOperation | CreateTableOperation | TableFilterOperation | TableManagementOperation | AddWorkbookImageOperation | CreatePivotOperation): Promise<void> {
     if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
       this.fileActionBusy || !this.snapshot || !this.engine) throw new Error(source('finishRuleWork'));
     await this.engine.finishEditing?.();
@@ -165,7 +166,7 @@ export class WorkbookController {
     try {
       const result = await this.client.applyOperations(this.revision, [operation]);
       accepted = true;
-      if (!await this.refreshWorksheetPreview(result.workbook, operation.type === 'add_image' ? operation.sheet : undefined)) throw new Error(source('ruleSaveRefreshFailed'));
+      if (!await this.refreshWorksheetPreview(result.workbook, operation.type === 'add_image' ? operation.sheet : operation.type === 'create_pivot' ? operation.pivot.outputSheet : undefined)) throw new Error(source('ruleSaveRefreshFailed'));
       this.view.showRevision('Saved', this.revision, 'success');
     } catch (error) {
       if (!accepted && error instanceof WorkbookRequestError && error.status === 400) {
