@@ -63,6 +63,16 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 날짜 필드 #95](https://github.com/qtaghdi/foloom/issues/95) | Chrome 390px에서 점으로 구분한 날짜 필드를 추가하고 기존 월/일/년 필드를 같은 서식으로 갱신했습니다. MCP에서 알 수 없는 형식을 거부했고 파일은 바뀌지 않았습니다. Writer는 별도 DOCX에 두 필드를 복합 구조로 다시 저장했고 날짜 표시를 유지했습니다. Foloom의 표시 갱신은 지원하는 단순 구조에 적용합니다. |
 | [DOCX Word 도형 그룹 #298](https://github.com/qtaghdi/foloom/issues/298) | Chrome 390px과 MCP에서 중첩 도형·텍스트·앵커 정보를 읽었습니다. 주변 문장만 수정하면 원본 DrawingML과 VML은 바뀌지 않고 그룹 편집 요청을 거부합니다. Writer 재저장은 그룹·문구·감싸기·테마 참조를 유지했고 좌표, 식별자와 대체 표현 일부를 재작성했습니다. |
 
+## 통합 후보의 편집과 조판
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX Writer 조판 #90](https://github.com/qtaghdi/foloom/issues/90) | Chrome 390px의 인쇄 도구와 `print-docx`로 혼합 Letter 문서를 출력했습니다. PDF는 612×792pt와 792×612pt 두 쪽으로 나뉘고, 공통 머리글과 `1 / 2`, `2 / 2` 바닥글을 표시했습니다. 리비전·원본과 별도 출력, 잘못된 입력 및 외부 필드 거절을 확인했습니다. |
+| [DOCX Writer 복합 날짜 필드 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer가 다시 저장한 두 필드 중 선택한 값을 Chrome과 MCP로 갱신했습니다. OOXML 필드 명령과 서식 및 다른 패키지 부분은 같았습니다. Writer가 사본을 다시 저장했고 Foloom에서 열었습니다. 잠금과 다른 코드는 쓰기를 지원하지 않습니다. |
+| [DOCX 선·사각형·텍스트 상자 #298](https://github.com/qtaghdi/foloom/issues/298) | Chrome 390px에서 기본 인라인 선을 120×36pt에서 162×48pt로 바꾸고 삭제했습니다. 실행 취소는 두 단계에서 각각 이전 DOCX 바이트를 복원했습니다. 지원 부동 선·사각형을 오른쪽으로 22pt, 아래로 14pt 옮긴 뒤 Writer PDF에서 실제 위치를 비교했습니다. Writer 재저장 시 사각형 위치는 유지됐고 선은 세로 0.05pt를 정규화했습니다. Writer가 작성한 다른 대체 표현과 도형 그룹은 읽기 전용으로 보존합니다. |
+| [PPTX 자리 표시자와 레이아웃 #373](https://github.com/qtaghdi/foloom/issues/373) | Chrome 390px·1024px와 MCP에서 생성·편집·실행 취소를 확인했습니다. 호환되는 레이아웃으로 바꾼 장은 관계만 변경됐으며, Impress에서 공통 제목 위치·노트는 유지되고 상속 본문 위치는 108pt 오른쪽, 90pt 아래로 이동했습니다. Impress가 저장 시 중복 인덱스로 정규화한 파일에는 추가 레이아웃 전환을 제공하지 않습니다. |
+| [XLSX 그리드 X-10 #343](https://github.com/qtaghdi/foloom/issues/343) | macOS 26.7.3과 Chrome 158.0.8127.89, 패키지 `3c3c726bc844`에서 1280×900·1024×768·390×844로 검사했습니다. 키보드 입력, 시스템 클립보드 붙여넣기, 이력, 접근성 초점, 저장 상태와 사본 재열기를 확인했습니다. 390px는 브라우저 터치와 동작 감소를 사용했습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
