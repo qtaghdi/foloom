@@ -194,19 +194,63 @@ func (p *basicProcess) appendStep(data *processPatch, text string) ([]string, er
 	return []string{arrow, display}, nil
 }
 
-func (p *basicProcess) resizeDrawing(count, shapeCount int, newIDs []string, label string) ([]byte, error) {
-	raw := p.drawing.source
-	draw := processPatch{raw: raw}
+type processReflow struct {
+	origin, advance, scale float64
+}
+
+func (p *basicProcess) reflow(count int) processReflow {
 	origin := float64(p.shapes[0].geometry.x)
 	advance := float64(p.shapes[len(p.shapes)-1].geometry.x-p.shapes[0].geometry.x) / float64(len(p.steps)-1)
 	width := float64(p.shapes[0].geometry.width)
 	scale := (advance*float64(len(p.steps)-1) + width) / (advance*float64(count-1) + width)
+	return processReflow{origin, advance, scale}
+}
+
+func (r processReflow) transform(part processTransform, slotDelta int) processTransform {
+	part.x = int(math.Round(r.origin + (float64(part.x)-r.origin+r.advance*float64(slotDelta))*r.scale))
+	part.width = int(math.Round(float64(part.width) * r.scale))
+	return part
+}
+
+func (p *basicProcess) processBoxFits(outer, inner processTransform) bool {
+	return outer.x >= 0 && outer.y >= 0 && outer.width > 0 && outer.height > 0 &&
+		outer.x+outer.width <= p.frameWidth && outer.y+outer.height <= p.frameHeight &&
+		inner.x >= 0 && inner.y >= 0 && inner.width > 0 && inner.height > 0 &&
+		inner.x+inner.width <= p.frameWidth && inner.y+inner.height <= p.frameHeight &&
+		inner.x >= outer.x-1 && inner.y >= outer.y-1 &&
+		inner.x+inner.width <= outer.x+outer.width+1 && inner.y+inner.height <= outer.y+outer.height+1
+}
+
+func (p *basicProcess) canResize(count int) bool {
+	if count < minProcessSteps || count > maxProcessSteps || (count != len(p.steps)-1 && count != len(p.steps)+1) {
+		return false
+	}
+	reflow := p.reflow(count)
+	shapes := make([]processShape, 0, 2*count-1)
+	for index := 0; index < 2*count-1; index++ {
+		source, slotDelta := index, 0
+		if index >= len(p.shapes) {
+			source, slotDelta = index-2, 1
+		}
+		shape := p.shapes[source]
+		shape.geometry, shape.text = reflow.transform(shape.geometry, slotDelta), reflow.transform(shape.text, slotDelta)
+		if !p.processBoxFits(shape.geometry, shape.text) {
+			return false
+		}
+		shapes = append(shapes, shape)
+	}
+	return regularProcessDrawing(shapes)
+}
+
+func (p *basicProcess) resizeDrawing(count, shapeCount int, newIDs []string, label string) ([]byte, error) {
+	raw := p.drawing.source
+	draw := processPatch{raw: raw}
+	reflow := p.reflow(count)
 	geometry := func(patch *processPatch, shape processShape, slotDelta int) {
-		for _, part := range []processTransform{shape.geometry, shape.text} {
-			x := int(math.Round(origin + (float64(part.x)-origin+advance*float64(slotDelta))*scale))
-			cx := int(math.Round(float64(part.width) * scale))
-			patch.attrs(part.offset, map[string]string{"x": strconv.Itoa(x)})
-			patch.attrs(part.extent, map[string]string{"cx": strconv.Itoa(cx)})
+		for _, old := range []processTransform{shape.geometry, shape.text} {
+			part := reflow.transform(old, slotDelta)
+			patch.attrs(part.offset, map[string]string{"x": strconv.Itoa(part.x)})
+			patch.attrs(part.extent, map[string]string{"cx": strconv.Itoa(part.width)})
 		}
 	}
 	for i, shape := range p.shapes {

@@ -23,6 +23,7 @@ type basicProcess struct {
 	doc, presentationRoot      string
 	steps                      []processStep
 	shapes                     []processShape
+	frameWidth, frameHeight    int
 }
 
 type processStep struct {
@@ -38,15 +39,24 @@ type processEdge struct {
 func modelID(n *node) string { return attribute(n, "", "modelId") }
 
 func (model *localSmartArt) process() *basicProcess {
+	return model.processWithLabels(nil)
+}
+
+func (model *localSmartArt) processWithLabels(labels map[int]smartArtTextEdit) *basicProcess {
 	if model == nil {
 		return nil
 	}
-	points, connections := childNS(model.data, diagramNS, "ptLst"), childNS(model.data, diagramNS, "cxnLst")
-	if points == nil || connections == nil || bytes.Contains(model.data.source, []byte("<!--")) ||
+	points, connections := uniqueChildNS(model.data, diagramNS, "ptLst"), uniqueChildNS(model.data, diagramNS, "cxnLst")
+	if points == nil || connections == nil || !onlyNamespaceAttributes(points) || !onlyNamespaceAttributes(connections) || bytes.Contains(model.data.source, []byte("<!--")) ||
 		bytes.Contains(model.drawing.source, []byte("<!--")) {
 		return nil
 	}
-	labels := model.textEdits()
+	if len(points.children) > 6*maxProcessSteps || len(connections.children) > 7*maxProcessSteps-3 {
+		return nil
+	}
+	if labels == nil {
+		labels = model.textEdits()
+	}
 	count := len(labels)
 	if count < minProcessSteps || count > maxProcessSteps ||
 		len(points.children) != 6*count || len(connections.children) != 7*count-3 {
@@ -59,6 +69,9 @@ func (model *localSmartArt) process() *basicProcess {
 		if n.name.Space != diagramNS || n.name.Local != "pt" || !bindingUUID.MatchString(id) || used[strings.ToUpper(id)] {
 			return nil
 		}
+		if attribute(n, "", "type") != "doc" && !supportedProcessXML(n) {
+			return nil
+		}
 		used[strings.ToUpper(id)], pointMap[id] = true, n
 	}
 	actual := map[processEdge]*node{}
@@ -68,7 +81,7 @@ func (model *localSmartArt) process() *basicProcess {
 		order, err := strconv.Atoi(attribute(n, "", "srcOrd"))
 		if n.name.Space != diagramNS || n.name.Local != "cxn" || !bindingUUID.MatchString(id) || used[strings.ToUpper(id)] ||
 			pointMap[src] == nil || pointMap[dst] == nil || err != nil || order < 0 || order > 2*maxProcessSteps ||
-			attribute(n, "", "destOrd") != "0" || len(n.children) != 0 || strings.TrimSpace(n.text.String()) != "" {
+			attribute(n, "", "destOrd") != "0" || !supportedProcessXML(n) {
 			return nil
 		}
 		used[strings.ToUpper(id)] = true
@@ -76,6 +89,9 @@ func (model *localSmartArt) process() *basicProcess {
 			kind = "parOf"
 		}
 		if kind == "parOf" {
+			if attribute(n, "", "presId") != "" {
+				return nil
+			}
 			if attribute(pointMap[src], "", "type") != "doc" || (p.doc != "" && p.doc != src) || order >= count ||
 				p.steps[order].logical != nil {
 				return nil
@@ -92,7 +108,7 @@ func (model *localSmartArt) process() *basicProcess {
 				return nil
 			}
 			p.steps[order] = processStep{logical: pointMap[dst], parent: parent, sibling: sibling, label: labels[order+1]}
-		} else if attribute(n, "", "presId") != smartArtProcessLayout {
+		} else if attribute(n, "", "presId") != smartArtProcessLayout || attribute(n, "", "parTransId") != "" || attribute(n, "", "sibTransId") != "" {
 			return nil
 		}
 		edge := processEdge{kind, src, dst, order}
@@ -156,7 +172,7 @@ func (model *localSmartArt) process() *basicProcess {
 			return nil
 		}
 	}
-	if !safeProcessParts(points, connections, model.drawing) || !p.matchProcessDrawing() {
+	if !p.matchProcessDrawing() {
 		return nil
 	}
 	return p
@@ -180,28 +196,6 @@ func diagramPointText(n *node) string {
 		}
 	})
 	return value.String()
-}
-
-func safeProcessParts(roots ...*node) bool {
-	for _, root := range roots {
-		safe := true
-		walkSmartArtNodes(root, func(n *node) {
-			// These parts must be self-contained. Cloning an external shape or
-			// an embedded asset would need its own relationship ownership check.
-			for _, a := range n.attrs {
-				if a.Name.Space == officeRelNS {
-					safe = false
-				}
-			}
-			if (n.name.Space != diagramNS && n.name.Space != drawingNS && n.name.Space != smartArtDrawingNS) || n.name.Local == "extLst" {
-				safe = false
-			}
-		})
-		if !safe {
-			return false
-		}
-	}
-	return true
 }
 
 type processTransform struct {
@@ -239,14 +233,14 @@ func (p *basicProcess) matchProcessDrawing() bool {
 	frameSize := uniqueChildNS(p.frame, drawingWordNS, "extent")
 	w := previewNumber(attribute(frameSize, "", "cx"), 1, maxImageExtent)
 	h := previewNumber(attribute(frameSize, "", "cy"), 1, maxImageExtent)
-	if group == nil || w == nil || h == nil || len(group.children) != 2*len(p.steps)+1 {
+	if group == nil || len(p.drawing.children) != 1 || w == nil || h == nil || len(group.children) != 2*len(p.steps)+1 {
 		return false
 	}
 	if childNS(group, smartArtDrawingNS, "nvGrpSpPr") != group.children[0] ||
 		childNS(group, smartArtDrawingNS, "grpSpPr") != group.children[1] || len(group.children[1].children) != 0 {
 		return false
 	}
-	p.group = group
+	p.group, p.frameWidth, p.frameHeight = group, *w, *h
 	for i, n := range group.children[2:] {
 		step := p.steps[i/2]
 		id, form := modelID(step.display), "roundRect"
@@ -256,15 +250,14 @@ func (p *basicProcess) matchProcessDrawing() bool {
 		props := uniqueChildNS(n, smartArtDrawingNS, "spPr")
 		shape := uniqueChildNS(props, drawingNS, "prstGeom")
 		properties := childNS(childNS(n, smartArtDrawingNS, "nvSpPr"), smartArtDrawingNS, "cNvPr")
-		if n.name.Space != smartArtDrawingNS || n.name.Local != "sp" || modelID(n) != id ||
+		if n.name.Space != smartArtDrawingNS || n.name.Local != "sp" || modelID(n) != id || !supportedProcessXML(n) ||
 			attribute(shape, "", "prst") != form ||
 			!emptyDrawingProperties(properties, map[string]string{"id": "0", "name": ""}) {
 			return false
 		}
 		outer, ok1 := processPosition(uniqueChildNS(props, drawingNS, "xfrm"))
 		inner, ok2 := processPosition(uniqueChildNS(n, smartArtDrawingNS, "txXfrm"))
-		if !ok1 || !ok2 || outer.x+outer.width > *w || outer.y+outer.height > *h ||
-			inner.x+inner.width > *w || inner.y+inner.height > *h {
+		if !ok1 || !ok2 || !p.processBoxFits(outer, inner) {
 			return false
 		}
 		if i%2 == 1 && diagramPointText(n) != "" {
@@ -272,12 +265,16 @@ func (p *basicProcess) matchProcessDrawing() bool {
 		}
 		p.shapes = append(p.shapes, processShape{n, outer, inner})
 	}
-	advance := (p.shapes[len(p.shapes)-1].geometry.x - p.shapes[0].geometry.x) / (len(p.steps) - 1)
-	if advance <= p.shapes[0].geometry.width {
+	return regularProcessDrawing(p.shapes)
+}
+
+func regularProcessDrawing(shapes []processShape) bool {
+	advance := (shapes[len(shapes)-1].geometry.x - shapes[0].geometry.x) / (len(shapes) / 2)
+	if advance <= shapes[0].geometry.width {
 		return false
 	}
-	for i, shape := range p.shapes {
-		first := p.shapes[i%2]
+	for i, shape := range shapes {
+		first := shapes[i%2]
 		for j, own := range []processTransform{shape.geometry, shape.text} {
 			ref := []processTransform{first.geometry, first.text}[j]
 			offset := own.x - ref.x - (i/2)*advance
@@ -301,11 +298,11 @@ func (p *documentPackage) updateSmartArtStructure(t target, edit *SmartArtStruct
 	}
 	switch edit.Action {
 	case "append":
-		if len(process.steps) == maxProcessSteps || !validProcessAppendLabel(edit.Label) {
+		if !process.canResize(len(process.steps)+1) || !validProcessAppendLabel(edit.Label) {
 			return fmt.Errorf("DOCX Basic Process appends a plain label of up to 48 bytes")
 		}
 	case "delete_last":
-		if len(process.steps) == minProcessSteps || edit.Label != "" {
+		if !process.canResize(len(process.steps)-1) || edit.Label != "" {
 			return fmt.Errorf("DOCX Basic Process requires at least two steps")
 		}
 	default:

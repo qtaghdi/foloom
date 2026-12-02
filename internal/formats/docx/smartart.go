@@ -300,13 +300,17 @@ func (p *documentPackage) projectSmartArt(blocks []Block, targets map[string]tar
 				// capabilities are per placement and must not alter that cache.
 				copy := *preview
 				model := p.localBasicProcess(targets[run.ID])
-				for item := range model.textEdits() {
+				labels := model.textEdits()
+				for item := range labels {
 					copy.EditableItems = append(copy.EditableItems, item)
 				}
 				sort.Ints(copy.EditableItems)
-				if process := model.process(); process != nil {
+				if process := model.processWithLabels(labels); process != nil {
 					count := len(process.steps)
-					copy.ProcessEdit = &SmartArtProcessPreview{Append: count < maxProcessSteps, DeleteLast: count > minProcessSteps}
+					appendStep, deleteLast := process.canResize(count+1), process.canResize(count-1)
+					if appendStep || deleteLast {
+						copy.ProcessEdit = &SmartArtProcessPreview{Append: appendStep, DeleteLast: deleteLast}
+					}
 				}
 				run.Object.SmartArt = &copy
 				count++

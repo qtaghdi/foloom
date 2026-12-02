@@ -120,3 +120,51 @@ func TestSmartArtNativeProcessReflowsBothGraphsAndDrawing(t *testing.T) {
 		}
 	}
 }
+
+func TestSmartArtNativeProcessRefusesAmbiguousCollectionsAndOpaqueMetadata(t *testing.T) {
+	model := syntheticBasicProcess(t)
+	for _, tc := range []struct {
+		name, part, match, replace string
+	}{
+		{"duplicate points", "data", "</dgm:ptLst>", "</dgm:ptLst><dgm:ptLst/>"},
+		{"duplicate connections", "data", "</dgm:cxnLst>", "</dgm:cxnLst><dgm:cxnLst/>"},
+		{"extra point metadata", "data", "<dgm:t>", "<dgm:prSet authoredID=\"keep\"/><dgm:t>"},
+		{"extra connection attribute", "data", `type="parOf"`, `type="parOf" authoredID="keep"`},
+		{"unknown cached text child", "drawing", "<a:r><a:t>", "<a:r><a:solidFill/><a:t>"},
+		{"style reference outside tested template", "drawing", "<dsp:txBody>", `<dsp:style><a:lnRef idx="700"/></dsp:style><dsp:txBody>`},
+		{"text beyond the box", "drawing", `<dsp:txXfrm><a:off x="10"`, `<dsp:txXfrm><a:off x="3"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bad := *model
+			target := &bad.data
+			if tc.part == "drawing" {
+				target = &bad.drawing
+			}
+			if !strings.Contains(string((*target).source), tc.match) {
+				t.Fatal("test fixture did not contain its target")
+			}
+			mutated, err := parseXML([]byte(strings.Replace(string((*target).source), tc.match, tc.replace, 1)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			*target = mutated
+			if bad.process() != nil {
+				t.Fatal("unsafe structure became editable")
+			}
+		})
+	}
+}
+
+func TestSmartArtNativeProcessDoesNotOfferUnfittableDelete(t *testing.T) {
+	model := syntheticBasicProcess(t)
+	raw := strings.Replace(string(model.drawing.source), `<dsp:txXfrm><a:off x="10"`, `<dsp:txXfrm><a:off x="9"`, 1)
+	var err error
+	model.drawing, err = parseXML([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	process := model.process()
+	if process == nil || !process.canResize(4) || process.canResize(2) {
+		t.Fatal("expected only the action whose prospective text bounds fit")
+	}
+}
