@@ -107,6 +107,16 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX Writer 목차 #95](https://github.com/qtaghdi/foloom/issues/95) | Writer가 문서 파트로 변환한 한 문단 평문 목차를 Chrome 390px·1200px와 MCP에서 갱신·저장·실행 취소했습니다. Writer 재저장으로 캐시와 필드 코드를 확인했고, Chrome 800px로 그 사본을 열어 목차 뒤 북마크 이동을 확인했습니다. 잠금 범위와 구역·북마크 위치도 검사했습니다. 여러 문단·링크·쪽 번호 필드로 구성된 목차는 편집 대상에서 제외됩니다. |
 | [DOCX Writer 그림 위치 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1024px·390px와 MCP에서 원래 가로 위치 50pt를 각각 100·65·80pt로 바꿨습니다. 세로 25pt, 감싸기·그림·관계는 유지됐습니다. Writer 재저장 PDF에서도 그림의 x만 이동했고 y=609.6pt와 주변 본문은 그대로였습니다. 실행 취소와 지원 범위를 넘는 요청 거절도 확인했습니다. |
 
+## 작성과 검토의 추가 검증
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX AI 변경 위치 #409](https://github.com/qtaghdi/foloom/issues/409) | 이전 빌드는 문단 분리 뒤 왼쪽 조각으로 이동했습니다. Chrome과 실제 MCP에서 같은 변경을 재현했습니다. 수정한 빌드는 문단 전체를 옮기면 새 위치로 이동하고, 나눈 뒤에는 기록은 유지하되 이전 이동 버튼을 숨겼습니다. 활동 목록의 전후 본문 분리와 만료, Writer에 다시 저장된 네 문단을 확인했습니다. |
+| [DOCX 글자 서식 변경 추적 #96](https://github.com/qtaghdi/foloom/issues/96) | Chrome의 기울임과 MCP의 밑줄·취소선 기록을 저장했습니다. 수락과 거절, 작성자와 시간, 관련 없는 서식의 보존, 오래된 리비전과 바이트 단위 실행 취소를 확인했습니다. Writer 재저장 뒤 새 속성과 변경 기록이 남았습니다. |
+| [DOCX 연속·다음 단 구역 #90](https://github.com/qtaghdi/foloom/issues/90) | 단일 단의 같은 용지에서 연속 구역은 같은 쪽, 다음 단 구역은 다음 쪽으로 표시했습니다. Chrome 390px·1024px와 Writer PDF에서 뒤따르는 홀수·짝수 구역의 빈 쪽이 일치했습니다. Writer는 다음 단 구역을 다음 쪽 유형으로 정규화했고 Foloom은 저장할 때 선택한 원래 속성을 보존했습니다. |
+| [DOCX 스타일 연결 번호 #89](https://github.com/qtaghdi/foloom/issues/89) | 한 상위 항목의 마지막 하위 항목을 Chrome·MCP로 1.7과 1.8에서 재시작했습니다. 별도의 다음 상위·하위 번호와 기존 스타일은 유지했고 Writer가 재저장한 사본을 Foloom에서 다시 열어 번호를 비교했습니다. |
+| [DOCX 반복 구역 작성 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP에서 제목과 초기 항목을 작성하고 새 항목을 재편집했습니다. 고유 ID·설정·원본 복원을 확인했습니다. Writer PDF와 재저장본에 문구는 남았고 반복 구역 표식은 제거됐습니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
