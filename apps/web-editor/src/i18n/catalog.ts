@@ -1124,6 +1124,8 @@ export const catalog = {
   "docxTextBoxDelete": {"ko": "선택한 텍스트 상자 제거", "en": "Remove selected text box", "ja": "選択したテキスト ボックスを削除", "zh-CN": "删除所选文本框"},
   "docxTextBoxApplySize": {"ko": "텍스트 상자 크기 적용", "en": "Apply text box size", "ja": "テキスト ボックスのサイズを適用", "zh-CN": "应用文本框大小"},
   "docxInternalChartSeriesReadOnly": {"ko": "차트 값은 읽기 전용입니다. 내부 계열 참조로는 내장 통합 문서의 원본 셀을 확인할 수 없습니다.", "en": "Chart values are read-only. The internal series references do not identify cells in the embedded workbook.", "ja": "グラフの値は読み取り専用です。内部の系列参照では埋め込みブックのセルを特定できません。", "zh-CN": "图表值为只读。内部系列引用无法确定嵌入工作簿中的源单元格。"},
+  "docxChartCachedValues": {"ko": "저장된 차트 값", "en": "Saved chart values", "ja": "保存されたグラフの値", "zh-CN": "已保存的图表值"},
+  "docxChartSeriesNumber": {"ko": "계열 {count}", "en": "Series {count}", "ja": "系列 {count}", "zh-CN": "系列 {count}"},
   "docxProtectionReadOnly": {"ko": "읽기 전용 문서입니다.", "en": "This document is read-only.", "ja": "この文書は読み取り専用です。", "zh-CN": "此文档为只读。"},
   "docxProtectionForms": {"ko": "양식 입력만 허용된 문서입니다. 폴룸에서는 읽기 전용으로 열립니다.", "en": "This document allows form filling only. Foloom opens this document read-only.", "ja": "この文書ではフォーム入力のみ可能です。Foloomでは読み取り専用で開きます。", "zh-CN": "此文档仅允许填写表单，Foloom 以只读方式打开。"},
   "docxProtectionComments": {"ko": "주석만 편집할 수 있습니다. 검토에서 작업하세요.", "en": "Only comments can be edited. Use Review to make changes.", "ja": "コメントのみ編集できます。検討パネルを使用してください。", "zh-CN": "仅可编辑批注。请使用审阅面板。"},

@@ -206,23 +206,69 @@ func TestWriterInternalChartSeriesAreExplainedAndRemainReadOnly(t *testing.T) {
 		"'Q1 Data'!$B$2:$B$3", "0",
 		"'Q1 Data'!$C$2:$C$3", "1",
 	)
-	chart = strings.Replace(writerRefs.Replace(chart), "</c:chartSpace>", "<c:extLst/></c:chartSpace>", 1)
-	session, filename := chartWorkbookFixture(t, chart, workbook, embeddedChartData, false)
-	original := fileBytes(t, filename)
-	view := mustSnapshot(t, session)
-	run := view.Blocks[0].Paragraph.Runs[1]
-	if run.Object == nil || !run.Object.Editable || run.Object.ChartValueReadOnly != chartInternalSeriesReferences ||
-		len(run.Object.ChartSeries) != 0 || len(run.Object.ChartValues) != 0 {
-		t.Fatalf("unexpected Writer chart capabilities: %+v", run.Object)
+	writerChart := strings.Replace(writerRefs.Replace(chart), "</c:chartSpace>", "<c:extLst/></c:chartSpace>", 1)
+	titleStart, titleEnd := strings.Index(writerChart, "<c:title>"), strings.Index(writerChart, "</c:title>")+len("</c:title>")
+	if titleStart < 0 || titleEnd <= titleStart {
+		t.Fatal("chart has no expected title")
 	}
-	second := 1
-	input := ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{{
-		Type: "update_chart_value", TargetID: run.ID, ChartValue: &ChartValueEdit{
-			Series: &second, Point: &second, ExpectedValue: "14", Value: "25",
-		},
-	}}}
-	if _, err := session.Apply(context.Background(), input, "ai"); err == nil || !bytes.Equal(original, fileBytes(t, filename)) || mustSnapshot(t, session).Revision != view.Revision {
-		t.Fatal("an unmapped internal series write affected the source or revision")
+	untitled := writerChart[:titleStart] + writerChart[titleEnd:]
+	for _, tc := range []struct {
+		name, chart, relation                      string
+		sharedChart, titleEditable, reason, caches bool
+	}{
+		{"ordinary Writer output", writerChart, embeddedChartData, false, true, true, true},
+		{"untitled", untitled, embeddedChartData, false, false, true, true},
+		{"rich title", strings.Replace(writerChart, "</a:r></a:p>", "</a:r><a:r><a:t> and expenses</a:t></a:r></a:p>", 1), embeddedChartData, false, false, true, true},
+		{"shared chart", writerChart, embeddedChartData, true, false, true, true},
+		{"mixed internal and worksheet refs", strings.Replace(writerChart, "<c:f>0</c:f>", "<c:f>'Q1 Data'!$B$2:$B$3</c:f>", 1), embeddedChartData, false, true, true, true},
+		{"sparse cache", strings.Replace(writerChart, `<c:pt idx="1"><c:v>14</c:v></c:pt>`, "", 1), embeddedChartData, false, true, true, false},
+		{"external chart data", writerChart, `<Relationship Id="data1" Type="` + officeRelNS + `/package" Target="https://example.invalid/source.xlsx" TargetMode="External"/>`, false, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			session, filename := chartWorkbookFixture(t, tc.chart, workbook, tc.relation, false)
+			if tc.sharedChart {
+				rewritePackage(t, filename, func(name string, data []byte) []byte {
+					if name == "word/document.xml" {
+						drawing := strings.Replace(chartTitleDrawing, `<wp:inline>`, `<wp:inline><wp:extent cx="3657600" cy="2438400"/><wp:docPr id="2" name="Second use"/><wp:cNvGraphicFramePr/>`, 1)
+						return []byte(strings.Replace(string(data), "</w:p>", drawing+"</w:p>", 1))
+					}
+					return data
+				}, nil)
+				var err error
+				session, err = Open(context.Background(), filename)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			original := fileBytes(t, filename)
+			view := mustSnapshot(t, session)
+			for _, run := range view.Blocks[0].Paragraph.Runs[1:] {
+				object := run.Object
+				if object == nil || object.Editable != tc.titleEditable ||
+					(object.ChartValueReadOnly == chartInternalSeriesReferences) != tc.reason ||
+					len(object.ChartSeries) != 0 || len(object.ChartValues) != 0 {
+					t.Fatalf("unexpected Writer chart capabilities: %+v", object)
+				}
+				if tc.caches {
+					if len(object.ChartCachedSeries) != 2 || object.ChartCachedSeries[0].Name != "North" ||
+						!slices.Equal(object.ChartCachedSeries[0].Values, []string{"7", "3.5"}) ||
+						!slices.Equal(object.ChartCachedSeries[1].Values, []string{"12", "14"}) {
+						t.Fatalf("unexpected Writer chart caches: %+v", object.ChartCachedSeries)
+					}
+				} else if len(object.ChartCachedSeries) != 0 {
+					t.Fatal("unsupported chart cache was displayed")
+				}
+				second := 1
+				input := ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{{
+					Type: "update_chart_value", TargetID: run.ID, ChartValue: &ChartValueEdit{
+						Series: &second, Point: &second, ExpectedValue: "14", Value: "25",
+					},
+				}}}
+				if _, err := session.Apply(context.Background(), input, "ai"); err == nil || !bytes.Equal(original, fileBytes(t, filename)) || mustSnapshot(t, session).Revision != view.Revision {
+					t.Fatal("an unmapped internal series write affected the source or revision")
+				}
+			}
+		})
 	}
 }
 

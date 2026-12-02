@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
+import { t } from '../i18n';
 import { scopedDocumentURL } from '../transport/document-scope';
 import type { ShapeOperation, MathOperation, MathMatrix, Paragraph, Run, Snapshot } from './contracts';
 import { utf8Length } from './validation';
@@ -9,6 +10,28 @@ const labels:Record<NonNullable<Run['object']>['kind'],string> = {
   control:'콘텐츠 컨트롤',embedded:'내장 개체',drawing:'그리기 개체',footnote:'각주',endnote:'미주',tracked_insert:'추적 삽입',tracked_delete:'추적 삭제',tracked_format:'추적 서식 변경',
 };
 
+type SmartArtItem = { text: string; children: SmartArtItem[] };
+
+function smartArtItems(labels: string[], parents?: number[]): SmartArtItem[] {
+  const roots: SmartArtItem[] = [];
+  const items = labels.map(text => ({ text, children: [] as SmartArtItem[] }));
+  items.forEach((item, index) => {
+    const parent = parents?.[index] ?? -1;
+    (items[parent]?.children ?? roots).push(item);
+  });
+  return roots;
+}
+
+function SmartArtItems(props: { items: SmartArtItem[]; label?: string }) {
+  return <span role="list" aria-label={props.label}
+    class={props.label ? 'block min-w-0' : 'block min-w-0 border-s border-slate-300 ps-1.5'}>
+    <For each={props.items}>{item=><span role="listitem" class="block break-words">
+      <span>{item.text}</span>
+      <Show when={item.children.length > 0}><SmartArtItems items={item.children}/></Show>
+    </span>}</For>
+  </span>;
+}
+
 export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: string}) {
   const label=()=>{
     const object=props.object;
@@ -17,7 +40,7 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
   };
   return <Switch fallback={<span data-docx-opaque contentEditable={false} aria-label={label()}
     class="inline-block max-w-full break-words rounded border border-slate-300 bg-stone-50 px-1.5 align-middle text-sm">
-    <span class="mr-1 text-xs text-slate-600">{label()}{props.object.editable||props.object.repeatSection?.editable||props.object.importedShape?.anchor?.offset?'':' · 읽기 전용'}</span>
+    <span class="mr-1 text-xs text-slate-600">{label()}{props.object.editable||(props.object.smartArt?.editableItems?.length??0)>0||props.object.repeatSection?.editable||props.object.importedShape?.anchor?.offset?'':' · 읽기 전용'}</span>
     <Show when={props.object.fraction}>{fraction=>
       <span class="inline-grid max-w-full grid-rows-2 text-center align-middle font-serif"
         aria-label={`분자 ${fraction().numerator}, 분모 ${fraction().denominator}`}>
@@ -47,6 +70,9 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
       </span>
     }</Show>
     <Show when={props.object.text}>{text=><span classList={{'font-serif':props.object.kind==='math','block whitespace-pre-wrap':['toc','figure_list','table_list'].includes(props.object.kind)}}>{text()}</span>}</Show>
+    <Show when={props.object.chartValueReadOnlyReason === 'internalSeriesReferences'}>
+      <span class="block text-xs text-slate-600">{t('docxInternalChartSeriesReadOnly')}</span>
+    </Show>
     <Show when={props.object.embedded}>{embedded=>
       <span class="block min-w-0" data-docx-embedded>
         <Show when={embedded().raster}>
@@ -74,9 +100,7 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
     }</Show>
     <Show when={props.object.smartArt}>{diagram=>
       <>
-        <span role="list" aria-label="SmartArt 항목" class="block">
-          <For each={diagram().items}>{item=><span role="listitem" class="block">{item}</span>}</For>
-        </span>
+        <SmartArtItems items={smartArtItems(diagram().items, diagram().parents)} label="SmartArt 항목"/>
         <Show when={diagram().truncated}><span class="block text-xs text-slate-600">일부 항목이나 문구만 표시됩니다.</span></Show>
       </>
     }</Show>

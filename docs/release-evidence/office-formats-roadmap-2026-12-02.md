@@ -90,12 +90,21 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 반복 컨트롤 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP에서 연결 없는 평문 항목을 편집·복제·삭제했습니다. Foloom은 기존 ID, 새 항목의 고유 ID와 서식을 유지했고, 실행 취소 세 번으로 원본을 복원했습니다. Writer 재저장은 텍스트를 보존하고 반복 모형 표식을 제거했습니다. |
 | [Calc·Impress 재저장 QA #343 #347](https://github.com/qtaghdi/foloom/blob/main/docs/office-native-qa.md) | LibreOfficeDev 26.8에서 피벗 합계와 수식 캐시, 목록과 조건부 규칙, 슬라이드 순서·도형·이미지와 관계 보존을 실제 네이티브 사본에서 회귀 검사했습니다. 활성화된 Office 앱과 대상 호스트의 검증 절차를 기록했습니다. |
 
+## 추가 DOCX 호환성 검증
+
+| 작업 | 확인한 결과 |
+| --- | --- |
+| [DOCX Writer 차트 #381](https://github.com/qtaghdi/foloom/issues/381) | Chrome 1024px·390px에서 제목이 있는 차트와 없는 차트의 저장된 계열과 읽기 전용 이유를 표시했습니다. Writer가 서로 다른 두 원본 셀 범위를 같은 내부 참조로 바꾸는 경우를 재현했습니다. MCP의 모호한 값 쓰기는 리비전과 파일을 변경하지 않고 거부했습니다. 명시적 원본 주소가 있는 대조본의 값 변경은 정확한 차트 캐시와 XLSX 셀만 바꾸었고, Writer 재저장에서도 그 값과 내장 XLSX를 유지했습니다. |
+| [DOCX SmartArt #299](https://github.com/qtaghdi/foloom/issues/299) | Word에서 만든 Basic Process와 Hierarchy의 검증된 관계를 Chrome 1440px·390px와 MCP에서 각각 순서와 계층으로 표시했습니다. Writer가 다시 저장하고 PDF로 렌더링한 사본도 확인했습니다. 검증되지 않은 연결은 평면 목록으로 표시합니다. Basic Process의 지원 글자를 Chrome과 MCP에서 수정하면 의미 데이터와 캐시 도형의 텍스트만 함께 바뀝니다. Writer PDF와 재저장 사본은 새 텍스트를 표시했고 실행 취소로 원본 바이트가 복원됐습니다. |
+| [DOCX 스타일과 번호 수준 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 390px·800px·1200px와 MCP에서 상속된 목록 ID와 직접 단계가 조합된 항목을 `2.1.`로 확인했습니다. 번호 해제와 나머지 항목을 포함한 아홉 줄의 번호가 Writer 재저장·PDF에서 일치했습니다. Foloom은 편집 대상 본문만 수정했고 실행 취소로 정확한 원본을 복원했습니다. |
+| [DOCX 홀짝 구역 #90](https://github.com/qtaghdi/foloom/issues/90) | 번호를 7 또는 8에서 다시 시작할 때 Chrome 390px·1024px와 Writer의 실제 물리적 쪽을 비교했습니다. 명시적 홀짝 경계에 필요한 빈 쪽과 본문 순서가 일치했습니다. 기존 CLI PDF에서 빠지던 빈 2쪽을 그대로 보존하도록 수정했습니다. 미리보기의 머리글은 설정된 번호를 사용하고, Writer PDF의 홀짝 머리글은 Writer의 조판을 따릅니다. |
+
 ## 남은 기능과 환경
 
 | 영역 | 후속 조건 |
 | --- | --- |
 | Word 입력과 편집 | 문단·선택·이력·서식·목록·페이지·그림의 보호 및 조판 경계 #82 #83 #85 #87 #89 #90 #92 |
-| Word 확장 형식 | 복합 참조·검토·고급 개체 #95 #96 #97, 고급 부동 배치, SmartArt #299, 콘텐츠 컨트롤 #301, Writer 차트의 입증된 원본 셀 대응 #381 |
+| Word 확장 형식 | 복합 참조·검토·고급 개체 #95 #96 #97, 고급 부동 배치, SmartArt #299, 콘텐츠 컨트롤 #301, Writer 차트의 원본 주소가 없는 경우 읽기 전용 유지 |
 | Excel | 규칙의 Excel 보존 #361, 외부·이전 피벗 호환과 Excel 확인 #365 |
 | Microsoft 앱 | 활성화된 Word·Excel·PowerPoint의 직접 편집·별도 저장·재열기 #304 #343 #347. Word 서버 이력 재검증 #86은 #304에서 계속 추적 |
 | 입력 환경 | OS 일본어·중국어 IME와 모바일 실기기의 선택·저장·재열기 #305 |

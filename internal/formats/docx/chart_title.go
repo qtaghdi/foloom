@@ -48,7 +48,7 @@ func (p *documentPackage) chartUseCounts(root *node) map[string]int {
 	return counts
 }
 
-func (p *documentPackage) chartTitle(relationship string) (*node, string, []byte) {
+func (p *documentPackage) localChartPart(relationship string) (*node, string, []byte) {
 	filename := p.chartRelationships[relationship]
 	if p.chartContentTypes[filename] != 1 {
 		return nil, "", nil
@@ -65,21 +65,30 @@ func (p *documentPackage) chartTitle(relationship string) (*node, string, []byte
 	if !p.localChartData(root, filename) {
 		return nil, "", nil
 	}
+	return root, filename, data
+}
+
+func (p *documentPackage) chartTitle(relationship string) (*node, string, []byte) {
+	root, filename, data := p.localChartPart(relationship)
+	return plainChartTitleNode(root, data), filename, data
+}
+
+func plainChartTitleNode(root *node, data []byte) *node {
 	chart := onlyChartChild(root, "chart")
 	title := onlyChartChild(chart, "title")
 	tx := onlyChartChild(title, "tx")
 	rich := singlePayload(tx)
 	if chartFamily(onlyChartChild(chart, "plotArea")) == nil || rich == nil || rich.name.Space != chartNS || rich.name.Local != "rich" {
-		return nil, "", nil
+		return nil
 	}
 	paragraph := plainChartTextChild(rich, "p", "bodyPr", "lstStyle")
 	run := plainChartTextChild(paragraph, "r", "pPr", "endParaRPr")
 	text := plainChartTextChild(run, "t", "rPr")
 	if text == nil || len(text.children) != 0 || !plainChartTitle(text.text.String()) ||
 		strings.ContainsRune(string(data[text.inner:text.endStart]), '<') {
-		return nil, "", nil
+		return nil
 	}
-	return text, filename, data
+	return text
 }
 
 func chartFamily(plot *node) *node {
@@ -214,29 +223,34 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 			preview, cached := previews[filename]
 			editable := p.uniqueChart(relationship, counts)
 			if !cached {
-				title, _, data := p.chartTitle(relationship)
+				chart, _, data := p.localChartPart(relationship)
+				title := plainChartTitleNode(chart, data)
 				if title != nil {
 					preview.title = title.text.String()
-					if editable {
-						available := p.editableChartData(title, filename, data)
-						preview.readOnlyReason = available.readOnlyReason
-						for _, entry := range available.series {
-							series := ChartSeriesPreview{Name: entry.name, Values: make([]string, len(entry.points))}
-							for i, point := range entry.points {
-								series.Values[i] = point.text.String()
-							}
-							if available.readOnlyReason != "" {
-								preview.cachedSeries = append(preview.cachedSeries, series)
-							} else if len(available.series) == 1 && available.workbook == nil {
-								preview.values = series.Values
-							} else {
-								preview.series = append(preview.series, series)
-							}
-						}
+				}
+				available := internalChartData(chart, data)
+				if available.readOnlyReason == "" && title != nil && editable {
+					available = p.editableChartData(chart, filename, data)
+				}
+				preview.readOnlyReason = available.readOnlyReason
+				for _, entry := range available.series {
+					series := ChartSeriesPreview{Name: entry.name, Values: make([]string, len(entry.points))}
+					for i, point := range entry.points {
+						series.Values[i] = point.text.String()
+					}
+					switch {
+					case available.readOnlyReason != "":
+						preview.cachedSeries = append(preview.cachedSeries, series)
+					case len(available.series) == 1 && available.workbook == nil:
+						preview.values = series.Values
+					default:
+						preview.series = append(preview.series, series)
 					}
 				}
 				previews[filename] = preview
 			}
+			run.Object.ChartValueReadOnly = preview.readOnlyReason
+			run.Object.ChartCachedSeries = preview.cachedSeries
 			if preview.title != "" {
 				run.Object.Text = preview.title
 				run.Object.DeleteEditable = deletableInlineChart(t, p.document)
@@ -246,8 +260,6 @@ func (p *documentPackage) projectChartTitles(root *node, blocks []Block, targets
 					run.Object.ChartFrame, _ = inlineChartFrame(t.run, p.document)
 					run.Object.ChartValues = preview.values
 					run.Object.ChartSeries = preview.series
-					run.Object.ChartCachedSeries = preview.cachedSeries
-					run.Object.ChartValueReadOnly = preview.readOnlyReason
 				}
 			}
 		}

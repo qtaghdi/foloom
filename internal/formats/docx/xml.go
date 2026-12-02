@@ -269,13 +269,16 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		layout := ParagraphLayout{}
 		var baseRun Run
 		directRun(&baseRun, styles.defaults.child("rPrDefault").child("rPr"))
+		listID, listLevel := -1, 0
 		applyParagraph := func(props *node) {
-			if n := props.child("numPr"); n != nil {
-				if id := listInt(n.child("numId").attr("val"), -1); id >= 0 {
-					level := listInt(n.child("ilvl").attr("val"), 0)
-					if level <= 8 {
-						out.List = &ParagraphList{ID: id, Level: level}
-					}
+			if numbering := props.child("numPr"); numbering != nil {
+				// Direct formatting can override the level while inheriting the
+				// numbering instance from the paragraph's style, or vice versa.
+				if id := listInt(numbering.child("numId").attr("val"), -1); id >= 0 {
+					listID = id
+				}
+				if level := listInt(numbering.child("ilvl").attr("val"), -1); level >= 0 && level <= 8 {
+					listLevel = level
 				}
 			}
 			applyParagraphPreview(&layout, props)
@@ -293,6 +296,12 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			styleRun(&baseRun, chain[i].child("rPr"))
 		}
 		applyParagraph(props)
+		if listID >= 0 {
+			out.List = &ParagraphList{ID: listID}
+			if listID != 0 {
+				out.List.Level = listLevel
+			}
+		}
 		out.OutlineOverride = paragraphOutlineLevel(props)
 		if hasParagraphLayout(layout) {
 			out.Layout = &layout
@@ -459,6 +468,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 						kind = "update_embedded_package"
 					}
 					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: kind}
+				}
+				if run.Object != nil && run.Object.Kind == "smartart" && allowed && !protected[r] && p.parent == body &&
+					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
+					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "smartart_text"}
 				}
 				if run.Object != nil && run.Object.Kind == "chart" && allowed && !protected[r] && p.parent == body &&
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {

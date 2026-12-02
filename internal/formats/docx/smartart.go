@@ -2,6 +2,8 @@ package docx
 
 import (
 	"path"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -11,11 +13,15 @@ const (
 	maxSmartArtItems       = 32
 	maxSmartArtItemBytes   = 256
 	maxSmartArtPreviews    = 64
+	maxSmartArtGraphPoints = 256
+	maxSmartArtPartBytes   = 1 << 20
 )
 
 type SmartArtPreview struct {
-	Items     []string `json:"items"`
-	Truncated bool     `json:"truncated,omitempty"`
+	Items         []string `json:"items"`
+	Parents       []int    `json:"parents,omitempty"`
+	EditableItems []int    `json:"editableItems,omitempty"`
+	Truncated     bool     `json:"truncated,omitempty"`
 }
 
 func diagramDataID(run *node) string {
@@ -103,8 +109,121 @@ func diagramPointLabel(point *node) string {
 	return strings.Join(strings.Fields(label.String()), " ")
 }
 
+type smartArtChild struct {
+	id    string
+	order uint64
+}
+
+// smartArtHierarchy projects the logical data tree. SmartArt stores separate
+// presentation points and edges for the drawing, which are not content nodes.
+func smartArtHierarchy(points, connections *node) *SmartArtPreview {
+	if connections == nil {
+		return nil
+	}
+	labels, ids := map[string]string{}, map[string]bool{}
+	var documentID string
+	for _, point := range points.children {
+		if point.name.Space != diagramNS || point.name.Local != "pt" {
+			continue
+		}
+		id, kind := attribute(point, "", "modelId"), attribute(point, "", "type")
+		if id == "" || ids[id] {
+			return nil
+		}
+		ids[id] = true
+		switch kind {
+		case "doc":
+			if documentID != "" {
+				return nil
+			}
+			documentID = id
+		case "", "node", "asst":
+			if len(labels) == maxSmartArtGraphPoints {
+				return nil
+			}
+			labels[id] = diagramPointLabel(point)
+		}
+	}
+	if documentID == "" || len(labels) == 0 {
+		return nil
+	}
+
+	children := map[string][]smartArtChild{}
+	hasParent := map[string]bool{}
+	for _, connection := range connections.children {
+		if connection.name.Space != diagramNS || connection.name.Local != "cxn" {
+			continue
+		}
+		switch attribute(connection, "", "type") {
+		case "presOf", "presParOf":
+			continue
+		case "", "parOf":
+		default:
+			return nil
+		}
+		parent, child := attribute(connection, "", "srcId"), attribute(connection, "", "destId")
+		_, logicalParent := labels[parent]
+		_, logicalChild := labels[child]
+		order, err := strconv.ParseUint(attribute(connection, "", "srcOrd"), 10, 32)
+		if (parent != documentID && !logicalParent) || !logicalChild || hasParent[child] || err != nil {
+			return nil
+		}
+		hasParent[child] = true
+		children[parent] = append(children[parent], smartArtChild{id: child, order: order})
+	}
+	if len(hasParent) != len(labels) {
+		return nil
+	}
+	for _, siblings := range children {
+		sort.Slice(siblings, func(i, j int) bool { return siblings[i].order < siblings[j].order })
+		for i := 1; i < len(siblings); i++ {
+			if siblings[i-1].order == siblings[i].order {
+				return nil
+			}
+		}
+	}
+
+	preview := &SmartArtPreview{}
+	visited := 0
+	// The root has no incoming edge and each logical node has one parent.
+	// Cycles can only be disconnected and are detected by the visited count.
+	var walk func(string, int) bool
+	walk = func(id string, parentIndex int) bool {
+		for _, child := range children[id] {
+			visited++
+			label := labels[child.id]
+			if label == "" {
+				if len(children[child.id]) != 0 {
+					return false
+				}
+				continue
+			}
+			childIndex := len(preview.Items)
+			if childIndex < maxSmartArtItems {
+				preview.appendLabel(label)
+				preview.Parents = append(preview.Parents, parentIndex)
+			} else {
+				preview.Truncated = true
+			}
+			if !walk(child.id, childIndex) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(documentID, -1) || visited != len(labels) || len(preview.Items) == 0 {
+		return nil
+	}
+	return preview
+}
+
+func (p *SmartArtPreview) appendLabel(label string) {
+	p.Truncated = p.Truncated || len(label) > maxSmartArtItemBytes
+	p.Items = append(p.Items, reviewText(label, maxSmartArtItemBytes))
+}
+
 func previewSmartArt(data []byte) *SmartArtPreview {
-	if len(data) == 0 || len(data) > 1<<20 {
+	if len(data) == 0 || len(data) > maxSmartArtPartBytes {
 		return nil
 	}
 	root, err := parseXML(data)
@@ -114,6 +233,9 @@ func previewSmartArt(data []byte) *SmartArtPreview {
 	points := childNS(root, diagramNS, "ptLst")
 	if points == nil {
 		return nil
+	}
+	if hierarchy := smartArtHierarchy(points, childNS(root, diagramNS, "cxnLst")); hierarchy != nil {
+		return hierarchy
 	}
 	preview := &SmartArtPreview{}
 	for _, point := range points.children {
@@ -128,8 +250,7 @@ func previewSmartArt(data []byte) *SmartArtPreview {
 			preview.Truncated = true
 			break
 		}
-		preview.Truncated = preview.Truncated || len(label) > maxSmartArtItemBytes
-		preview.Items = append(preview.Items, reviewText(label, maxSmartArtItemBytes))
+		preview.appendLabel(label)
 	}
 	if len(preview.Items) == 0 {
 		return nil
@@ -169,7 +290,14 @@ func (p *documentPackage) projectSmartArt(blocks []Block, targets map[string]tar
 				cache[filename] = preview
 			}
 			if preview != nil {
-				run.Object.SmartArt = preview
+				// A cached preview may be reused by another placement. Edit
+				// capabilities are per placement and must not alter that cache.
+				copy := *preview
+				for item := range p.smartArtTextEdits(targets[run.ID]) {
+					copy.EditableItems = append(copy.EditableItems, item)
+				}
+				sort.Ints(copy.EditableItems)
+				run.Object.SmartArt = &copy
 				count++
 			}
 		}
