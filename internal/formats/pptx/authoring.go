@@ -51,20 +51,21 @@ type ObjectAuthoring struct {
 }
 
 type canvasMember struct {
-	picture    bool
-	embedID    string
-	span       textRun
-	style      textRun
-	styleValue *TextStyle
-	id         uint32
-	preset     string
-	textBox    bool
-	blocked    bool
-	paragraphs int
-	runs       int
-	styles     int
-	extensions bool
-	preview    *plainShapeScan
+	picture        bool
+	embedID        string
+	span           textRun
+	style          textRun
+	styleValue     *TextStyle
+	id             uint32
+	preset         string
+	textBox        bool
+	blocked        bool
+	paragraphs     int
+	runs           int
+	styles         int
+	extensions     bool
+	preview        *plainShapeScan
+	picturePreview *pictureShapeScan
 }
 
 type authoringTree struct {
@@ -133,6 +134,8 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 						blocked: element.Name.Local != "sp" && element.Name.Local != "pic"}
 					if element.Name.Local == "sp" {
 						current.preview = newPlainShapeScan()
+					} else if current.picture {
+						current.picturePreview = &pictureShapeScan{}
 					}
 				case element.Name != (xml.Name{Space: presentationNS, Local: "nvGrpSpPr"}) &&
 					element.Name != (xml.Name{Space: presentationNS, Local: "grpSpPr"}):
@@ -145,6 +148,8 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 			}
 			if current.preview != nil {
 				current.preview.visit(stack[4:], element)
+			} else if current.picturePreview != nil {
+				current.picturePreview.visit(stack[4:], element)
 			}
 			switch {
 			case samePath(stack[4:], presentationNS, "nvSpPr", presentationNS, "cNvPr"),

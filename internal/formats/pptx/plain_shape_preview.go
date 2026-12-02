@@ -35,7 +35,7 @@ func (s *plainShapeScan) visit(path []xml.Name, node xml.StartElement) {
 	if s.invalid {
 		return
 	}
-	key := plainShapePath(path)
+	key := previewElementPath(path)
 	switch key {
 	case "nvSpPr", "nvSpPr/nvPr", "nvSpPr/cNvSpPr", "nvSpPr/cNvSpPr/spLocks":
 		return
@@ -43,9 +43,7 @@ func (s *plainShapeScan) visit(path []xml.Name, node xml.StartElement) {
 		s.invalid = activeLock(node, "hidden")
 		return
 	case "spPr/xfrm":
-		s.invalid = !knownPreviewAttributes(node, func(name, value string) bool {
-			return (name == "rot" && value == "0") || ((name == "flipH" || name == "flipV") && (value == "0" || value == "false"))
-		})
+		s.invalid = !knownPreviewAttributes(node, s.appearance.transformAttribute)
 		return
 	case "spPr/xfrm/off", "spPr/xfrm/ext":
 		// Geometry comes from the separately validated object transform.
@@ -150,11 +148,11 @@ func (s *plainShapeScan) visit(path []xml.Name, node xml.StartElement) {
 	}
 }
 
-func plainShapePath(path []xml.Name) string {
+func previewElementPath(path []xml.Name) string {
 	var key strings.Builder
 	for i, node := range path {
 		want := drawingNS
-		if i == 0 || path[0].Local == "nvSpPr" && i == 1 {
+		if i == 0 || (path[0].Local == "nvSpPr" || path[0].Local == "nvPicPr") && i == 1 {
 			want = presentationNS
 		}
 		if node.Space != want {

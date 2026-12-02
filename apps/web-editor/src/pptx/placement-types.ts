@@ -20,10 +20,14 @@ const textRunPreviewSchema = z.object({
   textColor: rgb,
   fontFamily,
 });
+const rotationSchema = z.number().int().gt(-21600000).lt(21600000).optional();
+const cropSide = z.number().int().min(0).max(95000);
+const cropSchema = z.tuple([cropSide, cropSide, cropSide, cropSide])
+  .refine(([left, top, right, bottom]) => left + right <= 95000 && top + bottom <= 95000);
 const previewSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('picture') }),
+  z.object({ kind: z.literal('picture'), rotation: rotationSchema, crop: cropSchema.optional() }),
   z.object({
-    kind: z.enum(['textBox', 'rectangle', 'ellipse']),
+    kind: z.enum(['textBox', 'rectangle', 'ellipse']), rotation: rotationSchema,
     run: z.number().int().positive().optional(), text: textStyleSchema,
     fill: paint, stroke: paint, strokeWidth: z.number().int().min(0).max(360000).default(0),
     textColor: rgb, fontFamily: fontFamily.optional(),

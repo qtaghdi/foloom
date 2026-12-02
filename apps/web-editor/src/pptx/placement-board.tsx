@@ -122,7 +122,7 @@ export function PlacementBoard(props: {
         const label = () => props.label(object);
         const selected = () => props.selectedID === object.id;
         return <div class="presentation-object" data-kind={object.kind} data-focused={selected()}
-          data-preview={object.preview?.kind} style={placementStyle(bounds(), props.size)}>
+          data-preview={object.preview?.kind} data-rotated={Boolean(object.preview?.rotation)} style={placementStyle(bounds(), props.size)}>
           <button type="button" class="editor-action presentation-object-move" disabled={!props.editable}
             aria-label={t('slidePlacementObject', { object: label() })} aria-pressed={selected()} title={label()}
             onClick={() => props.onSelect(object.id)}

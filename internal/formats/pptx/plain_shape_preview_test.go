@@ -24,7 +24,8 @@ func TestImportedPlainShapePreviewIsIndependentOfAuthoring(t *testing.T) {
 		).Replace(importedPlainShape), "ellipse"},
 		{"theme resolved externally", strings.Replace(importedPlainShape, `fillRef idx="0"`, `fillRef idx="1"`, 1), ""},
 		{"tinted color", strings.Replace(importedPlainShape, `val="f2c791"/>`, `val="f2c791"><draw:tint val="90000"/></draw:srgbClr>`, 1), ""},
-		{"rotated", strings.Replace(importedPlainShape, `<draw:xfrm>`, `<draw:xfrm rot="500000">`, 1), ""},
+		{"rotated", strings.Replace(importedPlainShape, `<draw:xfrm>`, `<draw:xfrm rot="500000">`, 1), "textBox"},
+		{"flipped", strings.Replace(importedPlainShape, `<draw:xfrm>`, `<draw:xfrm flipH="1">`, 1), ""},
 		{"hidden", strings.Replace(importedPlainShape, `name="External"`, `name="External" hidden="1"`, 1), ""},
 		{"complex paragraphs", strings.Replace(importedPlainShape, `</deck:txBody>`, `<draw:p/></deck:txBody>`, 1), ""},
 	} {
@@ -43,7 +44,7 @@ func TestImportedPlainShapePreviewIsIndependentOfAuthoring(t *testing.T) {
 				t.Fatal(err)
 			}
 			tree.attach(objects)
-			tree.attachPreview(objects, runs, data)
+			tree.attachPreview(objects, runs)
 			got := objects[0].Preview
 			if check.expected == "" {
 				if got != nil {
@@ -53,6 +54,9 @@ func TestImportedPlainShapePreviewIsIndependentOfAuthoring(t *testing.T) {
 			}
 			if got == nil || got.Kind != check.expected || got.Fill != "#F2C791" || got.Stroke != "#186654" || got.StrokeWidth != 19050 {
 				t.Fatalf("wrong shape appearance: %+v", got)
+			}
+			if check.name == "rotated" && got.Rotation != 500000 {
+				t.Fatalf("wrong rotation: %d", got.Rotation)
 			}
 			if objects[0].Authoring != nil {
 				t.Fatal("visual support changed authoring permission")
@@ -99,7 +103,7 @@ func TestImportedMixedTextRunsKeepOrderAndStyles(t *testing.T) {
 				t.Fatal(err)
 			}
 			tree.attach(objects)
-			tree.attachPreview(objects, runs, data)
+			tree.attachPreview(objects, runs)
 			preview := objects[0].Preview
 			if !test.want {
 				if preview != nil {

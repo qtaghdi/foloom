@@ -16,6 +16,20 @@ export function previewTextRunNumbers(object: SlideObject): number[] {
   return preview.textRuns?.map(run => run.run) ?? (preview.run ? [preview.run] : []);
 }
 
+function croppedPictureStyle(crop?: readonly [number, number, number, number]) {
+  if (!crop) return;
+  const [left, top, right, bottom] = crop;
+  const width = 100000 - left - right;
+  const height = 100000 - top - bottom;
+  return {
+    position: 'absolute' as const,
+    width: `${100 * 100000 / width}%`,
+    height: `${100 * 100000 / height}%`,
+    left: `${-100 * left / width}%`,
+    top: `${-100 * top / height}%`,
+  };
+}
+
 export function PreviewVisual(props: {
   object: SlideObject;
   size: SlideSize;
@@ -25,12 +39,15 @@ export function PreviewVisual(props: {
   lazy?: boolean;
 }) {
   return <Show when={props.object.preview} keyed fallback={<span class="presentation-object-label">{props.label}</span>}>{preview => {
+    const transform = preview.rotation ? `rotate(${preview.rotation / 60000}deg)` : undefined;
     if (preview.kind === 'picture') {
       return <Show when={props.picture(props.object.id)} keyed>{url => {
         const [missing, setMissing] = createSignal(false);
         return <Show when={!missing()} fallback={<span class="presentation-object-label">{props.label}</span>}>
-          <img class="presentation-picture" src={url} alt="" aria-hidden="true" draggable={false} loading={props.lazy ? 'lazy' : 'eager'}
-            decoding="async" onError={() => setMissing(true)}/>
+          <div class="presentation-picture-frame" style={{ transform }}>
+            <img class="presentation-picture" style={croppedPictureStyle(preview.crop)} src={url} alt="" aria-hidden="true"
+              draggable={false} loading={props.lazy ? 'lazy' : 'eager'} decoding="async" onError={() => setMissing(true)}/>
+          </div>
         </Show>;
       }}</Show>;
     }
@@ -38,6 +55,7 @@ export function PreviewVisual(props: {
     const text = preview.text;
     const inlineWidth = (emu: number) => `${100 * emu / width()}cqi`;
     return <div class="presentation-native-shape" data-shape={preview.kind} aria-hidden="true" style={{
+      transform,
       'background-color': preview.fill,
       'border-color': preview.stroke,
       'border-width': preview.stroke === 'transparent' ? '0' : inlineWidth(preview.strokeWidth),
@@ -85,7 +103,7 @@ export function SlidePreview(props: {
   return <Show when={props.audience || props.background || props.objects.some(object => object.preview)}>
     <div class="presentation-thumbnail" classList={{ "presentation-audience-slide": props.audience }} style={{ 'background-color': props.background, 'aspect-ratio': `${props.size.widthEmu} / ${props.size.heightEmu}` }} aria-hidden="true">
       <For each={props.objects}>{object => <Show when={object.preview}>
-        <div class="presentation-thumbnail-object" style={placementStyle(object.geometry, props.size)}>
+        <div class="presentation-thumbnail-object" data-rotated={Boolean(object.preview?.rotation)} style={placementStyle(object.geometry, props.size)}>
           <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label="" lazy={!props.audience}/>
         </div>
       </Show>}</For>

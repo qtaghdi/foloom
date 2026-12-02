@@ -20,6 +20,8 @@ type ObjectTextPreview struct {
 }
 
 type ObjectPreview struct {
+	Rotation    int                 `json:"rotation,omitempty"`
+	Crop        [4]int              `json:"crop,omitzero"`
 	Kind        string              `json:"kind"`
 	TextRuns    []ObjectTextPreview `json:"textRuns,omitempty"`
 	Run         int                 `json:"run,omitempty"`
@@ -36,7 +38,7 @@ type ObjectPreview struct {
 }
 
 // Appearance is independent of editing permission. Unsupported OOXML stays a layout box.
-func (tree authoringTree) attachPreview(objects []objectPart, runs []textRun, data []byte) {
+func (tree authoringTree) attachPreview(objects []objectPart, runs []textRun) {
 	byID := make(map[uint32]int, len(objects))
 	for i := range objects {
 		byID[objects[i].ID] = i
@@ -47,12 +49,8 @@ func (tree authoringTree) attachPreview(objects []objectPart, runs []textRun, da
 			continue
 		}
 		if member.picture {
-			body := data[member.span.start:member.span.end]
-			if member.kind() == "picture" &&
-				bytes.Contains(body, []byte(`<a:stretch><a:fillRect/></a:stretch></p:blipFill>`)) &&
-				!bytes.Contains(body, []byte(`<a:srcRect`)) &&
-				bytes.Contains(body, []byte(`</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>`)) {
-				objects[pos].Preview = &ObjectPreview{Kind: "picture"}
+			if appearance := member.pictureAppearance(); appearance != nil {
+				objects[pos].Preview = appearance
 				objects[pos].pictureRelationship = member.embedID
 			}
 			continue
