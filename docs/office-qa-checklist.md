@@ -33,7 +33,8 @@ LibreOffice 결과와 실제 OS 입력기·실기기 결과에도 각각의 환�
 - [ ] GitHub 통합 검사, 내장 UI와 MCP App, 깨끗한 후보 패키지에서 공백이 포함된 경로를 확인합니다.
 
 ```sh
-FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibility-test package-test package-smoke
+FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibility-test \
+  office-compatibility-test package-test package-smoke release-package-test
 ```
 
 ## 형식별 검사
