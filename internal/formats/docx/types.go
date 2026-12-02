@@ -110,8 +110,15 @@ type ParagraphLayout struct {
 }
 
 type ListInfo struct {
-	ID     int             `json:"id"`
-	Levels []ListLevelInfo `json:"levels"`
+	ID       int             `json:"id"`
+	Levels   []ListLevelInfo `json:"levels"`
+	Template *ListTemplate   `json:"template,omitempty"`
+}
+
+type ListTemplate struct {
+	Kind     string `json:"kind"`
+	Start    int    `json:"start"`
+	Compound bool   `json:"compound,omitempty"`
 }
 type ListLevelInfo struct {
 	Level   int              `json:"level"`
@@ -273,23 +280,26 @@ type RunContent struct {
 }
 
 type StyleDefinition struct {
-	ID        string           `json:"id"`
-	Name      string           `json:"name,omitempty"`
-	Kind      string           `json:"kind"`
-	BasedOn   *string          `json:"basedOn,omitempty"`
-	Run       *InlineStyle     `json:"run,omitempty"`
-	Paragraph *ParagraphFormat `json:"paragraph,omitempty"`
+	ID          string           `json:"id"`
+	Name        string           `json:"name,omitempty"`
+	Kind        string           `json:"kind"`
+	BasedOn     *string          `json:"basedOn,omitempty"`
+	NextStyleID *string          `json:"nextStyleId,omitempty" jsonschema:"Following paragraph style ID. Omit to preserve; set to an empty string to remove the explicit link."`
+	Run         *InlineStyle     `json:"run,omitempty"`
+	Paragraph   *ParagraphFormat `json:"paragraph,omitempty"`
 }
 type StyleInfo struct {
-	OutlineLevel *int                     `json:"outlineLevel,omitempty"`
-	ID           string                   `json:"id"`
-	Name         string                   `json:"name"`
-	Kind         string                   `json:"kind"`
-	BasedOn      string                   `json:"basedOn,omitempty"`
-	Editable     bool                     `json:"editable"`
-	Run          *InlineStyle             `json:"run,omitempty"`
-	Paragraph    *ParagraphFormat         `json:"paragraph,omitempty"`
-	Following    *FollowingParagraphStyle `json:"following,omitempty"`
+	OutlineLevel       *int                     `json:"outlineLevel,omitempty"`
+	ID                 string                   `json:"id"`
+	Name               string                   `json:"name"`
+	Kind               string                   `json:"kind"`
+	BasedOn            string                   `json:"basedOn,omitempty"`
+	NextStyleID        string                   `json:"nextStyleId,omitempty"`
+	NextStyleProtected bool                     `json:"nextStyleProtected,omitempty"`
+	Editable           bool                     `json:"editable"`
+	Run                *InlineStyle             `json:"run,omitempty"`
+	Paragraph          *ParagraphFormat         `json:"paragraph,omitempty"`
+	Following          *FollowingParagraphStyle `json:"following,omitempty"`
 }
 
 type FollowingParagraphStyle struct {

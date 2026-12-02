@@ -165,7 +165,7 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 		if err := checkCountRecordsOwner(parts, existing.cachePath, cache.RecordsID, recordsPath); err != nil {
 			return nil, err
 		}
-		return s.refreshCalcPivotCount(content, existing, op, layout, cache, recordsPath, recordsData, indexes)
+		return s.refreshCalcPivotCount(content, parts, existing, op, layout, cache, recordsPath, recordsData, indexes)
 	}
 	values := make([]float64, len(cache.Fields[2].Shared.Items))
 	for i, item := range cache.Fields[2].Shared.Items {

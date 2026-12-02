@@ -62,7 +62,7 @@ func choiceControlNodes(control *node, data []byte) *controlChoiceInfo {
 	for _, item := range props.children {
 		switch {
 		case item.is("rPr") || item.is("alias") || item.is("tag") || item.is("id") || item.is("placeholder") || item.is("dropDownList"):
-		case item.is("lock"):
+		case item.is("lock") || controlPresentationProperty(item):
 		default:
 			return nil
 		}

@@ -25,6 +25,7 @@ type listLevel struct {
 
 type numberingCatalog struct {
 	compoundSources    map[int]bool
+	templates          map[int]*ListTemplate
 	levels             map[int]map[int]listLevel
 	maxID, maxAbstract int
 }
@@ -51,11 +52,12 @@ func readListLevel(n *node) listLevel {
 }
 
 func readNumbering(root *node) numberingCatalog {
-	c := numberingCatalog{levels: map[int]map[int]listLevel{}, compoundSources: map[int]bool{}, maxAbstract: -1}
+	c := numberingCatalog{levels: map[int]map[int]listLevel{}, compoundSources: map[int]bool{}, templates: map[int]*ListTemplate{}, maxAbstract: -1}
 	if root == nil || !root.is("numbering") {
 		return c
 	}
 	abstracts := map[int]map[int]listLevel{}
+	templates := map[int]*ListTemplate{}
 	compoundAbstracts := map[int]bool{}
 	for _, n := range root.children {
 		if !n.is("abstractNum") {
@@ -72,6 +74,11 @@ func readNumbering(root *node) numberingCatalog {
 			if level.is("lvl") && index >= 0 && index <= 8 {
 				levels[index] = readListLevel(level)
 			}
+		}
+		if _, duplicate := abstracts[id]; duplicate {
+			delete(templates, id)
+		} else if template := portableListTemplate(n, levels); template != nil {
+			templates[id] = template
 		}
 		abstracts[id] = levels
 		var top, child int
@@ -131,6 +138,12 @@ func readNumbering(root *node) numberingCatalog {
 				level.start = listInt(override.child("startOverride").attr("val"), level.start)
 				levels[index] = level
 			}
+		}
+		if _, duplicate := c.levels[id]; duplicate {
+			delete(c.templates, id)
+		} else if template := templates[abstract]; template != nil && len(n.children) == 1 &&
+			portableListXML(n, "numId", "abstractNumId") && portableListXML(n.child("abstractNumId"), "val", "") {
+			c.templates[id] = template
 		}
 		c.levels[id] = levels
 		if compoundAbstracts[abstract] && countChild(n, "lvlOverride") == 0 {
@@ -294,15 +307,8 @@ func (p *documentPackage) prepareNumbering(ops []Operation, changes map[string][
 		}
 		levels := map[int]listLevel{}
 		fmt.Fprintf(&abstractXML, `<w:abstractNum xmlns:w="%s" w:abstractNumId="%d"><w:multiLevelType w:val="multilevel"/>`, wordNS, abstract)
-		var hierarchy string
 		for level := 0; level < 9; level++ {
-			label := fmt.Sprintf("%%%d.", level+1)
-			if d.Compound {
-				hierarchy += label
-				label = hierarchy
-			} else if d.Kind == "bullet" {
-				label = []string{"•", "◦", "▪"}[level%3]
-			}
+			label := templateListLabel(d.Kind, d.Compound, level)
 			start := 1
 			if level == 0 {
 				start = max(1, d.Start)
@@ -413,7 +419,7 @@ func listCatalog(c numberingCatalog) []ListInfo {
 	}
 	result := make([]ListInfo, 0, len(ids))
 	for _, id := range ids {
-		info := ListInfo{ID: id, Levels: []ListLevelInfo{}}
+		info := ListInfo{ID: id, Levels: []ListLevelInfo{}, Template: c.templates[id]}
 		for level := 0; level <= 8; level++ {
 			if definition, ok := c.levels[id][level]; ok {
 				info.Levels = append(info.Levels, ListLevelInfo{Level: level, Kind: definition.kind, Text: definition.text, Start: definition.start, Legal: definition.legal, Restart: definition.restart, Layout: definition.layout})

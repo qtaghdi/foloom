@@ -127,6 +127,59 @@ func TestFormattedInheritedHeaderIsProtected(t *testing.T) {
 	}
 }
 
+func TestWriterNumberedFooterProjectsWithoutGrantingWrites(t *testing.T) {
+	const lead = `<w:ftr xmlns:w="` + wordNS + `" xmlns:mc="` + markupCompatNS + `" xmlns:w15="` + wordRepeatNS + `" mc:Ignorable="w15">`
+	const properties = `<w:pPr><w:pStyle w:val="Normal"/><w:rPr/></w:pPr>`
+	field := func(instruction, result string) string {
+		return `<w:r><w:rPr/><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr/><w:instrText xml:space="preserve"> ` +
+			instruction + ` </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>` +
+			result + `</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	}
+	native := lead + "<w:p>" + properties + "<w:r><w:rPr/><w:t>Imported footer</w:t></w:r></w:p><w:p>" +
+		properties + field("PAGE", "3") + `<w:r><w:t xml:space="preserve"> </w:t></w:r><w:r><w:t xml:space="preserve">/ </w:t></w:r>` +
+		field("NUMPAGES", "5") + "</w:p></w:ftr>"
+	ctx := context.Background()
+	s, filename := headerDocument(t)
+	text := "original"
+	_, err := s.Apply(ctx, headerBatch(mustSnapshot(t, s), 0, HeaderFooterUpdate{Kind: "footer", Variant: "default", Text: &text}), "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewritePackage(t, filename, func(name string, data []byte) []byte {
+		if strings.HasPrefix(name, "word/footer") {
+			return []byte(native)
+		}
+		return data
+	}, nil)
+	s, err = Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := mustSnapshot(t, s)
+	first, next := headerSlot(t, view, 0, "footer", "default"), headerSlot(t, view, 1, "footer", "default")
+	if first.Text != "Imported footer" || first.Editable || !first.CompactPageNumbers ||
+		!first.PageNumber || !first.TotalPages || next.Editable || !next.Linked || !next.CompactPageNumbers {
+		t.Fatalf("unexpected projection or inherited footer: %+v, %+v", first, next)
+	}
+	before := fileBytes(t, filename)
+	if _, err := s.Apply(ctx, headerBatch(view, 0, HeaderFooterUpdate{Kind: "footer", Variant: "default", Text: &text}), "human"); err == nil ||
+		!bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("native field preview granted a write")
+	}
+	for name, invalid := range map[string]string{
+		"locked field":  strings.Replace(native, `w:fldCharType="begin"`, `w:fldCharType="begin" w:fldLock="1"`, 1),
+		"opaque field":  strings.Replace(native, " PAGE ", " UNKNOWN ", 1),
+		"broken marker": strings.Replace(native, `w:fldCharType="separate"`, `w:fldCharType="end"`, 1),
+		"opaque root":   strings.Replace(native, `mc:Ignorable="w15"`, `mc:ProcessContent="w15"`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := plainHeader([]byte(invalid), "footer"); got != (headerFooterContent{}) {
+				t.Fatalf("unsupported native footer was accepted: %+v", got)
+			}
+		})
+	}
+}
+
 func TestPageNumberFieldPersistsAndRespectsSectionLinks(t *testing.T) {
 	ctx := context.Background()
 	s, filename := headerDocument(t)

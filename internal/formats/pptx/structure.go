@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -47,6 +48,7 @@ type slideStructure struct {
 	identities    []structureIdentity
 	rels          []relationship
 	referencedBy  map[string][]structureReference
+	showSlides    map[string]bool
 }
 
 type structureParts struct {
@@ -63,15 +65,6 @@ type structurePart struct {
 type structureIdentity struct {
 	ID       uint64
 	Relation string
-}
-
-func (identity *structureIdentity) UnmarshalXML(decoder *xml.Decoder, item xml.StartElement) error {
-	id, relation, ok := slideIdentifiers(item)
-	if !ok {
-		return fmt.Errorf("PPTX 슬라이드 ID를 확인할 수 없습니다")
-	}
-	identity.ID, identity.Relation = id, relation
-	return decoder.Skip()
 }
 
 type structureReference struct {
@@ -121,6 +114,9 @@ func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, erro
 	var plan structureParts
 	count := len(structure.slides)
 	if edit.Append {
+		if err := checkCustomShowPositions(structure.showSlides, structure.rels, structure.identities); err != nil {
+			return nil, err
+		}
 		plan, err = structure.planAppend(edit.Layout)
 		count++
 	} else {
@@ -180,24 +176,24 @@ func openSlideStructure(data []byte) (*slideStructure, error) {
 	if err != nil {
 		return nil, err
 	}
-	spans, restricted, err := slideListSpans(presentation)
+	list, err := readSlideList(presentation)
 	if err != nil {
 		return nil, err
 	}
-	if len(spans) != len(slides) || restricted {
-		return nil, fmt.Errorf("구역이나 사용자 지정 쇼가 있는 PPTX의 구성을 변경할 수 없습니다")
-	}
-	ranged, err := presentationShowHasRange(parts, main)
-	if err != nil {
-		return nil, err
-	}
-	if ranged {
-		return nil, fmt.Errorf("재생 범위가 지정된 PPTX의 구성을 변경할 수 없습니다")
+	if len(list.spans) != len(slides) || list.hasSections {
+		return nil, fmt.Errorf("구역 또는 슬라이드 목록을 확인할 수 없는 PPTX의 구성을 변경할 수 없습니다")
 	}
 	mainRels := partRelationshipsName(main)
 	rels, err := readRelationships(parts[mainRels])
 	if err != nil {
 		return nil, err
+	}
+	ranged, err := presentationShowHasRange(parts, main, rels, list.showIDs)
+	if err != nil {
+		return nil, err
+	}
+	if ranged {
+		return nil, fmt.Errorf("재생 범위가 지정된 PPTX의 구성을 변경할 수 없습니다")
 	}
 	relationships, err := readPart(parts[mainRels], 1<<20)
 	if err != nil {
@@ -207,24 +203,13 @@ func openSlideStructure(data []byte) (*slideStructure, error) {
 	if err != nil {
 		return nil, err
 	}
-	var deck struct {
-		Lists []struct {
-			Identities []structureIdentity `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldId"`
-		} `xml:"http://schemas.openxmlformats.org/presentationml/2006/main sldIdLst"`
-	}
-	if err := xml.Unmarshal(presentation, &deck); err != nil {
-		return nil, err
-	}
-	if len(deck.Lists) != 1 || len(deck.Lists[0].Identities) != len(spans) {
-		return nil, fmt.Errorf("PPTX 슬라이드 ID를 확인할 수 없습니다")
-	}
 	references, err := structureReferences(parts)
 	if err != nil {
 		return nil, err
 	}
 	return &slideStructure{archive: archive, parts: parts, slides: slides, layouts: metadata.layouts, main: main, mainRels: mainRels,
-		properties: properties, presentation: presentation, relationships: relationships, contentTypes: contentTypes, slideIDs: spans,
-		identities: deck.Lists[0].Identities, rels: rels, referencedBy: references}, nil
+		properties: properties, presentation: presentation, relationships: relationships, contentTypes: contentTypes, slideIDs: list.spans,
+		identities: list.identities, rels: rels, referencedBy: references, showSlides: list.showSlides}, nil
 }
 
 func (s *slideStructure) updateSlideCount(changes map[string][]byte, count int) error {
@@ -324,12 +309,21 @@ func (s *slideStructure) planDelete(position int) (structureParts, error) {
 	if len(s.slides) == 1 || position > len(s.slides) {
 		return structureParts{}, fmt.Errorf("마지막 슬라이드는 삭제할 수 없으며 현재 슬라이드 번호를 지정해야 합니다")
 	}
+	relID := s.identities[position-1].Relation
+	if s.showSlides[relID] {
+		return structureParts{}, fmt.Errorf("사용자 지정 쇼에서 참조하는 슬라이드는 삭제할 수 없습니다")
+	}
+	if len(s.showSlides) != 0 {
+		remaining := slices.Delete(slices.Clone(s.identities), position-1, position)
+		if err := checkCustomShowPositions(s.showSlides, s.rels, remaining); err != nil {
+			return structureParts{}, err
+		}
+	}
 	name := s.slides[position-1].name
 	if _, err := s.reusableLayout(name, true); err != nil {
 		return structureParts{}, err
 	}
 	span := s.slideIDs[position-1]
-	relID := s.identities[position-1].Relation
 	for _, ref := range s.referencedBy[strings.ToLower(name)] {
 		if ref.part != s.mainRels || ref.id != relID || ref.kind != officeRelNS+"/slide" {
 			return structureParts{}, fmt.Errorf("다른 슬라이드나 구성 파일이 이 슬라이드를 참조하고 있습니다")

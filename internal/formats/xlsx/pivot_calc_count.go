@@ -19,17 +19,22 @@ import (
 
 // Count writes the records part. Other local links to the same physical part
 // make an otherwise valid cache unsafe to edit in place.
-func checkCountRecordsOwner(parts map[string]*zip.File, cachePath, relationshipID, recordsPath string) error {
-	expected := partRelationshipsPath(cachePath)
-	problem := fmt.Errorf("the imported Count refresh requires exclusively linked local cache records")
-	matches := 0
+type calcCountPartReference struct {
+	relsPart string
+	id       string
+	kind     string
+	mode     string
+}
+
+func calcCountPartReferences(parts map[string]*zip.File, targetPart string) ([]calcCountPartReference, error) {
+	var references []calcCountPartReference
 	for name := range parts {
 		if path.Base(path.Dir(name)) != "_rels" || !strings.HasSuffix(name, ".rels") {
 			continue
 		}
 		rels, err := readPackageXML[packageRelationships](parts, name)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		owner := path.Join(path.Dir(path.Dir(name)), strings.TrimSuffix(path.Base(name), ".rels"))
 		for _, rel := range rels.Items {
@@ -37,17 +42,46 @@ func checkCountRecordsOwner(parts map[string]*zip.File, cachePath, relationshipI
 			if decodeErr != nil {
 				target = rel.Target
 			}
-			if rel.Mode == "External" || !strings.EqualFold(resolvePackageTarget(owner, target), recordsPath) {
+			if rel.Mode == "External" || !strings.EqualFold(resolvePackageTarget(owner, target), targetPart) {
 				continue
 			}
-			if name != expected || rel.ID != relationshipID || rel.Type != officeRelNS+"/pivotCacheRecords" || (rel.Mode != "" && rel.Mode != "Internal") {
-				return problem
-			}
-			matches++
+			references = append(references, calcCountPartReference{name, rel.ID, rel.Type, rel.Mode})
 		}
 	}
-	if matches != 1 {
+	return references, nil
+}
+
+func checkCountRecordsOwner(parts map[string]*zip.File, cachePath, relationshipID, recordsPath string) error {
+	references, err := calcCountPartReferences(parts, recordsPath)
+	if err != nil {
+		return err
+	}
+	if len(references) == 1 {
+		ref := references[0]
+		if ref.relsPart == partRelationshipsPath(cachePath) && ref.id == relationshipID &&
+			ref.kind == officeRelNS+"/pivotCacheRecords" && (ref.mode == "" || ref.mode == "Internal") {
+			return nil
+		}
+	}
+	return fmt.Errorf("the imported Count refresh requires exclusively linked local cache records")
+}
+
+func checkCountDefinitionOwners(parts map[string]*zip.File, existing ownedPivot) error {
+	references, err := calcCountPartReferences(parts, existing.cachePath)
+	if err != nil {
+		return err
+	}
+	problem := fmt.Errorf("the imported Count refresh requires an exclusively linked local cache definition")
+	if len(references) != 2 {
 		return problem
+	}
+	owners := map[string]bool{pivotWorkbookRels: false, partRelationshipsPath(existing.tablePath): false}
+	for _, ref := range references {
+		seen, known := owners[ref.relsPart]
+		if !known || seen || ref.kind != officeRelNS+"/pivotCacheDefinition" || (ref.mode != "" && ref.mode != "Internal") {
+			return problem
+		}
+		owners[ref.relsPart] = true
 	}
 	return nil
 }
@@ -73,10 +107,12 @@ func parseCalcCountItem(kind, raw string) (calcCountItem, bool) {
 	}
 }
 
-func (s *Session) refreshCalcPivotCount(content []byte, existing ownedPivot, op Operation, layout calcReportLayout, cache calcCacheDefinition, recordsPath string, records []byte, oldIndexes []int) ([]byte, error) {
+func (s *Session) refreshCalcPivotCount(content []byte, parts map[string]*zip.File, existing ownedPivot, op Operation, layout calcReportLayout, cache calcCacheDefinition, recordsPath string, records []byte, oldIndexes []int) ([]byte, error) {
 	items := cache.Fields[2].Shared.Items
 	dictionary := make(map[calcCountItem]int, len(items))
-	problem := fmt.Errorf("the imported Count refresh requires existing text, numeric or blank cache items")
+	typedItems := make([]calcCountItem, 0, len(items))
+	families := make(map[string]bool, 3)
+	problem := fmt.Errorf("the imported Count refresh requires supported text, numeric, or blank items")
 	for index, item := range items {
 		key, valid := parseCalcCountItem(item.XMLName.Local, item.Value)
 		if item.XMLName.Space != spreadsheetNamespace || !valid {
@@ -86,10 +122,13 @@ func (s *Session) refreshCalcPivotCount(content []byte, existing ownedPivot, op 
 			return nil, problem
 		}
 		dictionary[key] = index
+		typedItems = append(typedItems, key)
+		families[key.kind] = true
 	}
 	col, row, _, _, _ := parseRange(op.Range)
 	oldValues := make([]float64, len(oldIndexes))
 	newIndexes := make([]int, len(oldIndexes))
+	var added []calcCountItem
 	for i, previous := range oldIndexes {
 		if items[previous].XMLName.Local != "m" {
 			oldValues[i] = 1
@@ -99,8 +138,17 @@ func (s *Session) refreshCalcPivotCount(content []byte, existing ownedPivot, op 
 		raw, readErr := s.file.GetCellValue(op.Sheet, address, excelize.Options{RawCellValue: true})
 		key, valid := calcCountWorksheetItem(kind, raw)
 		next, found := dictionary[key]
-		if err != nil || readErr != nil || !found || !valid {
+		if err != nil || readErr != nil || !valid {
 			return nil, problem
+		}
+		if !found {
+			if !families[key.kind] || !key.canAppend() || len(dictionary) >= 500 ||
+				layout.Fields[2].Axis != "" || len(layout.Fields[2].Items) != 0 {
+				return nil, problem
+			}
+			next = len(dictionary)
+			dictionary[key] = next
+			added = append(added, key)
 		}
 		newIndexes[i] = next
 	}
@@ -116,6 +164,16 @@ func (s *Session) refreshCalcPivotCount(content []byte, existing ownedPivot, op 
 		return nil, err
 	}
 	replacements := map[string][]byte{recordsPath: nextRecords}
+	if len(added) != 0 {
+		if err := checkCountDefinitionOwners(parts, existing); err != nil {
+			return nil, err
+		}
+		nextCache, err := patchCalcCountDictionary(existing.cache, typedItems, added)
+		if err != nil {
+			return nil, err
+		}
+		replacements[existing.cachePath] = nextCache
+	}
 	if len(changes) != 0 {
 		report, err := patchCalcCountReport(existing.sheet, changes)
 		if err != nil {

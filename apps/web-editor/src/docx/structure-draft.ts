@@ -1,7 +1,7 @@
 import { splitRunFonts } from './run-fonts';
 import { previewLists } from './lists';
 import type { Snapshot, Paragraph, Run, ParagraphOperation, DraftFocus, StructureAction, InlineStyle, ParagraphFormat, ListDefinition } from './contracts';
-import type { ClipboardParagraph } from './clipboard';
+import type { ClipboardParagraph, ListClipboardTemplate } from './clipboard';
 import { isTextBoundary, graphemeOffsets, type TextSelection, type TextPoint } from './selection';
 import { validateRunText } from './validation';
 
@@ -374,7 +374,7 @@ export class StructureDraft {
     if (!paragraphs.length || paragraphs.length>1000 || paragraphs.some(p=>!p.length)) return;
     return this.replace(selection,paragraphs.map(p=>p.map(r=>r.text).join('')).join('\n'),false,paragraphs);
   }
-  copyLocalList(selection: TextSelection, text: string): string | undefined {
+  copyLocalList(selection: TextSelection, text: string): {token:string;template?:ListClipboardTemplate} | undefined {
     const range = this.normalized(selection);
     if (!range || !text || text.length > 1024 * 1024 || range.runs.some(({run}) => !run.editable)) return;
     const start = this.find(range.start.runId), end = this.find(range.end.runId);
@@ -395,10 +395,15 @@ export class StructureDraft {
     if (after?.sectionId === first.sectionId && after?.list?.id === list.id && (after.list.level ?? 0) > 0) return;
     const token = globalThis.crypto?.randomUUID?.();
     if (!token) return;
-    // Clipboard data outside this editor is only the opaque token plus the
-    // usual text and HTML. The saved range plan and local identities stay here.
+    // The saved range plan and document-local identities stay here.
     this.listClipboard = {token, text, group, paragraphs: structuredClone(paragraphs)};
-    return token;
+    if (!list.template || paragraphs.some(p => p.directListIndent || p.inheritedListIndent || p.layout?.tabs?.length ||
+      p.layout?.bidi || p.layout?.textDirection && p.layout.textDirection !== 'lrTb' ||
+      p.layout?.align && p.layout.align !== 'start' || !p.runs.some(run => run.text))) return {token};
+    const uses = this.snapshot().blocks.flatMap(block => block.type === 'paragraph' ? [block.paragraph]
+      : block.rows.flatMap(row => row.cells.flatMap(cell => cell.paragraphs))).filter(p => p.list?.id === list.id);
+    if (uses.length !== paragraphs.length) return {token};
+    return {token, template:{version:1, list:list.template, levels:paragraphs.map(p => p.list?.level ?? 0)}};
   }
   pasteLocalList(selection: TextSelection, token: string, text: string): DraftFocus | undefined {
     const copied = this.listClipboard;
@@ -416,6 +421,30 @@ export class StructureDraft {
     target.group.current.splice(target.p, 0, ...paragraphs);
     target.group.changed = true;
     return {runId: run.id, start: run.text.length, end: run.text.length};
+  }
+  pasteListTemplate(selection: TextSelection, token: string, template: ListClipboardTemplate, content: ClipboardParagraph[], key: string): DraftFocus | undefined {
+    if (token === this.listClipboard?.token || selection.anchor.runId !== selection.focus.runId ||
+      selection.anchor.offset !== 0 || selection.focus.offset !== 0 || !content.length || content.length !== template.levels.length) return;
+    const target = this.find(selection.focus.runId);
+    if (!target?.group.body || target.r !== 0 || !target.run.paragraphStyleOnly || target.run.style ||
+      target.paragraph.list?.id || target.paragraph.list?.key || target.paragraph.pageBreakBefore || target.paragraph.pageBreakAfter ||
+      target.paragraph.columnBreakAfter || target.group.current.length + content.length > 1000 ||
+      content.some(p => !p.length || p.some(run => validateRunText(run.text)))) return;
+    const paragraphs: DraftParagraph[] = content.map((paragraph,index) => {
+      const list = {key, level:template.levels[index]};
+      return {
+        id:this.id(), sourceId:target.paragraph.sourceId, structureEditable:true, sectionId:target.paragraph.sectionId,
+        newIdentity:true, styleDefaults:true, list, format:{list,styleId:''},
+        runs:paragraph.map(({text,style}) => ({
+          ...style, id:this.id(), text, sourceId:target.run.sourceId, editable:true,
+          bold:style?.bold??false, italic:style?.italic??false, style,
+        })),
+      };
+    });
+    const run = paragraphs.at(-1)!.runs.at(-1)!;
+    target.group.current.splice(target.p, 0, ...paragraphs);
+    target.group.changed = true;
+    return {runId:run.id,start:run.text.length,end:run.text.length};
   }
   selectedRuns(selection:TextSelection):Run[] {
     const range=this.normalized(selection);if(!range)return [];

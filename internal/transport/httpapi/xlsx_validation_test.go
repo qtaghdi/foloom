@@ -40,9 +40,9 @@ func TestXLSXValidationBrowserAndMCPUseSavedRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	call := func(operations ...xlsx.Operation) *mcp.CallToolResult {
+	call := func(name string, operations ...xlsx.Operation) *mcp.CallToolResult {
 		t.Helper()
-		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "apply_operations", Arguments: map[string]any{
+		result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: map[string]any{
 			"documentId": workbook.ID, "baseRevision": 2, "operations": operations,
 		}})
 		if err != nil {
@@ -51,11 +51,15 @@ func TestXLSXValidationBrowserAndMCPUseSavedRule(t *testing.T) {
 		return result
 	}
 	invalid := xlsx.Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "B2", Value: "Unknown"}
-	if result := call(invalid); !result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "data validation rejected") {
+	if result := call("apply_operations", invalid); !result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, "data validation rejected") {
 		t.Fatalf("MCP accepted invalid value: %+v", result)
 	}
+	if result := call("apply_user_operations", invalid); !result.IsError || result.Meta["com.foloom/errorCode"] != dataValidationRejected {
+		t.Fatalf("MCP App did not receive a validation rejection code: %+v", result)
+	}
 	const rejected = `{"baseRevision":2,"operations":[{"type":"set_cell","sheet":"Sheet1","cell":"B3","value":"Unknown"}]}`
-	if result := workspaceRequest(api, http.MethodPost, writePath, rejected); result.Code != http.StatusBadRequest || !bytes.Contains(result.Body.Bytes(), []byte("data validation rejected")) {
+	if result := workspaceRequest(api, http.MethodPost, writePath, rejected); result.Code != http.StatusBadRequest ||
+		!bytes.Contains(result.Body.Bytes(), []byte("data validation rejected")) || !bytes.Contains(result.Body.Bytes(), []byte(`"code":"data_validation_rejected"`)) {
 		t.Fatalf("browser accepted invalid value: %d %s", result.Code, result.Body)
 	}
 	after, err := os.ReadFile(path)
@@ -63,7 +67,7 @@ func TestXLSXValidationBrowserAndMCPUseSavedRule(t *testing.T) {
 		t.Fatalf("rejected requests changed the OOXML: %v", err)
 	}
 	invalid.Value = "Closed"
-	if result := call(invalid); result.IsError {
+	if result := call("apply_operations", invalid); result.IsError {
 		t.Fatal(result.Content)
 	}
 	read := workspaceRequest(api, http.MethodGet, "/api/range?document="+workbook.ID+"&sheet=Sheet1&range=B2:B3", "")

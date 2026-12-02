@@ -2,6 +2,7 @@ package docx
 
 import (
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
@@ -74,6 +75,53 @@ func controlLockMode(props *node) (mode string, valid bool) {
 func allowsControlValueEdit(props *node) bool {
 	mode, valid := controlLockMode(props)
 	return valid && (mode == "" || mode == "sdtLocked")
+}
+
+// These properties affect presentation or keyboard navigation, independently
+// of the value. Retain the source markup when editing a typed control.
+func controlPresentationProperty(property *node) bool {
+	name := property.name
+	if (name.Space != wordRepeatNS || name.Local != "appearance" && name.Local != "color") &&
+		(name.Space != wordNS || name.Local != "tabIndex") {
+		return false
+	}
+	if uniqueChildNS(property.parent, name.Space, name.Local) != property ||
+		len(property.children) != 0 || strings.TrimSpace(property.text.String()) != "" {
+		return false
+	}
+	namespace := wordNS
+	if name.Local == "appearance" {
+		namespace = wordRepeatNS
+	}
+	var value string
+	for _, attr := range property.attrs {
+		if isNamespaceAttribute(attr) {
+			continue
+		}
+		if value != "" || attr.Name.Space != namespace || attr.Name.Local != "val" || attr.Value == "" {
+			return false
+		}
+		value = attr.Value
+	}
+	switch name.Local {
+	case "appearance":
+		return value == "boundingBox" || value == "tags" || value == "hidden"
+	case "color":
+		if value == "auto" {
+			return true
+		}
+		var rgb [3]byte
+		if len(value) != len(rgb)*2 {
+			return false
+		}
+		_, err := hex.Decode(rgb[:], []byte(value))
+		return err == nil
+	case "tabIndex":
+		// Writer serializes the UNO unsigned tab order with a w:val attribute.
+		_, err := strconv.ParseUint(value, 10, 32)
+		return err == nil
+	}
+	return false
 }
 
 func plainControlText(control *node, data []byte) ([]*node, string, bool) {

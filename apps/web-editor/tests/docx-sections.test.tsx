@@ -82,6 +82,18 @@ it('starts a new preview page after the last explicit column break',()=>{
  expect(previewPages(blocks,[section]).map(page=>page.blocks.map(item=>item.index))).toEqual([[0],[1],[2]]);
 });
 
+it('labels explicit next-page sections with equal columns and preserves parity across the break',()=>{
+ const first={...section,id:'a',startBlock:0,endBlock:2,columns:2,simplePageFlow:true,firstPage:true,pageNumberStart:3};
+ const next={...section,id:'b',startBlock:3,endBlock:4,columns:2,simplePageFlow:true,pageNumberStart:26,pageNumberFormat:'upperLetter'};
+ const blocks:Snapshot['blocks']=['a','a','a','b','b'].map((sectionId,index)=>({
+  id:String(index),type:'paragraph',paragraph:{id:String(index),sectionId,runs:[],pageBreakAfter:index===0||index===1||index===3},
+ }));
+ const model=layoutPreviewPages(previewPages(blocks,[first,next]),[first,next],true);
+ expect(model.map(page=>[page.section?.id,page.number,page.pageLabel,page.variant])).toEqual([
+  ['a',1,'3','first'],['a',2,'4','even'],['a',3,'5','default'],['b',4,'Z','even'],['b',5,'AA','default'],
+ ]);
+});
+
 
 it('keeps physical blank pages independent of explicit section number restarts',()=>{
  const first={...section,id:'a',pageNumberStart:8};

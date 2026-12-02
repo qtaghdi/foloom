@@ -118,8 +118,11 @@ func plainHeader(data []byte, kind string) headerFooterContent {
 	if kind == "footer" {
 		tag = "ftr"
 	}
-	if err != nil || !root.is(tag) || !onlyNamespaceAttributes(root) || strings.TrimSpace(root.text.String()) != "" {
+	if err != nil || !root.is(tag) || strings.TrimSpace(root.text.String()) != "" {
 		return headerFooterContent{}
+	}
+	if !onlyNamespaceAttributes(root) {
+		return importedHeaderPreview(root)
 	}
 	texts := []string{}
 	info := headerFooterContent{editable: true}

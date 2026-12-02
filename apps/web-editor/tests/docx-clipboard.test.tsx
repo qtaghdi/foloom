@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { parseClipboardHTML, clipboardHTML } from '../src/docx/clipboard';
+import { parseClipboardHTML, parseListClipboardTemplate, clipboardHTML } from '../src/docx/clipboard';
 import { continuousInput } from '../src/docx/continuous-input';
 import { StructureDraft } from '../src/docx/structure-draft';
 import type { Snapshot } from '../src/docx/contracts';
@@ -83,7 +83,7 @@ it('copies whole local list trees without inheriting the destination style or re
  const selected = {anchor:{runId:'r2',offset:5},focus:{runId:'r1',offset:0}};
  expect(draft.copyLocalList({anchor:{runId:'r1',offset:0},focus:{runId:'r1',offset:4}},'root')).toBeUndefined();
  const text = draft.selectedText(selected)!;
- const token = draft.copyLocalList(selected,text)!;
+ const token = draft.copyLocalList(selected,text)!.token;
  expect(token).toBeTruthy();
  expect(draft.pasteLocalList(caret(3),token,text)).toBeUndefined();
  expect(draft.pasteLocalList(caret(6),token,text)).toBeUndefined();
@@ -100,6 +100,43 @@ it('copies whole local list trees without inheriting the destination style or re
  ])).toEqual([
   ['ListStyle',0,'1.'], ['ListStyle',1,'1.1.'], [undefined,undefined,undefined], ['ListStyle',0,'2.'], ['ListStyle',1,'2.1.'],
  ]);
+});
+
+it('transfers only a complete supported list to a new destination definition', () => {
+ const list={kind:'decimal' as const,start:10,compound:true};
+ const rows=['plain target','root','child','grandchild','next root'];
+ const levels=[0,1,2,0];
+ const snapshot:Snapshot={id:'s',name:'x.docx',revision:1,sequence:0,warnings:[],lists:[{
+  id:4,template:list,levels:[0,1,2].map(level=>({level,kind:'decimal',text:['%1.','%1.%2.','%1.%2.%3.'][level]!,start:level===0?10:1})),
+ }],blocks:rows.map((text,index)=>({id:'p'+index,type:'paragraph',paragraph:{
+  id:'p'+index,structureEditable:true,list:index===0?undefined:{id:4,level:levels[index-1]},
+  runs:[{id:'r'+index,text,editable:true,bold:index===1,italic:false,paragraphStyleOnly:index===0}],
+ }}))};
+ const source=new StructureDraft(snapshot);
+ const selection={anchor:{runId:'r1',offset:0},focus:{runId:'r4',offset:9}};
+ const text=source.selectedText(selection)!;
+ const clipboard=source.copyLocalList(selection,text)!;
+ expect(clipboard.template).toEqual({version:1,list,levels});
+ const half={...selection,focus:{runId:'r3',offset:10}};
+ expect(source.copyLocalList(half,source.selectedText(half)!)?.template).toBeUndefined();
+ const rich=parseClipboardHTML(clipboardHTML(source.selectedRich(selection)!),document)!;
+ const encoded=JSON.stringify(clipboard.template);
+ const parsed=parseListClipboardTemplate(encoded,text,rich)!;
+ expect(parsed.paragraphs).toHaveLength(4);
+ expect(parseListClipboardTemplate(encoded,'another text',rich)).toBeUndefined();
+ expect(parseListClipboardTemplate(JSON.stringify({...clipboard.template,levels:[0,2,2,0]}),text,rich)).toBeUndefined();
+ expect(parseListClipboardTemplate(JSON.stringify({...clipboard.template,list:{...list,sourceId:4}}),text,rich)).toBeUndefined();
+ const target=new StructureDraft({...snapshot,id:'other'});
+ const first={runId:'r0',offset:0};
+ expect(target.pasteListTemplate({anchor:{...first,offset:1},focus:{...first,offset:1}},clipboard.token,parsed.template,parsed.paragraphs,'list_1')).toBeUndefined();
+ expect(target.pasteListTemplate({anchor:first,focus:first},clipboard.token,parsed.template,parsed.paragraphs,'list_1')).toBeTruthy();
+ const paragraphs=target.operations()[0]!.paragraphs;
+ expect(paragraphs.slice(0,4).map(p=>[p.newIdentity,p.styleDefaults,p.sourceId,p.format!.list])).toEqual(
+  levels.map(level=>[true,true,'p0',{key:'list_1',level}]));
+ expect(paragraphs[0]!.runs[0]!.style?.bold).toBe(true);
+ expect(paragraphs[4]!.sourceId).toBe('p0');
+ const view=target.snapshot([{...list,key:'list_1'}]);
+ expect(view.blocks.slice(0,4).map(p=>p.type==='paragraph'&&p.paragraph.listLabel)).toEqual(['10.','10.1.','10.1.1.','11.']);
 });
 
 it('scopes text-only paste to one active keyboard shortcut', () => {

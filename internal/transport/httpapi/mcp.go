@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -368,6 +369,11 @@ func (s *Server) mcpServer() *mcp.Server {
 		}
 		defer release()
 		snapshot, err := session.Apply(input.BaseRevision, "human", input.Operations)
+		if errors.Is(err, xlsx.ErrDataValidation) {
+			result := &mcp.CallToolResult{Meta: mcp.Meta{"com.foloom/errorCode": dataValidationRejected}}
+			result.SetError(err)
+			return result, applyResponse{Workbook: session.Snapshot()}, nil
+		}
 		return nil, applyResponse{Workbook: snapshot, Applied: len(input.Operations)}, err
 	})
 	mcp.AddTool(server, &mcp.Tool{

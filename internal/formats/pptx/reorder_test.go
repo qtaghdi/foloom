@@ -61,6 +61,38 @@ func TestSlideOrderChangesOnlyPresentationListOrder(t *testing.T) {
 	}
 }
 
+func TestSlideOrderPreservesNamedShowsIncludingActiveSelection(t *testing.T) {
+	source, show := nativeCustomShowFixture(t)
+	part, edits, err := slideOrderPatch(source, []int{1, 3, 2})
+	if err != nil || len(edits) != 2 {
+		t.Fatalf("expected safe reordering, got %d edits: %v", len(edits), err)
+	}
+	if _, edits, err := slideOrderPatch(source, []int{2, 1, 3}); err == nil || !strings.Contains(err.Error(), "사용자 지정 쇼") || len(edits) != 0 {
+		t.Fatalf("custom show slide must stay at its indexed position, got %d edits: %v", len(edits), err)
+	}
+	candidate, err := rewrite(source, map[string][]textRun{part: edits})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, original, _, err := readPackage(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, slides, _, err := readPackage(candidate)
+	if err != nil || len(slides) != 3 || slides[0].name != original[0].name || slides[1].name != original[2].name {
+		t.Fatalf("unexpected main order: %#v %v", slides, err)
+	}
+	content, err := readPart(entryByName(t, after, part), 2<<20)
+	if err != nil || !bytes.Contains(content, []byte(show)) {
+		t.Fatalf("custom shows changed: %s %v", content, err)
+	}
+	for _, original := range before.File {
+		if original.Name != part && !bytes.Equal(rawPart(t, original), rawPart(t, entryByName(t, after, original.Name))) {
+			t.Fatalf("unrelated part changed: %s", original.Name)
+		}
+	}
+}
+
 func TestSlideOrderRequiresExactPermutation(t *testing.T) {
 	initial := reorderFixture(t, firstSlideID, secondSlideID, "", "")
 	for _, order := range [][]int{nil, {2}, {1, 1}, {2, 3}, {0, 2}, {1, 2, 3}} {
@@ -73,7 +105,7 @@ func TestSlideOrderRequiresExactPermutation(t *testing.T) {
 	}
 }
 
-func TestSlideOrderDeclinesSectionsCustomShowsAndRanges(t *testing.T) {
+func TestSlideOrderDeclinesSectionsMalformedCustomShowsAndRanges(t *testing.T) {
 	for _, test := range []struct {
 		name         string
 		presentation string
@@ -82,7 +114,9 @@ func TestSlideOrderDeclinesSectionsCustomShowsAndRanges(t *testing.T) {
 		{name: "section", presentation: `<p:extLst><p:ext uri="section"><p14:sectionLst xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"/></p:ext></p:extLst>`},
 		{name: "custom show list", presentation: `<p:custShowLst><p:custShow name="Named deck" id="0"/></p:custShowLst>`},
 		{name: "range", show: `<p:sldRg st="1" end="2"/>`},
-		{name: "selected custom show", show: `<p:custShow id="0"/>`},
+		{name: "selected custom show without a definition", show: `<p:custShow id="0"/>`},
+		{name: "unknown slide in custom show", presentation: `<p:custShowLst><p:custShow name="Missing slide" id="0"><p:sldLst><p:sld r:id="master"/></p:sldLst></p:custShow></p:custShowLst>`},
+		{name: "duplicate relationship attribute", presentation: `<p:custShowLst><p:custShow name="Ambiguous slide" id="0"><p:sldLst><p:sld r:id="first" r:id="second"/></p:sldLst></p:custShow></p:custShowLst>`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			initial := reorderFixture(t, firstSlideID, secondSlideID, test.presentation, test.show)

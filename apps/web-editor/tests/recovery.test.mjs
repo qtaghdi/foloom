@@ -39,6 +39,7 @@ const fixture = async (overrides = {}, snapshotOverrides = {}, applyHistoryCells
   let current = snapshot;
   const client = {
     connect: async () => {}, getWorkbook: async () => current,
+    confirmSave: async (checkpoint) => { state.confirmedSave = checkpoint; },
     readRange: async () => ({ sheet: 'Sheet1', ref: 'A1', rows: [] }),
     readSheetObjects: async () => ({ sheet: 'Sheet1' }),
     applyOperations: async (revision, operations) => { state.writes++; state.appliedRevisions.push(revision); state.operations.push(...operations); return { workbook: { ...snapshot, revision: 3 }, applied: 1 }; },
@@ -60,6 +61,8 @@ const fixture = async (overrides = {}, snapshotOverrides = {}, applyHistoryCells
     set: (fn) => { restoreHistory = fn; },
   });
   const view = { spreadsheet: {}, setWorkbookName() {}, showWarnings() {}, clearError() {},
+    clearValidationError() { state.validationError = undefined; },
+    showValidationError: (location, error, revision) => { state.validationError = { location, error, revision }; },
     recordActivity: (entry) => { state.activities ??= []; state.activities.push(entry); },
     showRevision: (message, revision, status) => { state.statuses.push(message); state.revisionStates.push([message, revision, status]); },
     showRecovery: (message) => state.recoveries.push(message), showError: (error) => { throw error; },
@@ -70,6 +73,7 @@ const fixture = async (overrides = {}, snapshotOverrides = {}, applyHistoryCells
     setHistoryState: (canUndo, canRedo) => state.historyStates.push([canUndo, canRedo]),
     applyRemoteEvent: (event) => state.remoteEvents.push(event),
     applyRange: (range) => { state.appliedRanges ??= []; state.appliedRanges.push(range); },
+    restoreRejectedCell: (sheet, cell) => { state.restoredCells ??= []; state.restoredCells.push({ sheet, cell }); return true; },
   };
   for (const method of ['onCellEdit','onRangeEdit','onSelectionChange','onOperation','onViewportChange','onHistoryAction']) {
     engine[method] = (callback) => { state.callbacks[method] = callback; };
@@ -218,12 +222,71 @@ test('rejected dropdown choice restores the confirmed stored cell without retryi
   state.callbacks.onCellEdit({ sheet: 'Sheet1', cell: 'A1', value: 'Choice', validationChoice: true });
   await flush();
   assert.equal(state.writes, 1);
-  assert.deepEqual(state.appliedRanges, [stored]);
+  assert.deepEqual(state.restoredCells, [{ sheet: stored.sheet, cell: stored.rows[0][0] }]);
   assert.equal(state.error, denied);
   assert.equal(state.activities[0].state, 'pending');
   assert.equal(state.activities.at(-1).state, 'failed');
   assert.equal(state.recoveries.length, 0);
   assert.equal(controller.shouldWarnBeforeUnload(), false);
+});
+
+test('confirmed typed validation rejection restores only the saved cell and the correction commits once', async () => {
+  const { state, client, snapshot, controller, WorkbookRequestError } = await fixture();
+  const rejected = new WorkbookRequestError('data validation rejected: Sheet1!B2 does not match the saved rule', 400, 'data_validation_rejected');
+  const cell = { address: 'B2', value: '6', style: { bold: true } };
+  client.applyOperations = async (revision, operations) => {
+    state.appliedRevisions.push(revision);
+    state.operations.push(...operations);
+    if (operations[0].value === 11) throw rejected;
+    return { workbook: { ...snapshot, revision: 3 }, applied: 1 };
+  };
+  client.readRange = async (sheet, ref) => ({ sheet, ref, rows: [[cell]] });
+  state.callbacks.onCellEdit({ sheet: 'Sheet1', cell: 'B2', value: 11 });
+  await flush();
+  assert.deepEqual({ ...state.confirmedSave }, { id: 'session', revision: 2, name: 'book.xlsx' });
+  assert.deepEqual(state.restoredCells, [{ sheet: 'Sheet1', cell }]);
+  assert.deepEqual(state.appliedRevisions, [2]);
+  assert.deepEqual(state.validationError, { location: 'Sheet1!B2', error: rejected, revision: 2 });
+  assert.equal(state.replacements, undefined);
+  assert.equal(state.recoveries.length, 0);
+  assert.equal(state.reloads, 0);
+  assert.equal(controller.shouldWarnBeforeUnload(), false);
+  state.callbacks.onCellEdit({ sheet: 'Sheet1', cell: 'B2', value: 10 });
+  await flush();
+  assert.deepEqual(state.appliedRevisions, [2, 2]);
+  assert.deepEqual(state.operations.map(({ value }) => value), [11, 10]);
+  assert.equal(state.validationError, undefined);
+  assert.ok(state.revisionStates.some(([message, revision]) => message === 'Saved' && revision === 3));
+});
+
+test('typed validation rejection preserves recovery if the saved file changed externally', async () => {
+  const { state, client, WorkbookRequestError } = await fixture();
+  client.applyOperations = async () => { throw new WorkbookRequestError('data validation rejected', 400, 'data_validation_rejected'); };
+  client.confirmSave = async () => { throw new Error('workbook changed outside this session'); };
+  client.readRange = async (sheet, ref) => ({ sheet, ref, rows: [[{ address: ref, value: '6' }]] });
+  state.callbacks.onCellEdit({ sheet: 'Sheet1', cell: 'B2', value: 11 });
+  await flush();
+  assert.match(state.recoveries[0], /changed outside/);
+  assert.equal(state.subscriptionClosed, true);
+  assert.equal(state.restoredCells, undefined);
+});
+
+test('validation reconciliation does not overwrite or silently save another unresolved draft', async () => {
+  const { state, client, controller, WorkbookRequestError } = await fixture();
+  let confirm;
+  client.applyOperations = async () => { state.writes++; throw new WorkbookRequestError('data validation rejected', 400, 'data_validation_rejected'); };
+  client.confirmSave = () => new Promise(resolve => { confirm = resolve; });
+  client.readRange = async (sheet, ref) => ({ sheet, ref, rows: [[{ address: ref, value: '6' }]] });
+  state.callbacks.onCellEdit({ sheet: 'Sheet1', cell: 'B2', value: 11 });
+  await flush();
+  state.callbacks.onCellEdit({ sheet: 'Sheet1', cell: 'C2', value: 'unsaved draft' });
+  confirm();
+  await flush();
+  assert.equal(state.restoredCells, undefined);
+  assert.equal(state.reloads, 0);
+  assert.equal(state.writes, 1);
+  assert.equal(controller.shouldWarnBeforeUnload(), true);
+  assert.ok(state.recoveries.length > 0);
 });
 
 test('spreadsheet keyboard undo delegates to server-owned history', async () => {
