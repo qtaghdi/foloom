@@ -118,6 +118,21 @@ Foloom Chrome과 MCP에서 열고 개체·순서를 다시 편집해 저장했�
 Impress에서 다시 PDF로 내보내 세 장의 순서와 도형, 이미지, 추가 제목을
 확인했습니다.
 
+## Impress 사용자 지정 쇼 보존
+
+Impress LibreOfficeDev 26.8.0.0.alpha0에서 전체 네 장과 별도 순서의
+`Named QA` 쇼가 있는 합성 PPTX를 생성했습니다. Chrome 1280·1024·390px와
+MCP에서 쇼에 포함되지 않은 세 번째·네 번째 장을 바꾸고 마지막 장을
+추가·삭제했습니다. 쇼의 순서, 현재 선택과 참조 대상은 유지됐습니다.
+Chrome 실행 취소와 다시 실행은 앞서 저장된 바이트를 복원했습니다.
+쇼에 포함된 장을 이동·삭제하는 요청은 리비전과 바이트를 그대로 유지했습니다.
+
+Impress로 다시 PPTX를 저장한 사본을 열고 전체 순서와 사용자 지정 쇼의
+두 장을 확인했습니다. 이 버전의 Impress는 [가져오기 구현](https://github.com/LibreOffice/core/blob/2c87e51eeaa2b413ff4ae097b2705eea1995d8e5/oox/source/ppt/presentationfragmenthandler.cxx#L179-L219)에서
+슬라이드 구성 파일 이름의 숫자를 전체 목록 위치로 해석합니다. 해당 위치가
+어긋나는 편집을 허용하면 PPTX의 참조 ID가 유지돼도 Impress에서 다른 장을
+가져오는 것을 재현했습니다.
+
 ## Microsoft PowerPoint에서 구조 변경 및 재편집
 
 [기본 배치·구조 #347](https://github.com/qtaghdi/foloom/issues/347)
