@@ -12,7 +12,7 @@ const labels:Record<NonNullable<Run['object']>['kind'],string> = {
 export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: string}) {
   const label=()=>{
     const object=props.object;
-    const name=labels[object.kind];
+    const name=object.shapeGroup?'도형 그룹':labels[object.kind];
     return (object.kind==='footnote'||object.kind==='endnote')&&object.label ? `${name} ${object.label}` : name;
   };
   return <Switch fallback={<span data-docx-opaque contentEditable={false} aria-label={label()}
@@ -63,6 +63,7 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
         </Show>
       </span>
     }</Show>
+    <Show when={props.object.shapeGroup}>{group=><ShapeGroupView group={group()}/>}</Show>
     <Show when={props.object.smartArt}>{diagram=>
       <>
         <span role="list" aria-label="SmartArt 항목" class="block">
@@ -92,6 +93,58 @@ export function ObjectPreview(props:{object:NonNullable<Run['object']>; runID: s
       }}/>
     }</Match>
   </Switch>;
+}
+
+type ShapeGroup=NonNullable<NonNullable<Run['object']>['shapeGroup']>;
+const groupMemberLabels:Record<ShapeGroup['members'][number]['kind'],string>={
+  group:'하위 그룹',rectangle:'사각형',line:'선',textbox:'텍스트 상자',shape:'도형',picture:'그림',graphic:'그래픽',content:'콘텐츠',
+};
+const shapeGroupWrapLabels:Record<NonNullable<ShapeGroup['wrap']>,string>={
+  wrapNone:'텍스트 감싸기 없음',wrapSquare:'사각형 감싸기',wrapTight:'윤곽선 감싸기',
+  wrapThrough:'내부까지 감싸기',wrapTopAndBottom:'위아래 감싸기',
+};
+
+function ShapeGroupView(props:{group:ShapeGroup}) {
+  const outlines=createMemo(()=>{
+    const {childSpace:space,members}=props.group;
+    if(!space||space.width<=0||space.height<=0)return [];
+    return members.flatMap(({bounds,depth},index)=>{
+      if(!bounds||depth!==0||bounds.width<=0||bounds.height<=0)return [];
+      const x=bounds.x-space.x,y=bounds.y-space.y;
+      if(x<0||y<0||x+bounds.width>space.width||y+bounds.height>space.height)return [];
+      return [{index,left:x/space.width*100,top:y/space.height*100,
+        width:bounds.width/space.width*100,height:bounds.height/space.height*100}];
+    });
+  });
+  return <span data-docx-shape-group class="block min-w-0">
+    <span class="block text-xs text-slate-600">
+      {props.group.placement==='inline'?'텍스트 줄 안':'문단에 고정'}
+      <Show when={props.group.wrap}>{wrap=>` · ${shapeGroupWrapLabels[wrap()]}`}</Show>
+      <Show when={props.group.fallback}> · 대체 표현 포함</Show>
+    </span>
+    <Show when={outlines().length>0}>
+      <span role="img" aria-label="그룹의 회전 적용 전 상대 좌표"
+        class="relative my-1 block h-24 w-56 max-w-full overflow-hidden rounded border border-slate-300 bg-white">
+        <For each={outlines()}>{outline=><span aria-hidden="true"
+          class="absolute overflow-hidden border border-teal-700 bg-teal-50/30 px-0.5 text-xs text-teal-900"
+          style={{left:`${outline.left}%`,top:`${outline.top}%`,width:`${outline.width}%`,height:`${outline.height}%`}}>
+          {outline.index+1}
+        </span>}</For>
+      </span>
+    </Show>
+    <Show when={props.group.members.length>0}>
+      <span role="list" aria-label="그룹 하위 개체" class="block">
+        <For each={props.group.members}>{(member,index)=>
+          <span role="listitem" class="block [overflow-wrap:anywhere]" style={{'padding-inline-start':`${member.depth*0.75}rem`}}>
+            {index()+1}. {groupMemberLabels[member.kind]}
+            <Show when={member.name}>{name=>` · ${name()}`}</Show>
+            <Show when={member.text}>{value=><span class="block whitespace-pre-wrap">{value()}</span>}</Show>
+          </span>
+        }</For>
+      </span>
+    </Show>
+    <Show when={props.group.truncated}><span class="block text-xs text-slate-600">일부 하위 개체만 표시됩니다.</span></Show>
+  </span>;
 }
 
 export function DocumentShapeToolbar(props:{

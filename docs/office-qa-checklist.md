@@ -23,6 +23,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | --- | --- | --- |
 | DOCX 본문과 검토 | 문단·표·서식·목록·구역·참조, 초안 및 저장 이력, 문서 보호, 차트와 수식, Writer 재저장 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 인라인 텍스트 상자 | 지원 상자의 크기 유지, 전용 문단 이동, 상자만 삭제 및 실행 취소, 혼합 문단의 앞뒤 텍스트, Writer의 고정 출력 크기와 대체 표현 유지 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX 가져온 도형 그룹 | 읽기 전용 하위 개체 순서·좌표 틀·문구·감싸기, 브라우저와 MCP에서 그룹 변경 거절 및 주변 편집 시 DrawingML·테마·VML 원본 유지, Writer 재저장 차이 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 콘텐츠 컨트롤 | 날짜 표시 형식과 날짜·드롭다운의 삭제 잠금 및 값 잠금을 구분하고, 내용 잠금 거절, ID·값 보존과 Writer 분할 텍스트 재편집 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 내장 Office 개체 | 미리보기, 별도 사본 다운로드, 동종 아이콘 패키지 교체와 실행 취소, 공유·미지원 개체 보호 | [DOCX 편집](docx-editing.md) |
 | DOCX 판본 비교 | 저장된 원본·개정판을 읽어 별도 추적 변경 사본을 만들고 두 파일의 해시, 삭제·삽입 및 자동 대응이 모호한 범위를 확인 | [DOCX 편집](docx-editing.md) |

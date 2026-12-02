@@ -38,6 +38,7 @@ type ObjectInfo struct {
 	DateControl             *ControlDatePreview   `json:"dateControl,omitempty"`
 	ChoiceControl           *ControlChoicePreview `json:"choiceControl,omitempty"`
 	Date                    string                `json:"date,omitempty"`
+	ShapeGroup              *ShapeGroupPreview    `json:"shapeGroup,omitempty"`
 	noteID                  string
 	Kind                    string            `json:"kind"`
 	Author                  string            `json:"author,omitempty"`
@@ -127,6 +128,9 @@ func previewFraction(math *node, strict bool) *MathFraction {
 }
 
 func objectPreview(n *node) *ObjectInfo {
+	if group := shapeGroupObject(n); group != nil {
+		return group
+	}
 	if kind := tocObjectKind(n); kind != "" {
 		return &ObjectInfo{Kind: kind, Text: reviewText(textContent(n), 1024)}
 	}
@@ -181,17 +185,17 @@ func objectPreview(n *node) *ObjectInfo {
 		return &ObjectInfo{Kind: "chart"}
 	case drawingNS + "/diagram", diagramNS:
 		return &ObjectInfo{Kind: "smartart"}
-	case shapeWordNS, "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup":
+	case shapeGroupNS:
+		return &ObjectInfo{Kind: "shape"}
+	case shapeWordNS:
 		if drawing.has("txbxContent") {
 			return &ObjectInfo{Kind: "textbox", Text: reviewText(textContent(drawing), 1024)}
 		}
 		out := &ObjectInfo{Kind: "shape"}
-		if attribute(graphic, "", "uri") == shapeWordNS {
-			if rectangle := inspectInlineRectangle(container, graphic); rectangle != nil {
-				out.Rectangle = &rectangle.RectanglePreview
-			} else {
-				out.Line = inspectInlineLine(container, graphic)
-			}
+		if rectangle := inspectInlineRectangle(container, graphic); rectangle != nil {
+			out.Rectangle = &rectangle.RectanglePreview
+		} else {
+			out.Line = inspectInlineLine(container, graphic)
 		}
 		return out
 	case pictureNS:
