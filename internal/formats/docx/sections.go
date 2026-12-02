@@ -126,7 +126,7 @@ func inspectSections(root *node, session string, revision uint64) []sectionTarge
 			ColumnSpace:      space,
 			BreakType:        kind,
 			Editable:         editable,
-			SimplePageFlow:   editable && columns == 1 && simpleSectionPageFlow(props),
+			SimplePageFlow:   editable && simpleSectionPageFlow(props),
 		}, props, body})
 		start = end + 1
 	}
@@ -186,7 +186,7 @@ func simpleSectionPageFlow(props *node) bool {
 				}
 			}
 		case "cols":
-			if num := child.attr("num"); num != "" && num != "1" {
+			if num := child.attr("num"); num != "" && num != "1" && !simpleNumberedColumns(child, props.child("type").attr("val")) {
 				return false
 			}
 		case "formProt":
@@ -217,6 +217,44 @@ func simpleSectionPageFlow(props *node) bool {
 				default:
 					return false
 				}
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// Equal columns do not change the numbering of the explicit page groups in
+// a next-page section. An unequal column layout or another boundary can need
+// physical pagination to determine which page owns the next section.
+func simpleNumberedColumns(columns *node, breakType string) bool {
+	if breakType != "" && breakType != "nextPage" || previewNumber(columns.attr("num"), 2, 12) == nil {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, attr := range columns.attrs {
+		if isNamespaceAttribute(attr) {
+			continue
+		}
+		name, value := attr.Name.Local, attr.Value
+		if attr.Name.Space != wordNS || seen[name] {
+			return false
+		}
+		seen[name] = true
+		switch name {
+		case "num":
+		case "space":
+			if previewNumber(value, 0, 14400) == nil {
+				return false
+			}
+		case "equalWidth":
+			if value != "1" && value != "true" && value != "on" {
+				return false
+			}
+		case "sep":
+			if value != "0" && value != "false" && value != "off" {
+				return false
 			}
 		default:
 			return false
