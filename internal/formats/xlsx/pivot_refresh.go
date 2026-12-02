@@ -1,0 +1,382 @@
+package xlsx
+
+import (
+	"archive/zip"
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/xml"
+	"fmt"
+	"io"
+	"path"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+const pivotReportTagPrefix = "FoloomPivotV1:"
+
+var pivotRootTag = regexp.MustCompile(`[\t\r\n ]tag="FoloomPivotV1:[0-9a-f]{64}"`)
+var pivotRangeAttr = regexp.MustCompile(`[\t\r\n ]ref="[A-Z0-9:]+"`)
+
+type nativePivotField struct {
+	Index int `xml:"x,attr"`
+}
+
+type nativePivotReport struct {
+	XMLName xml.Name           `xml:"http://schemas.openxmlformats.org/spreadsheetml/2006/main pivotTableDefinition"`
+	Name    string             `xml:"name,attr"`
+	Tag     string             `xml:"tag,attr"`
+	CacheID int                `xml:"cacheId,attr"`
+	Rows    []nativePivotField `xml:"rowFields>field"`
+	Columns []nativePivotField `xml:"colFields>field"`
+	Values  []struct {
+		Index     int    `xml:"fld,attr"`
+		Aggregate string `xml:"subtotal,attr"`
+	} `xml:"dataFields>dataField"`
+	Filter []struct {
+		Index int `xml:"fld,attr"`
+	} `xml:"pageFields>pageField"`
+}
+
+type nativePivotSource struct {
+	XMLName xml.Name `xml:"http://schemas.openxmlformats.org/spreadsheetml/2006/main pivotCacheDefinition"`
+	Saved   bool     `xml:"saveData,attr"`
+	Refresh bool     `xml:"refreshOnLoad,attr"`
+	Cache   struct {
+		Type      string `xml:"type,attr"`
+		Worksheet struct {
+			Sheet string `xml:"sheet,attr"`
+			Range string `xml:"ref,attr"`
+		} `xml:"worksheetSource"`
+	} `xml:"cacheSource"`
+	Fields []struct {
+		Name string `xml:"name,attr"`
+	} `xml:"cacheFields>cacheField"`
+}
+
+func isPivotOperation(kind string) bool {
+	return kind == "create_pivot" || kind == "refresh_pivot"
+}
+
+func independentPivotPart(parts map[string]*zip.File, owner, kind, expected string) error {
+	rels, err := readPackageXML[packageRelationships](parts, partRelationshipsPath(owner))
+	if err != nil {
+		return err
+	}
+	match := ""
+	for _, rel := range rels.Items {
+		if rel.Type == officeRelNS+"/"+kind {
+			if match != "" {
+				return fmt.Errorf("the pivot package has ambiguous %s relationships", kind)
+			}
+			match = rel.ID
+		}
+	}
+	if match == "" {
+		return fmt.Errorf("the selected sheet does not contain a supported Foloom pivot")
+	}
+	found, err := localPartReference(parts, owner, match, kind)
+	if err != nil || found != expected {
+		return fmt.Errorf("the selected sheet does not contain a supported Foloom pivot")
+	}
+	return nil
+}
+
+// reportWorksheetData normalizes XML tokens so normal source-cell saves need
+// not preserve incidental whitespace or namespace prefixes on the report sheet.
+func reportWorksheetData(data []byte) ([]byte, error) {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	var result bytes.Buffer
+	depth, sheetDataDepth := 0, -1
+	found := false
+	for {
+		token, err := d.Token()
+		if err == io.EOF {
+			if !found || sheetDataDepth >= 0 {
+				return nil, fmt.Errorf("the pivot report has no worksheet data")
+			}
+			return result.Bytes(), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		switch node := token.(type) {
+		case xml.StartElement:
+			depth++
+			if depth == 2 && node.Name == (xml.Name{Space: spreadsheetNamespace, Local: "sheetData"}) {
+				if found {
+					return nil, fmt.Errorf("the pivot worksheet has duplicate data sections")
+				}
+				sheetDataDepth, found = depth, true
+			}
+			if sheetDataDepth >= 0 {
+				attrs := make([]string, 0, len(node.Attr))
+				for _, attr := range node.Attr {
+					if !isXMLNamespaceAttribute(attr) {
+						attrs = append(attrs, fmt.Sprintf("%q %q %q", attr.Name.Space, attr.Name.Local, attr.Value))
+					}
+				}
+				slices.Sort(attrs)
+				fmt.Fprintf(&result, "+%q %q %q\n", node.Name.Space, node.Name.Local, attrs)
+			}
+		case xml.EndElement:
+			if sheetDataDepth >= 0 {
+				fmt.Fprintf(&result, "-%q %q\n", node.Name.Space, node.Name.Local)
+			}
+			if depth == sheetDataDepth {
+				sheetDataDepth = -1
+			}
+			depth--
+		case xml.CharData:
+			if sheetDataDepth >= 0 && (depth >= sheetDataDepth+3 || len(bytes.TrimSpace(node)) > 0) {
+				fmt.Fprintf(&result, "=%q\n", node)
+			}
+		case xml.Comment, xml.ProcInst, xml.Directive:
+			if sheetDataDepth >= 0 {
+				return nil, fmt.Errorf("the pivot report contains unexpected worksheet data")
+			}
+		}
+	}
+}
+
+func pivotStartElement(data []byte, name string, atDepth int) (int, int, error) {
+	d := xml.NewDecoder(bytes.NewReader(data))
+	matchStart, matchEnd, depth := -1, -1, 0
+	for {
+		start := int(d.InputOffset())
+		token, err := d.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return 0, 0, err
+		}
+		switch elem := token.(type) {
+		case xml.StartElement:
+			depth++
+			if depth == atDepth && elem.Name == (xml.Name{Space: spreadsheetNamespace, Local: name}) {
+				if matchStart >= 0 {
+					return 0, 0, fmt.Errorf("ambiguous pivot package metadata")
+				}
+				matchStart, matchEnd = start, int(d.InputOffset())
+			}
+		case xml.EndElement:
+			depth--
+		}
+	}
+	if matchStart < 0 {
+		return 0, 0, fmt.Errorf("required pivot package metadata is missing")
+	}
+	return matchStart, matchEnd, nil
+}
+
+func withPivotLayoutMetadata(table []byte, filtered bool) ([]byte, error) {
+	start, end, err := pivotStartElement(table, "location", 2)
+	if err != nil {
+		return nil, err
+	}
+	opening := table[start:end]
+	const defaultRow = ` firstDataRow="1"`
+	if bytes.Count(opening, []byte(defaultRow)) != 1 {
+		return nil, fmt.Errorf("the generated pivot header layout could not be verified")
+	}
+	updated := bytes.Replace(opening, []byte(defaultRow), []byte(` firstDataRow="2"`), 1)
+	if filtered {
+		ending := len(updated) - 1
+		if updated[ending-1] == '/' {
+			ending--
+		}
+		updated = replaceValidationBytes(updated, ending, ending, []byte(` rowPageCount="1" colPageCount="1"`))
+	}
+	return replaceValidationBytes(table, start, end, updated), nil
+}
+
+func untaggedPivot(table []byte) ([]byte, string, error) {
+	start, end, err := pivotStartElement(table, "pivotTableDefinition", 1)
+	if err != nil {
+		return nil, "", err
+	}
+	var definition nativePivotReport
+	if err := xml.Unmarshal(table, &definition); err != nil {
+		return nil, "", err
+	}
+	if definition.Tag == "" {
+		return table, "", nil
+	}
+	at := pivotRootTag.FindAllIndex(table[start:end], -1)
+	if len(at) != 1 || !strings.HasPrefix(definition.Tag, pivotReportTagPrefix) {
+		return nil, "", fmt.Errorf("the pivot's ownership tag is not supported")
+	}
+	return replaceValidationBytes(table, start+at[0][0], start+at[0][1], nil), definition.Tag, nil
+}
+
+func pivotDigest(table, cache, reportSheet []byte) (string, error) {
+	report, err := reportWorksheetData(reportSheet)
+	if err != nil {
+		return "", err
+	}
+	hash := sha256.New()
+	for _, part := range [][]byte{table, cache, report} {
+		_, _ = hash.Write(part)
+		_, _ = hash.Write([]byte{0})
+	}
+	return pivotReportTagPrefix + hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+func markPivot(table, cache, reportSheet []byte) ([]byte, error) {
+	tag, err := pivotDigest(table, cache, reportSheet)
+	if err != nil {
+		return nil, err
+	}
+	_, end, err := pivotStartElement(table, "pivotTableDefinition", 1)
+	if err != nil {
+		return nil, err
+	}
+	return replaceValidationBytes(table, end-1, end-1, []byte(` tag="`+tag+`"`)), nil
+}
+
+func pivotSourceOperation(table, cache []byte, output string) (Operation, []string, error) {
+	var report nativePivotReport
+	var source nativePivotSource
+	if err := xml.Unmarshal(table, &report); err != nil {
+		return Operation{}, nil, err
+	}
+	if err := xml.Unmarshal(cache, &source); err != nil {
+		return Operation{}, nil, err
+	}
+	if report.Name != "FoloomPivot" || report.CacheID < 1 || len(report.Rows) != 1 || len(report.Columns) != 1 ||
+		len(report.Values) != 1 || len(report.Filter) > 1 || source.Cache.Type != "worksheet" || source.Saved || !source.Refresh {
+		return Operation{}, nil, fmt.Errorf("the native pivot has an unsupported layout or cache")
+	}
+	spec := &PivotSpec{OutputSheet: output, Rows: report.Rows[0].Index + 1, Columns: report.Columns[0].Index + 1,
+		Values: report.Values[0].Index + 1, Aggregate: report.Values[0].Aggregate}
+	if len(report.Filter) == 1 {
+		spec.Filter = report.Filter[0].Index + 1
+	}
+	headers := make([]string, len(source.Fields))
+	for i, field := range source.Fields {
+		headers[i] = field.Name
+	}
+	return Operation{Type: "create_pivot", Sheet: source.Cache.Worksheet.Sheet, Range: source.Cache.Worksheet.Range, Pivot: spec}, headers, nil
+}
+
+func checkPivotRegistry(parts map[string]*zip.File, table []byte) error {
+	var report nativePivotReport
+	if err := xml.Unmarshal(table, &report); err != nil {
+		return err
+	}
+	registry, err := readPackageXML[struct {
+		Caches []struct {
+			ID           int    `xml:"cacheId,attr"`
+			Relationship string `xml:"http://schemas.openxmlformats.org/officeDocument/2006/relationships id,attr"`
+		} `xml:"pivotCaches>pivotCache"`
+	}](parts, pivotWorkbookPath)
+	if err != nil {
+		return err
+	}
+	if len(registry.Caches) != 1 || registry.Caches[0].ID != report.CacheID {
+		return fmt.Errorf("the workbook pivot cache registration has changed")
+	}
+	bound, err := localPartReference(parts, pivotWorkbookPath, registry.Caches[0].Relationship, "pivotCacheDefinition")
+	if err != nil || bound != pivotDefinitionPath {
+		return fmt.Errorf("the workbook pivot cache registration has changed")
+	}
+	return nil
+}
+
+func (s *Session) refreshNativePivot(content []byte, output string) ([]byte, error) {
+	parts, sheetPath, _, err := conditionalPackageParts(content, output)
+	if err != nil {
+		return nil, err
+	}
+	if path.Dir(sheetPath) != "xl/worksheets" {
+		return nil, fmt.Errorf("the report needs a standard worksheet part")
+	}
+	if err := independentPivotPart(parts, sheetPath, "pivotTable", pivotTablePath); err != nil {
+		return nil, err
+	}
+	if err := independentDrawingReference(parts, pivotTablePath, "xl/worksheets", "pivotTable"); err != nil {
+		return nil, err
+	}
+	for _, owner := range []string{pivotTablePath, pivotWorkbookPath} {
+		if err := independentPivotPart(parts, owner, "pivotCacheDefinition", pivotDefinitionPath); err != nil {
+			return nil, err
+		}
+	}
+	if err := independentDrawingReference(parts, pivotDefinitionPath, "xl/pivotTables", "pivotCacheDefinition"); err != nil {
+		return nil, err
+	}
+	table, err := readWorksheetForValidation(parts[pivotTablePath])
+	if err != nil {
+		return nil, err
+	}
+
+	if err := checkPivotRegistry(parts, table); err != nil {
+		return nil, err
+	}
+	cache, err := readWorksheetForValidation(parts[pivotDefinitionPath])
+	if err != nil {
+		return nil, err
+	}
+	sheet, err := readWorksheetForValidation(parts[sheetPath])
+	if err != nil {
+		return nil, err
+	}
+	rawTable, savedTag, err := untaggedPivot(table)
+	if err != nil {
+		return nil, err
+	}
+	if savedTag == "" {
+		return nil, fmt.Errorf("only a pivot created by a Foloom version with refresh support can be refreshed here")
+	}
+	currentTag, err := pivotDigest(rawTable, cache, sheet)
+	if err != nil {
+		return nil, err
+	}
+	if currentTag != savedTag {
+		return nil, fmt.Errorf("the report cells, layout or cache were edited outside Foloom's pivot controls")
+	}
+	op, savedHeaders, err := pivotSourceOperation(table, cache, output)
+	if err != nil {
+		return nil, err
+	}
+	if !s.hasSheet(op.Sheet) {
+		return nil, fmt.Errorf("the original pivot source sheet is unavailable")
+	}
+	if err := s.validatePivot(op); err != nil {
+		return nil, err
+	}
+	draft, err := s.readPivot(op)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Equal(draft.headers, savedHeaders) {
+		return nil, fmt.Errorf("the original pivot source headers have changed")
+	}
+	report, err := renderPivotReportSheet(sheet, draft.report, false)
+	if err != nil {
+		return nil, err
+	}
+	start, end, err := pivotStartElement(rawTable, "location", 2)
+	if err != nil {
+		return nil, err
+	}
+	current := pivotRangeAttr.FindAllIndex(rawTable[start:end], -1)
+	if len(current) != 1 {
+		return nil, fmt.Errorf("the old pivot report location could not be verified")
+	}
+	_, location, ok := strings.Cut(draft.options.PivotTableRange, "!")
+	if !ok {
+		return nil, fmt.Errorf("the new pivot report location could not be verified")
+	}
+	rawTable = replaceValidationBytes(rawTable, start+current[0][0], start+current[0][1], []byte(` ref="`+location+`"`))
+	updated, err := markPivot(rawTable, cache, report)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Equal(table, updated) && bytes.Equal(sheet, report) {
+		return content, nil
+	}
+	return replaceZIPParts(content, map[string][]byte{sheetPath: report, pivotTablePath: updated})
+}

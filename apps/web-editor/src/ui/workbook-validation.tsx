@@ -16,6 +16,8 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
   const [sheet, setSheet] = createSignal('');
   const [range, setRange] = createSignal('A1');
   const [type, setType] = createSignal<ValidationRule['type']>('list');
+  const [useRange, setUseRange] = createSignal(false);
+  const [sourceRange, setSourceRange] = createSignal('');
   const [options, setOptions] = createSignal('');
   const [operator, setOperator] = createSignal('between');
   const [minimum, setMinimum] = createSignal('');
@@ -29,6 +31,8 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
   const resetRule = () => {
     setType('list');
     setOptions('');
+    setSourceRange('');
+    setUseRange(false);
     setOperator('between');
     setMinimum('');
     setMaximum('');
@@ -67,7 +71,12 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
     const rule = matching[0]!;
     if (rule.type === 'list' && rule.formula1?.startsWith('"') && rule.formula1?.endsWith('"')) {
       setType('list');
+      setUseRange(false);
       setOptions(rule.formula1.slice(1, -1).split(',').join('\n'));
+    } else if (rule.type === 'list' && rule.formula1 && /^=?\$[A-Z]{1,3}\$[1-9][0-9]*(?::\$[A-Z]{1,3}\$[1-9][0-9]*)?$/i.test(rule.formula1)) {
+      setType('list');
+      setUseRange(true);
+      setSourceRange(rule.formula1.replace(/^=/, ''));
     } else if ((rule.type === 'whole' || rule.type === 'decimal') && rule.formula1 &&
       Number.isFinite(Number(rule.formula1)) && (!rule.formula2 || Number.isFinite(Number(rule.formula2)))) {
       setType(rule.type);
@@ -93,8 +102,14 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
     }
     let validation: ValidationRule;
     if (type() === 'list') {
-      validation = { type: 'list', options: options().split('\n').map(value => value.trim()).filter(Boolean), allowBlank: allowBlank() };
-      if (!validation.options.length) throw new Error(t('workbookRuleOptionsMissing'));
+      if (useRange()) {
+        if (!sourceRange().trim()) throw new Error(t('workbookRuleSourceMissing'));
+        validation = { type: 'list', sourceRange: sourceRange().trim(), allowBlank: allowBlank() };
+      } else {
+        const values = options().split('\n').map(value => value.trim()).filter(Boolean);
+        if (!values.length) throw new Error(t('workbookRuleOptionsMissing'));
+        validation = { type: 'list', options: values, allowBlank: allowBlank() };
+      }
     } else {
       if (!minimum().trim() || (hasMaximum() && !maximum().trim())) throw new Error(t('workbookRuleValueMissing'));
       validation = { type: type() as 'whole' | 'decimal', operator: operator(), minimum: Number(minimum()), allowBlank: allowBlank() };
@@ -132,6 +147,16 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
               <option value="decimal">{t('workbookRuleDecimal')}</option>
             </select>
           </label>
+          <Show when={type() === 'list'}>
+            <label class="flex min-h-10 items-center gap-2 text-sm">
+              <input type="checkbox" checked={useRange()} onChange={event => setUseRange(event.currentTarget.checked)}/> {t('workbookRuleUseRange')}
+            </label>
+            <Show when={useRange()}>
+              <label class="grid gap-1 text-sm">{t('workbookRuleSourceRange')}
+                <input required class={field} value={sourceRange()} onInput={event => setSourceRange(event.currentTarget.value)}/>
+              </label>
+            </Show>
+          </Show>
           <Show when={type() === 'list'} fallback={<>
             <label class="grid gap-1 text-sm">{t('workbookRuleComparison')}
               <select class={field} value={operator()} onChange={event => setOperator(event.currentTarget.value)}>
@@ -147,9 +172,11 @@ export function WorkbookValidation(props: { actions: ValidationActions; disabled
               </label></Show>
             </div>
           </>}>
-            <label class="grid gap-1 text-sm">{t('workbookRuleOptions')}
-              <textarea class={field} rows={3} placeholder={t('workbookRuleOptionsHint')} value={options()} onInput={event => setOptions(event.currentTarget.value)}/>
-            </label>
+            <Show when={!useRange()}>
+              <label class="grid gap-1 text-sm">{t('workbookRuleOptions')}
+                <textarea class={field} rows={3} placeholder={t('workbookRuleOptionsHint')} value={options()} onInput={event => setOptions(event.currentTarget.value)}/>
+              </label>
+            </Show>
           </Show>
           <label class="flex min-h-10 items-center gap-2 text-sm">
             <input type="checkbox" checked={allowBlank()} onChange={event => setAllowBlank(event.currentTarget.checked)} /> {t('workbookRuleAllowBlank')}

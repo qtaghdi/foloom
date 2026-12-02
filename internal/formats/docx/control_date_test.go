@@ -108,7 +108,7 @@ func TestDateContentControlUpdatesNativeDateAndDisplayTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	date, display := dateControlNodes(root.child("body").child("p").child("sdt"), reopened.pkg.document)
-	if date == nil || date.attr("fullDate") != next+controlDateSuffix || display.parent.child("rPr").child("b") == nil {
+	if date == nil || date.attr("fullDate") != next+controlDateSuffix || display[0].parent.child("rPr").child("b") == nil {
 		t.Fatal("native date or run formatting was lost")
 	}
 	withoutOpening := func(data []byte) string {
@@ -184,4 +184,72 @@ func assertDateControlRejected(t *testing.T, s *Session, filename string, paragr
 	if err == nil || !bytes.Equal(original, fileBytes(t, filename)) || mustSnapshot(t, s).Revision != initial.Revision {
 		t.Fatal("protected date control operation changed bytes or revision")
 	}
+}
+
+func TestDateContentControlDisplayFormatsKeepISOAnchors(t *testing.T) {
+	ctx := context.Background()
+	for _, sample := range []struct{ format, before, after string }{
+		{"yyyy.MM.dd", "2028.02.29", "2032.11.03"},
+		{"MM/dd/yyyy", "02/29/2028", "11/03/2032"},
+	} {
+		t.Run(sample.format, func(t *testing.T) {
+			session, path := withDocument(t, bodyXML(`<w:p><w:r><w:t>Prefix</w:t></w:r></w:p>`))
+			before := fileBytes(t, path)
+			view := mustSnapshot(t, session)
+			insert := Operation{Type: "insert_control_date", TargetID: view.Blocks[0].ID, ControlDateFormat: sample.format, Text: "2028-02-29"}
+			bad := insert
+			bad.ControlDateFormat = "dd MMM yyyy"
+			if _, err := session.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{bad}}, "human"); err == nil || !bytes.Equal(before, fileBytes(t, path)) {
+				t.Fatal("unsupported date format modified source")
+			}
+			next, err := session.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision, Operations: []Operation{insert}}, "human")
+			if err != nil {
+				t.Fatal(err)
+			}
+			date := next.Blocks[0].Paragraph.Runs[1]
+			if date.Object.DateControl == nil || date.Object.DateControl.Value != "2028-02-29" || date.Object.DateControl.Format != sample.format || date.Object.Text != sample.before {
+				t.Fatalf("new display and normalized date: %+v", date.Object)
+			}
+			inserted := fileBytes(t, path)
+			op := Operation{Type: "update_control_date", TargetID: date.ID, ExpectedText: sample.before, Text: "2032-11-03"}
+			if _, err := session.Apply(ctx, ApplyInput{SessionID: next.ID, BaseRevision: next.Revision, Operations: []Operation{op}}, "human"); err == nil || !bytes.Equal(inserted, fileBytes(t, path)) {
+				t.Fatal("the display cache must not act as the ISO revision anchor")
+			}
+			op.ExpectedText = date.Object.DateControl.Value
+			if _, err := session.Apply(ctx, ApplyInput{SessionID: next.ID, BaseRevision: next.Revision, Operations: []Operation{op}}, "human"); err != nil {
+				t.Fatal(err)
+			}
+			reopened, err := Open(ctx, path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			object := mustSnapshot(t, reopened).Blocks[0].Paragraph.Runs[1].Object
+			if object.DateControl == nil || object.DateControl.Value != op.Text || object.DateControl.Format != sample.format || object.Text != sample.after {
+				t.Fatalf("saved date or display format was lost: %+v", object)
+			}
+			historyRestore(t, reopened, "undo")
+			if !bytes.Equal(inserted, fileBytes(t, path)) {
+				t.Fatal("undo did not restore the original formatted control")
+			}
+		})
+	}
+}
+
+func TestDateContentControlPreservesSplitDisplayRunBoundaries(t *testing.T) {
+	const originalRun = `<w:r><w:rPr><w:b/></w:rPr><w:t>2026-11-18</w:t></w:r>`
+	const split = `<w:r><w:rPr><w:b/></w:rPr><w:t>11/</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>18/</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>2026</w:t></w:r>`
+	control := strings.NewReplacer(`w:val="yyyy-MM-dd"`, `w:val="MM/dd/yyyy"`, originalRun, split).Replace(sampleDateControl)
+	session, _ := withDocument(t, bodyXML(`<w:p>`+control+`</w:p>`))
+	view := mustSnapshot(t, session)
+	run := view.Blocks[0].Paragraph.Runs[0]
+	if run.Object.DateControl == nil || run.Object.Text != "11/18/2026" {
+		t.Fatalf("uniform split date should stay editable: %+v", run.Object)
+	}
+	_, err := session.Apply(context.Background(), batch(view, "update_control_date", Run{ID: run.ID, Text: "2026-11-18"}, "2032-02-29"), "human")
+	want := strings.NewReplacer(`>11/</w:t>`, `>02/</w:t>`, `>18/</w:t>`, `>29/</w:t>`, `>2026</w:t>`, `>2032</w:t>`).Replace(split)
+	if err != nil || !bytes.Contains(session.pkg.document, []byte(want)) {
+		t.Fatalf("changing date did not preserve the split content and styling: %v", err)
+	}
+	mixed, filename := withDocument(t, bodyXML(`<w:p>`+strings.Replace(control, `<w:b/></w:rPr><w:t>18/`, `<w:i/></w:rPr><w:t>18/`, 1)+`</w:p>`))
+	assertDateControlRejected(t, mixed, filename, 0)
 }

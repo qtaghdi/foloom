@@ -85,7 +85,7 @@ func TestNativePivotCreatesValuesAndProtectsOtherParts(t *testing.T) {
 
 func TestNativePivotPreservesEmptyRowsWithCustomProperties(t *testing.T) {
 	const source = `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="3" hidden="1" ht="40" customHeight="1"/></sheetData></worksheet>`
-	if result, err := renderPivotReportBlankSheet([]byte(source), [][]any{{"Label", float64(7)}}); err == nil || result != nil {
+	if result, err := renderPivotReportSheet([]byte(source), [][]any{{"Label", float64(7)}}, true); err == nil || result != nil {
 		t.Fatal("custom row metadata must be preserved by refusing this destination")
 	}
 }
@@ -132,5 +132,171 @@ func TestNativePivotClearsFormulasDependingOnTheReport(t *testing.T) {
 	workbook, err := readWorksheetForValidation(parts[pivotWorkbookPath])
 	if err != nil || !strings.Contains(string(workbook), `fullCalcOnLoad="1"`) || !strings.Contains(string(workbook), "pivotCaches") {
 		t.Fatal("recalculation flags or pivot cache relation not saved", err)
+	}
+}
+
+func TestRefreshNativePivotAfterSourceChangeAndRejectEditedReport(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	if _, err := book.NewSheet("Summary"); err != nil {
+		t.Fatal(err)
+	}
+	for row, values := range [][]any{
+		{"Team", "Region", "Units", "Quarter"},
+		{"A", "North", 12, "Q1"}, {"A", "South", 15, "Q2"},
+		{"B", "North", 5, "Q1"}, {"B", "South", 17, "Q2"},
+	} {
+		address, _ := excelize.CoordinatesToCellName(1, row+1)
+		if err := book.SetSheetRow("Sheet1", address, &values); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "refreshed pivot.xlsx")
+	if err := book.SaveAs(file); err != nil {
+		t.Fatal(err)
+	}
+	session, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	apply := func(operation Operation) {
+		t.Helper()
+		if _, err := session.Apply(session.Snapshot().Revision, "human", []Operation{operation}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(Operation{Type: "create_pivot", Sheet: "Sheet1", Range: "A1:D5",
+		Pivot: &PivotSpec{OutputSheet: "Summary", Rows: 1, Columns: 2, Values: 3, Filter: 4, Aggregate: "sum"}})
+	apply(Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "A2", Value: "C"})
+	apply(Operation{Type: "set_cell", Sheet: "Sheet1", Cell: "C2", Value: 20})
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply(Operation{Type: "refresh_pivot", Sheet: "Summary"})
+	after, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertOtherPartsEqual(t, before, after, "xl/worksheets/sheet2.xml", pivotTablePath)
+	reopen, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopen.Close()
+	grid, err := reopen.ReadRange("Summary", "A4:D8")
+	if err != nil || grid.Rows[3][0].Value != "C" || grid.Rows[3][1].Value != "20" || grid.Rows[4][3].Value != "57" {
+		t.Fatalf("unexpected refreshed report: %+v %v", grid, err)
+	}
+	parts, _, _, err := conditionalPackageParts(after, "Summary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pivot, err := readWorksheetForValidation(parts[pivotTablePath])
+	if err != nil || !bytes.Contains(pivot, []byte(`ref="A3:D8"`)) {
+		t.Fatalf("native report range was not updated: %v %s", err, pivot)
+	}
+	noChange := session.Snapshot().Revision
+	apply(Operation{Type: "refresh_pivot", Sheet: "Summary"})
+	if session.Snapshot().Revision != noChange {
+		t.Fatal("no-op refresh made an undo step")
+	}
+	apply(Operation{Type: "set_cell", Sheet: "Summary", Cell: "B5", Value: "manual"})
+	modified, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revision := session.Snapshot().Revision
+	if _, err := session.Apply(revision, "ai", []Operation{{Type: "refresh_pivot", Sheet: "Summary"}}); err == nil {
+		t.Fatal("refresh overwrote a manually edited report")
+	}
+	current, err := os.ReadFile(file)
+	if err != nil || !bytes.Equal(current, modified) || session.Snapshot().Revision != revision {
+		t.Fatal("rejected refresh changed source bytes or revision", err)
+	}
+}
+
+func TestRefreshNativePivotClearsReintroducedDependentCache(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	for _, name := range []string{"Summary", "Witness"} {
+		if _, err := book.NewSheet(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "Refresh with old cache.xlsx")
+	header, row := []any{"Team", "Region", "Units"}, []any{"A", "East", 12}
+	for _, err := range []error{book.SetSheetRow("Sheet1", "A1", &header), book.SetSheetRow("Sheet1", "A2", &row),
+		book.SetCellFormula("Witness", "A1", "Summary!B3"), book.SaveAs(file)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = session.Apply(1, "human", []Operation{{Type: "create_pivot", Sheet: "Sheet1", Range: "A1:C2",
+		Pivot: &PivotSpec{OutputSheet: "Summary", Rows: 1, Columns: 2, Values: 3, Aggregate: "sum"}}})
+	session.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Model a value-only producer writing newer source data without recalculating the pivot or its dependents.
+	content, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts, sourcePath, _, err := conditionalPackageParts(content, "Sheet1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, witnessPath, _, err := conditionalPackageParts(content, "Witness")
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := readWorksheetForValidation(parts[sourcePath])
+	if err != nil || bytes.Count(source, []byte("<v>12</v>")) != 1 {
+		t.Fatal("source fixture did not contain its original numeric value", err)
+	}
+	witness, err := readWorksheetForValidation(parts[witnessPath])
+	if err != nil || bytes.Count(witness, []byte("</f></c>")) != 1 {
+		t.Fatal("witness fixture did not contain its uncached formula", err)
+	}
+	content, err = replaceZIPParts(content, map[string][]byte{
+		sourcePath:  bytes.Replace(source, []byte("<v>12</v>"), []byte("<v>30</v>"), 1),
+		witnessPath: bytes.Replace(witness, []byte("</f></c>"), []byte("</f><v>12</v></c>"), 1),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, content, 0600); err != nil {
+		t.Fatal(err)
+	}
+	session, err = Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	old, err := session.ReadRange("Witness", "A1")
+	if err != nil || old.Rows[0][0].Value != "12" {
+		t.Fatalf("stale cache fixture could not be read: %+v %v", old, err)
+	}
+	if _, err := session.Apply(1, "human", []Operation{{Type: "refresh_pivot", Sheet: "Summary"}}); err != nil {
+		t.Fatal(err)
+	}
+	newReport, err := session.ReadRange("Summary", "B3")
+	if err != nil || newReport.Rows[0][0].Value != "30" {
+		t.Fatalf("refresh did not pick up changed source data: %+v %v", newReport, err)
+	}
+	current, err := session.ReadRange("Witness", "A1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cell := current.Rows[0][0]
+	if cell.FormulaValueStatus != "unavailable" || cell.Value != "" || cell.Formula != "Summary!B3" {
+		t.Fatal("refresh did not clear the stale dependent cache or changed the formula", cell)
 	}
 }

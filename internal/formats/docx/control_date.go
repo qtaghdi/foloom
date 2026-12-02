@@ -9,8 +9,26 @@ import (
 const controlDateFormat = "yyyy-MM-dd"
 const controlDateSuffix = "T00:00:00Z"
 
-func inlineDateControl(id int64, value string) string {
-	return fmt.Sprintf(`<dws:sdt xmlns:dws="%s"><dws:sdtPr><dws:id dws:val="%d"/><dws:date dws:fullDate="%s%s"><dws:dateFormat dws:val="%s"/><dws:lid dws:val="en-US"/><dws:storeMappedDataAs dws:val="dateTime"/><dws:calendar dws:val="gregorian"/></dws:date></dws:sdtPr><dws:sdtContent><dws:r><dws:t>%s</dws:t></dws:r></dws:sdtContent></dws:sdt>`, wordNS, id, value, controlDateSuffix, controlDateFormat, value)
+var controlDateLayouts = map[string]string{
+	controlDateFormat: time.DateOnly,
+	"yyyy.MM.dd":      "2006.01.02",
+	"MM/dd/yyyy":      "01/02/2006",
+}
+
+func controlDateDisplay(iso, format string) string {
+	layout := controlDateLayouts[format]
+	if layout == "" {
+		return ""
+	}
+	date, err := time.Parse(time.DateOnly, iso)
+	if err != nil {
+		return ""
+	}
+	return date.Format(layout)
+}
+
+func inlineDateControl(id int64, value, format string) string {
+	return fmt.Sprintf(`<dws:sdt xmlns:dws="%s"><dws:sdtPr><dws:id dws:val="%d"/><dws:date dws:fullDate="%s%s"><dws:dateFormat dws:val="%s"/><dws:lid dws:val="en-US"/><dws:storeMappedDataAs dws:val="dateTime"/><dws:calendar dws:val="gregorian"/></dws:date></dws:sdtPr><dws:sdtContent><dws:r><dws:t>%s</dws:t></dws:r></dws:sdtContent></dws:sdt>`, wordNS, id, value, controlDateSuffix, format, controlDateDisplay(value, format))
 }
 
 type ControlDatePreview struct {
@@ -26,7 +44,7 @@ func validControlDate(value string) bool {
 	return err == nil && date.Year() > 0 && date.Format(time.DateOnly) == value
 }
 
-func dateControlNodes(control *node, data []byte) (property, display *node) {
+func dateControlNodes(control *node, data []byte) (property *node, display []*node) {
 	if !control.is("sdt") || strings.TrimSpace(control.text.String()) != "" ||
 		strings.Contains(string(data[control.start:control.end]), "<!--") {
 		return nil, nil
@@ -52,11 +70,12 @@ func dateControlNodes(control *node, data []byte) (property, display *node) {
 		return nil, nil
 	}
 	texts, cached := plainTextRunNodes(content.children)
-	// LibreOffice may add a formatting-only run before the one value run.
-	if len(texts) != 1 || cached != value {
+	// Writer may add a formatting-only run or split the display at punctuation.
+	// Change the cache only when all present text is in the same format.
+	if len(texts) == 0 || cached != controlDateDisplay(value, date.child("dateFormat").attr("val")) || !uniformControlDisplay(texts, data) {
 		return nil, nil
 	}
-	return date, texts[0]
+	return date, texts
 }
 
 func supportedControlDateProperties(date *node) bool {
@@ -81,7 +100,7 @@ func supportedControlDateProperties(date *node) bool {
 		}
 		seen[key] = true
 		switch {
-		case key == "dateFormat" && value == controlDateFormat:
+		case key == "dateFormat" && controlDateLayouts[value] != "":
 		case key == "lid" && value == "en-US":
 		case key == "calendar" && value == "gregorian":
 		case key == "storeMappedDataAs" && (value == "date" || value == "dateTime"):
@@ -113,8 +132,17 @@ func (p *documentPackage) updateControlDate(t target, expected, value string) ([
 	if err != nil {
 		return nil, err
 	}
-	return []replacement{
-		{start: date.start, end: date.inner, data: []byte(opening)},
-		{start: display.inner, end: display.endStart, data: []byte(value)},
-	}, nil
+	valueDisplay := controlDateDisplay(value, date.child("dateFormat").attr("val"))
+	edits := []replacement{{start: date.start, end: date.inner, data: []byte(opening)}}
+	// Each supported date format has a fixed ASCII width, so the replacement
+	// can retain every display run boundary and its existing XML attributes.
+	offset := 0
+	for _, text := range display {
+		end := offset + len(text.text.String())
+		if valueDisplay[offset:end] != text.text.String() {
+			edits = append(edits, replacement{start: text.inner, end: text.endStart, data: []byte(valueDisplay[offset:end])})
+		}
+		offset = end
+	}
+	return edits, nil
 }
