@@ -201,6 +201,18 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
    [SmartArt #299](https://github.com/qtaghdi/foloom/issues/299),
    [콘텐츠 컨트롤 #301](https://github.com/qtaghdi/foloom/issues/301).
 
+### Writer 고정 인라인 텍스트 상자 다시 편집
+
+LibreOfficeDev Writer 26.8.0.0.alpha0에서 재저장한 250×60pt 텍스트
+상자를 Chrome 1280·1024·390px와 MCP에서 280×84pt로 바꿨습니다.
+Foloom이 저장한 사본에서는 DrawingML의 두 크기와 VML의 크기만
+달라졌습니다. 원문, 서식, 고유 ID와 나머지 DOCX 부분을 비교했고
+실행 취소가 원본 바이트를 복원했습니다. Writer PDF에서 앞 문단 및
+상자의 한글·영문 위치가 유지됐고 뒤 문단은 24pt 아래로 이동했습니다.
+Writer를 한 번 더 거친 280×84pt 파일을 Foloom에서 열어 270×72pt로
+재편집했습니다. 크기가 다른 호환 표현이나 VML 자동 크기 조절은
+거절했습니다. [보존 검사](../internal/formats/docx/textbox_writer_size_test.go)
+
 ### Writer 표시 수식 이동
 
 LibreOfficeDev Writer 26.8.0.0.alpha0로 재저장한 합성 DOCX에 제곱근
