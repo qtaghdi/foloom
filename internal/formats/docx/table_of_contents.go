@@ -244,7 +244,7 @@ func (p *documentPackage) updateTableOfContents(t target, bookmarks *bookmarkInd
 	var root *node
 	if isTOCGallery(t.node) {
 		if toc := linkedPaginatedTOC(t.node); toc != nil {
-			return toc.updates(paginatedTOCBookmarks(t.node.parent, bookmarks))
+			return toc.updates(paginatedTOCBookmarks(t.node.parent, bookmarks, p.styles))
 		}
 		run = writerTOCCache(t.node)
 		root = t.node.parent.parent

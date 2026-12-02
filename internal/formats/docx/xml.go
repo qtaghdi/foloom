@@ -583,6 +583,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 			run.Trackable = trackableParagraph && editable && trackableRun(r, texts, root.source)
 			run.BoldTrackable = boldTrackableParagraph && run.Trackable && (runProps == nil || safeRunRevisionProperties(runProps, nil))
+			run.ParagraphStyleOnly = editable && (runProps == nil || len(runProps.attrs) == 0 && len(runProps.children) == 0 && strings.TrimSpace(runProps.text.String()) == "")
 			out.Runs = append(out.Runs, run)
 			if allowed && !protected[r] && p.parent == body && run.Object != nil && (run.Object.Kind == "footnote" || run.Object.Kind == "endnote") && run.Object.noteID != "" {
 				targets[run.ID] = target{node: r, run: r, paragraph: p, kind: run.Object.Kind}
@@ -642,6 +643,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		if allowed && len(out.Runs) == 0 && (len(p.children) == 0 || len(p.children) == 1 && p.child("pPr") != nil) {
 			run := baseRun
 			run.ID, run.Editable = id(), true
+			run.ParagraphStyleOnly = true
 			out.Runs = append(out.Runs, run)
 			targets[run.ID] = target{node: p, kind: kind, paragraph: p}
 		}
@@ -804,7 +806,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if editable {
 					if tocBookmarks == nil {
 						index := readBookmarks(root)
-						tocBookmarks = paginatedTOCBookmarks(body, &index)
+						tocBookmarks = paginatedTOCBookmarks(body, &index, styles)
 					}
 					editable = paginatedTOC.canRefresh(tocBookmarks)
 				}

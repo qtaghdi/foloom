@@ -1078,6 +1078,13 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 		}
 		if op.Type == "update_reference" {
 			t, ok := targets[op.TargetID]
+			if !ok && op.Reference != nil && op.Reference.Action == "update_toc" {
+				_, styledTargets, _, inspectErr := inspectDocument(root, s.id, s.revision, s.pkg.styles)
+				if inspectErr != nil {
+					return nil, inspectErr
+				}
+				t, ok = styledTargets[op.TargetID]
+			}
 			if !ok || op.Reference == nil || op.Image != nil || op.Boundary != "" || op.Section != nil || op.SectionID != "" || op.EvenAndOddHeaders != nil || op.StyleDefinition != nil || op.EndTargetID != "" || op.Paragraphs != nil || op.Text != "" || op.ExpectedText != "" || referenceCount >= 32 {
 				return nil, fmt.Errorf("invalid DOCX reference operation")
 			}
@@ -1379,7 +1386,7 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			if usedIDs == nil {
 				usedIDs = usedParagraphIDs(root)
 			}
-			edit, err := paragraphReplacement(s.pkg.document, targets, op, s.pkg.styles, usedIDs)
+			edit, err := paragraphReplacement(s.pkg.document, targets, op, styles, usedIDs)
 			if err != nil {
 				return nil, err
 			}

@@ -6,7 +6,7 @@ import { isTextBoundary, graphemeOffsets, type TextSelection, type TextPoint } f
 import { validateRunText } from './validation';
 
 type DraftRun = Run & { sourceId: string; style?: InlineStyle };
-type DraftParagraph = Omit<Paragraph, 'runs'> & { sourceId: string; newIdentity?: true; format?: ParagraphFormat; runs: DraftRun[] };
+type DraftParagraph = Omit<Paragraph, 'runs'> & { sourceId: string; newIdentity?: true; styleDefaults?: true; format?: ParagraphFormat; runs: DraftRun[] };
 type Group = { body: boolean; originals: Paragraph[]; current: DraftParagraph[]; changed: boolean; next?: Paragraph };
 
 // Local identities survive splits and moves until commit. Source identities are
@@ -68,7 +68,7 @@ export class StructureDraft {
     return this.groups.filter(group => group.changed).map(group => ({
       type: 'replace_paragraphs', targetId: group.originals[0]!.id, endTargetId: group.originals.at(-1)!.id,
       expectedText: group.originals.map(p => p.runs.map(r => r.text).join('')).join('\n'), text: '',
-      paragraphs: group.current.map(p => ({ sourceId: p.sourceId, newIdentity: p.newIdentity, ...(p.format ? {format:p.format}:{}), runs: p.runs.map(r => ({ sourceId: r.sourceId, text: r.text, ...(r.style ? { style: r.style } : {}) })) })),
+      paragraphs: group.current.map(p => ({ sourceId: p.sourceId, newIdentity: p.newIdentity, styleDefaults: p.styleDefaults, ...(p.format ? {format:p.format}:{}), runs: p.runs.map(r => ({ sourceId: r.sourceId, text: r.text, ...(r.style ? { style: r.style } : {}) })) })),
     }));
   }
   ownsOriginal(runId: string): boolean {
@@ -223,7 +223,7 @@ export class StructureDraft {
     }
     return { anchor: selection.anchor, focus: target };
   }
-  replace(selection: TextSelection, text: string, inline = false, rich?: ClipboardParagraph[]): DraftFocus | undefined {
+  replace(selection: TextSelection, text: string, inline = false, rich?: ClipboardParagraph[], paragraphBreak = false): DraftFocus | undefined {
     if (text.length > 1024 * 1024 || text.split('\n').some(value => validateRunText(value))) return;
     const range = this.normalized(selection);
     if (!range || range.runs.some(x => !x.run.editable)) return;
@@ -263,7 +263,10 @@ export class StructureDraft {
       }
       const left = { ...a.run, text: a.run.text.slice(0, span.start) + pieces[0] };
       const result: DraftParagraph[] = [{ ...a.paragraph, runs: [...a.paragraph.runs.slice(0, a.r), left] }];
-      for (const piece of pieces.slice(1)) result.push({ ...a.paragraph, id: this.id(), runs: [{ ...a.run, id: this.id(), text: piece }] });
+      const following = paragraphBreak && !inline && text === '\n' && a.run === b.run && span.start === span.end &&
+        span.end === a.run.text.length && a.r === a.paragraph.runs.length - 1 ? this.followingParagraph(a.paragraph, a.run, group) : undefined;
+      if (following) result.push(following);
+      else for (const piece of pieces.slice(1)) result.push({ ...a.paragraph, id: this.id(), runs: [{ ...a.run, id: this.id(), text: piece }] });
       const final = result.at(-1)!, inserted = final.runs.at(-1)!;
       if (group === first.group) focus = { runId: inserted.id, start: inserted.text.length, end: inserted.text.length };
       const suffix = { ...b.run, id: a.run.id === b.run.id ? this.id() : b.run.id, text: b.run.text.slice(span.end) };
@@ -275,6 +278,18 @@ export class StructureDraft {
     }
     for (const item of prepared) { item.group.current.splice(item.from, item.count, ...item.paragraphs); item.group.changed = true; }
     return focus;
+  }
+  private followingParagraph(paragraph: DraftParagraph, run: DraftRun, group: Group): DraftParagraph | undefined {
+    if (!group.body || paragraph.list?.id || paragraph.list?.key || paragraph.pageBreakBefore || paragraph.pageBreakAfter || paragraph.columnBreakAfter ||
+      !run.paragraphStyleOnly || run.style) return;
+    const style = this.original.styles?.find(style => style.id === paragraph.styleId)?.following;
+    if (!style) return;
+    return {
+      sourceId: paragraph.sourceId, id: this.id(), sectionId: paragraph.sectionId, styleId: style.id,
+      structureEditable: true, newIdentity: true, styleDefaults: true, format: {styleId: style.id},
+      layout: style.layout, outlineLevel: style.outlineLevel,
+      runs: [{...style.run, sourceId: run.sourceId, id: this.id(), paragraphStyleOnly: true, baseStyle: style.run}],
+    };
   }
   formatParagraph(selection: TextSelection, format: ParagraphFormat): DraftFocus | undefined {
     const range=this.normalized(selection);if(!range)return;

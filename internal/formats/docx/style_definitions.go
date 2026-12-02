@@ -112,7 +112,11 @@ func (p *documentPackage) styleCatalog() []StyleInfo {
 		if len([]rune(name)) > 120 {
 			name = string([]rune(name)[:120]) + "…"
 		}
-		result = append(result, StyleInfo{ID: id, Name: name, Kind: kind, OutlineLevel: paragraphOutlineLevel(n.child("pPr")), BasedOn: n.child("basedOn").attr("val"), Editable: editableStyle(n, p.styleData()), Run: directInlineStyle(n.child("rPr")), Paragraph: directParagraphFormat(n.child("pPr"))})
+		info := StyleInfo{ID: id, Name: name, Kind: kind, OutlineLevel: paragraphOutlineLevel(n.child("pPr")), BasedOn: n.child("basedOn").attr("val"), Editable: editableStyle(n, p.styleData()), Run: directInlineStyle(n.child("rPr")), Paragraph: directParagraphFormat(n.child("pPr"))}
+		if kind == "paragraph" {
+			info.Following = p.styles.followingParagraphStyle(n)
+		}
+		result = append(result, info)
 		if len(result) >= 500 {
 			break
 		}

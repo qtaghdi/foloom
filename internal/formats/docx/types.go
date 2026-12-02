@@ -21,6 +21,7 @@ const (
 )
 
 type Run struct {
+	ParagraphStyleOnly    bool         `json:"paragraphStyleOnly,omitempty"`
 	BreakTrackable        bool         `json:"breakTrackable,omitempty"`
 	SplitNoteParagraph    bool         `json:"splitNoteParagraph,omitempty"`
 	MergeSectionParagraph bool         `json:"mergeSectionParagraph,omitempty"`
@@ -239,10 +240,11 @@ type Snapshot struct {
 // source paragraphs create new identities rather than cloning OOXML IDs.
 // NewIdentity reserves a copy even when it precedes the original paragraph.
 type ParagraphContent struct {
-	Format      *ParagraphFormat `json:"format,omitempty"`
-	SourceID    string           `json:"sourceId"`
-	Runs        []RunContent     `json:"runs"`
-	NewIdentity bool             `json:"newIdentity,omitempty" jsonschema:"Allocate a fresh paragraph identity even before the original source"`
+	Format        *ParagraphFormat `json:"format,omitempty"`
+	SourceID      string           `json:"sourceId"`
+	Runs          []RunContent     `json:"runs"`
+	NewIdentity   bool             `json:"newIdentity,omitempty" jsonschema:"Allocate a fresh paragraph identity even before the original source"`
+	StyleDefaults bool             `json:"styleDefaults,omitempty" jsonschema:"Use the chosen style as the base of a new body paragraph rather than copying the source's direct paragraph properties"`
 }
 
 // InlineStyle contains explicit, bounded clipboard formatting overrides. Source
@@ -279,14 +281,22 @@ type StyleDefinition struct {
 	Paragraph *ParagraphFormat `json:"paragraph,omitempty"`
 }
 type StyleInfo struct {
-	OutlineLevel *int             `json:"outlineLevel,omitempty"`
+	OutlineLevel *int                     `json:"outlineLevel,omitempty"`
+	ID           string                   `json:"id"`
+	Name         string                   `json:"name"`
+	Kind         string                   `json:"kind"`
+	BasedOn      string                   `json:"basedOn,omitempty"`
+	Editable     bool                     `json:"editable"`
+	Run          *InlineStyle             `json:"run,omitempty"`
+	Paragraph    *ParagraphFormat         `json:"paragraph,omitempty"`
+	Following    *FollowingParagraphStyle `json:"following,omitempty"`
+}
+
+type FollowingParagraphStyle struct {
 	ID           string           `json:"id"`
-	Name         string           `json:"name"`
-	Kind         string           `json:"kind"`
-	BasedOn      string           `json:"basedOn,omitempty"`
-	Editable     bool             `json:"editable"`
-	Run          *InlineStyle     `json:"run,omitempty"`
-	Paragraph    *ParagraphFormat `json:"paragraph,omitempty"`
+	Layout       *ParagraphLayout `json:"layout,omitempty"`
+	OutlineLevel *int             `json:"outlineLevel,omitempty"`
+	Run          Run              `json:"run"`
 }
 type TrackedRunFormat struct {
 	Italic    *bool `json:"italic,omitempty"`

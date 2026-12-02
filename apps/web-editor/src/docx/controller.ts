@@ -167,7 +167,7 @@ export class DocumentController {
       void this.save().then(saved => { for (const finish of waiting) finish(saved); });
     }
   }
-  replaceSelection(selection: TextSelection, text: string, inline = false): boolean {
+  replaceSelection(selection: TextSelection, text: string, inline = false, paragraphBreak = false): boolean {
     if (this.snapshot?.protection || this.busy || this.loading || this.disposed || this.boundaryDraft || this.imageDraft || this.standaloneDraft) return false;
     if (!inline && text==='\n' && selection.anchor.runId===selection.focus.runId && selection.anchor.offset===selection.focus.offset) {
       const paragraphs=this.structureDraft?.selectedParagraphs(selection)??[];
@@ -177,7 +177,7 @@ export class DocumentController {
       }
     }
     const before = this.structureDraft && this.checkpoint(selection);
-    const focus = this.structureDraft?.replace(selection, text, inline);
+    const focus = this.structureDraft?.replace(selection, text, inline, undefined, paragraphBreak);
     if (!focus || !this.structureDraft) return false;
     this.remember(before!);
     this.view.render(this.preview(), focus);

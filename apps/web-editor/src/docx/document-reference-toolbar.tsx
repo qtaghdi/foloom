@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, createUniqueId, For, Show } from 'solid-js';
 import { buttonClass } from '../ui/editor-chrome';
 import type { ControlDateFormat, Paragraph, Run, ReferenceEdit, ReferenceOperation, Snapshot } from './contracts';
 
@@ -15,6 +15,7 @@ export function DocumentReferenceToolbar(props:{
   target?:Paragraph;figures:Run[];links:Run[];notes:Run[];referenceLists:Run[];dateFields:Run[];pendingReferences:Run[];bookmarks:NonNullable<Snapshot['bookmarks']>;pending:boolean;disabled:boolean;
   onApply:(operation:ReferenceOperation)=>boolean;
 }) {
+  const pageNumberHelpId=createUniqueId();
   const [mode,setMode]=createSignal<'bookmark'|'url'|'anchor'|'reference'|'pageReference'|'numberReference'|'figureReference'|'contents'|'figureList'|'tableList'|'dateField'|'footnote'|'endnote'>('bookmark');
   const [bookmark,setBookmark]=createSignal(''),[text,setText]=createSignal(''),[url,setURL]=createSignal(''),[anchor,setAnchor]=createSignal('');
   const crossReference=()=>mode()==='reference'||mode()==='pageReference'||mode()==='numberReference';
@@ -133,8 +134,13 @@ export function DocumentReferenceToolbar(props:{
       <p class="basis-full text-slate-600">{props.pending?'저장하거나 실행 취소하세요.':props.target?.structureEditable
         ? `대상 문단: ${props.target.runs.map(run=>run.text).join('').trim().slice(0,80)||'빈 문단'}`
         : '편집 가능한 본문 문단에 커서를 놓으세요.'}</p>
+      <Show when={props.referenceLists.length}>
+        <p id={pageNumberHelpId} class="basis-full text-slate-600">
+          Foloom은 제목과 캡션을 갱신합니다. 쪽 번호는 Word 또는 LibreOffice Writer에서 목록 전체를 업데이트하세요.
+        </p>
+      </Show>
       <For each={props.referenceLists}>{list=>
-        <button type="button" class={buttonClass} disabled={disabled()} onClick={()=>{
+        <button type="button" class={buttonClass} disabled={disabled()} aria-describedby={pageNumberHelpId} onClick={()=>{
           const action=list.object?.kind==='toc'?'update_toc':'update_caption_list';
           const accepted=props.onApply({type:'update_reference',targetId:list.id,reference:{action}});
           setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');

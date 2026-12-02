@@ -7,6 +7,8 @@ import (
 	"strings"
 )
 
+var writerTOCBookmark = regexp.MustCompile(`(?i)^__RefHeading___Toc[0-9]+_[0-9]+$`)
+
 var nativeTOCBookmark = regexp.MustCompile(`(?i)^(_Toc[0-9]+|__RefHeading__[A-Za-z0-9_]+)$`)
 
 type paginatedTOCEntry struct {
@@ -128,7 +130,8 @@ func nativeTOCEntry(link *node) (paginatedTOCEntry, bool) {
 	}
 	for _, attr := range link.attrs {
 		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS ||
-			attr.Name.Local != "anchor" && attr.Name.Local != "history") {
+			attr.Name.Local != "anchor" && attr.Name.Local != "history" &&
+				!(attr.Name.Local == "tooltip" && writerTOCBookmark.MatchString(entry.anchor))) {
 			return entry, false
 		}
 	}
@@ -253,12 +256,13 @@ func (toc *paginatedTOC) text() string {
 }
 
 type tocBookmarkRange struct {
-	start, end *node
-	label      string
-	checked    bool
+	start, end    *node
+	label         string
+	checked       bool
+	writerHeading bool
 }
 
-func paginatedTOCBookmarks(body *node, bookmarks *bookmarkIndex) map[string]tocBookmarkRange {
+func paginatedTOCBookmarks(body *node, bookmarks *bookmarkIndex, styles previewStyles) map[string]tocBookmarkRange {
 	ranges := make(map[string]tocBookmarkRange)
 	for id, matches := range bookmarks.starts {
 		ends := bookmarks.ends[id]
@@ -272,10 +276,56 @@ func paginatedTOCBookmarks(body *node, bookmarks *bookmarkIndex) map[string]tocB
 		if bookmarks.names[name] == 1 && start.parent.is("p") &&
 			start.parent.parent.is("body") && start.parent.parent.start == body.start &&
 			start.parent == ends[0].parent && start.start < ends[0].start {
-			ranges[name] = tocBookmarkRange{start: start, end: ends[0]}
+			ranges[name] = tocBookmarkRange{
+				start: start, end: ends[0],
+				writerHeading: writerTOCBookmark.MatchString(name) && writerTOCHeading(start.parent, styles),
+			}
 		}
 	}
 	return ranges
+}
+
+func writerTOCHeading(paragraph *node, styles previewStyles) bool {
+	props := paragraph.child("pPr")
+	level := paragraphOutlineLevel(props)
+	if level == nil {
+		styleID := props.child("pStyle").attr("val")
+		if style := styles.byID[styleID]; style == nil || style.attr("type") != "paragraph" {
+			styleID = styles.paragraph
+		}
+		for _, style := range styles.chain(styleID, "paragraph") {
+			level = paragraphOutlineLevel(style.child("pPr"))
+			if level != nil {
+				break
+			}
+		}
+	}
+	return level != nil && *level <= 2
+}
+
+// Writer's generated hyperlink targets are zero-width bookmarks at the
+// beginning of the heading. Other bookmarks in that paragraph can overlap
+// them. Resolve the heading without editing or moving any marker.
+func writerTOCAnchorText(end *node) string {
+	var runs []*node
+	for _, child := range tocParagraphRuns(end.parent) {
+		switch {
+		case child.is("bookmarkStart"):
+			if len(child.children) != 0 || strings.TrimSpace(child.text.String()) != "" || !mergeAttributes(child, "id", "name") {
+				return ""
+			}
+		case child.is("bookmarkEnd"):
+			if len(child.children) != 0 || strings.TrimSpace(child.text.String()) != "" || !mergeAttributes(child, "id") {
+				return ""
+			}
+		case child.is("r") && child.start > end.start:
+			runs = append(runs, child)
+		default:
+			return ""
+		}
+	}
+	_, text := plainTextRunNodes(runs)
+	return text
 }
 
 func tocBookmarkLabel(ranges map[string]tocBookmarkRange, anchor string) string {
@@ -285,7 +335,11 @@ func tocBookmarkLabel(ranges map[string]tocBookmarkRange, anchor string) string 
 		return ""
 	}
 	if !target.checked {
-		label := strings.Join(strings.Fields(plainBookmarkRangeText(target.start, target.end)), " ")
+		text := plainBookmarkRangeText(target.start, target.end)
+		if text == "" && target.writerHeading {
+			text = writerTOCAnchorText(target.end)
+		}
+		label := strings.Join(strings.Fields(text), " ")
 		if validInlineText(label) {
 			target.label = label
 		}

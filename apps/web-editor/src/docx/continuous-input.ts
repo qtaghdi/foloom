@@ -8,7 +8,7 @@ type InputCallbacks = {
   history: (direction: 'undo' | 'redo') => void;
   snapshot: () => Snapshot; saving: () => boolean;
   edit: (operation: TextOperation, selection?: TextSelection) => void;
-  replace: (selection: TextSelection, text: string, inline?: boolean) => boolean;
+  replace: (selection: TextSelection, text: string, inline?: boolean, paragraphBreak?: boolean) => boolean;
   delete: (selection: TextSelection, direction: 'backward' | 'forward', word: boolean) => boolean;
   moveBodyParagraph?: (direction: -1 | 1, selection: TextSelection) => boolean;
   composition: (active: boolean) => void;
@@ -35,8 +35,8 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
   let nativeBefore: TextSelection | undefined;
   const eligible = (event: Event) => !(event.target as Element | null)?.closest('textarea, button, input, select');
   const selection = () => readTextSelection(root());
-  const apply = (range: TextSelection | undefined, text: string, inline = false) => {
-    if (!range || !callbacks.replace(range, text, inline)) { callbacks.notice('protected'); return false; }
+  const apply = (range: TextSelection | undefined, text: string, inline = false, paragraphBreak = false) => {
+    if (!range || !callbacks.replace(range, text, inline, paragraphBreak)) { callbacks.notice('protected'); return false; }
     callbacks.notice(''); return true;
   };
   const runs = () => callbacks.snapshot().blocks.flatMap(block => (block.type === 'paragraph' ? [block.paragraph] : block.rows.flatMap(r => r.cells.flatMap(c => c.paragraphs)))
@@ -84,7 +84,7 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
       plainPaste = !event.defaultPrevented && event.shiftKey && !event.altKey && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v';
       softBreak = event.key === 'Enter' && event.shiftKey;
       if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey && callbacks.listLevel?.(range,event.shiftKey?-1:1)) { event.preventDefault(); return; }
-      if (event.key === 'Enter') { event.preventDefault(); apply(range, '\n', softBreak); return; }
+      if (event.key === 'Enter') { event.preventDefault(); apply(range, '\n', softBreak, !softBreak); return; }
       if (event.key === 'Backspace' || event.key === 'Delete') {
         event.preventDefault(); callbacks.delete(range, event.key === 'Backspace' ? 'backward' : 'forward', event.altKey || event.ctrlKey); return;
       }
@@ -131,7 +131,7 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
         event.preventDefault(); apply(range, text); return;
       }
       if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
-        event.preventDefault(); apply(range, '\n', softBreak); softBreak = false; return;
+        event.preventDefault(); apply(range, '\n', softBreak, event.inputType === 'insertParagraph' && !softBreak); softBreak = false; return;
       }
       if (event.inputType.startsWith('delete')) {
         event.preventDefault(); callbacks.delete(range, event.inputType.endsWith('Forward') ? 'forward' : 'backward', event.inputType.includes('Word')); return;
