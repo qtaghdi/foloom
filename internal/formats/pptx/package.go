@@ -24,6 +24,7 @@ type Slide struct {
 	Number          int           `json:"number"`
 	Runs            []string      `json:"runs"`
 	Objects         []Object      `json:"objects"`
+	GroupedObjects  []Object      `json:"groupedObjects,omitempty"`
 	Layout          int           `json:"layout,omitempty"`
 	CanChangeLayout bool          `json:"canChangeLayout,omitempty"`
 	Notes           *SpeakerNotes `json:"notes,omitempty"`
@@ -38,6 +39,7 @@ type slidePart struct {
 	name            string
 	runs            []textRun
 	objects         []objectPart
+	groupedObjects  []objectPart
 	layoutID        int
 	canChangeLayout bool
 	notes           notesPart
@@ -126,12 +128,19 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		}
 		tree.attach(objects)
 		tree.attachPreview(objects, runs)
-		count += len(objects)
+		var groupedObjects []objectPart
+		if tree.hasGroups {
+			groupedObjects, err = scanGroupedPreviews(data, runs)
+			if err != nil {
+				return nil, nil, packageMetadata{}, err
+			}
+		}
+		count += len(objects) + len(groupedObjects)
 		if count > 12000 {
 			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 개체 한도를 초과했습니다")
 		}
 		background := slideBackground(data)
-		slide := slidePart{name: name, runs: runs, objects: objects, background: background.color}
+		slide := slidePart{name: name, runs: runs, objects: objects, groupedObjects: groupedObjects, background: background.color}
 		editableLayout := !signed && len(layouts) > 1 && !tree.layoutBlocked
 		if editableLayout || hasInheritedBackground && !background.defined {
 			readSlideLayout(parts, layouts, &slide, &remainingLayoutRels, editableLayout, !background.defined)

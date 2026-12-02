@@ -92,21 +92,44 @@ export function PreviewVisual(props: {
   }}</Show>;
 }
 
+export function GroupedVisuals(props: {
+  objects?: SlideObject[];
+  size: SlideSize;
+  text: (run: number) => string;
+  picture: (id: number) => string;
+  lazy?: boolean;
+}) {
+  return <For each={props.objects}>{object => {
+    const [x, y] = object.groupScale ?? [1, 1];
+    return <div class="presentation-grouped-object" aria-hidden="true" style={{
+      ...placementStyle(object.geometry, props.size), 'z-index': object.layer,
+    }}>
+      <div class="presentation-grouped-visual" style={{
+        width: `${100 / x}%`, height: `${100 / y}%`, transform: `scale(${x}, ${y})`,
+      }}>
+        <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label="" lazy={props.lazy}/>
+      </div>
+    </div>;
+  }}</For>;
+}
+
 export function SlidePreview(props: {
   size: SlideSize;
   objects: SlideObject[];
+  groupedObjects?: SlideObject[];
   text: (run: number) => string;
   picture: (id: number) => string;
   audience?: boolean;
   background?: string;
 }) {
-  return <Show when={props.audience || props.background || props.objects.some(object => object.preview)}>
+  return <Show when={props.audience || props.background || props.groupedObjects?.length || props.objects.some(object => object.preview)}>
     <div class="presentation-thumbnail" classList={{ "presentation-audience-slide": props.audience }} style={{ 'background-color': props.background, 'aspect-ratio': `${props.size.widthEmu} / ${props.size.heightEmu}` }} aria-hidden="true">
       <For each={props.objects}>{object => <Show when={object.preview}>
-        <div class="presentation-thumbnail-object" data-rotated={Boolean(object.preview?.rotation)} style={placementStyle(object.geometry, props.size)}>
+        <div class="presentation-thumbnail-object" data-rotated={Boolean(object.preview?.rotation)} style={{ ...placementStyle(object.geometry, props.size), 'z-index': object.layer }}>
           <PreviewVisual object={object} size={props.size} text={props.text} picture={props.picture} label="" lazy={!props.audience}/>
         </div>
       </Show>}</For>
+      <GroupedVisuals objects={props.groupedObjects} size={props.size} text={props.text} picture={props.picture} lazy={!props.audience}/>
     </div>
   </Show>;
 }

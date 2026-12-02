@@ -38,6 +38,11 @@ const previewSchema = z.discriminatedUnion('kind', [
     noWrap: z.boolean().optional(),
   }),
 ]);
-export const objectSchema = z.object({ id: z.number().int().positive(), name: z.string(), kind: z.enum(['shape', 'picture']), geometry: geometrySchema, aspectLocked: z.boolean(), authoring: authoringSchema.optional(), preview: previewSchema.optional() });
+const groupScale = z.number().min(0.125).max(8);
+export const objectSchema = z.object({
+  id: z.number().int().positive(), name: z.string(), kind: z.enum(['shape', 'picture']), geometry: geometrySchema,
+  aspectLocked: z.boolean(), layer: z.number().int().nonnegative().optional(),
+  groupScale: z.tuple([groupScale, groupScale]).optional(), authoring: authoringSchema.optional(), preview: previewSchema.optional(),
+});
 export type Geometry = z.infer<typeof geometrySchema>;
 export type SlideObject = z.infer<typeof objectSchema>;

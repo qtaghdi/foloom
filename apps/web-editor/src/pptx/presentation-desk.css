@@ -113,6 +113,8 @@
   background: white;
 }
 .presentation-thumbnail-object { position: absolute; overflow: hidden; }
+.presentation-grouped-object { position: absolute; pointer-events: none; }
+.presentation-grouped-visual { transform-origin: top left; }
 .presentation-object[data-preview] { background: none; outline-color: transparent; }
 .presentation-object[data-preview]:is(:hover, :focus-within, [data-focused="true"]) { outline-color: var(--color-teal-800); }
 .presentation-object[data-rotated="true"], .presentation-thumbnail-object[data-rotated="true"] { overflow: visible; }

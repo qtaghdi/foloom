@@ -7,10 +7,11 @@ import (
 )
 
 type pictureShapeScan struct {
-	invalid                bool
-	embed, stretch, preset bool
-	crop, fillRect         bool
-	appearance             ObjectPreview
+	invalid         bool
+	stretch, preset bool
+	embed           string
+	crop, fillRect  bool
+	appearance      ObjectPreview
 }
 
 func (scan *pictureShapeScan) visit(path []xml.Name, node xml.StartElement) {
@@ -31,14 +32,14 @@ func (scan *pictureShapeScan) visit(path []xml.Name, node xml.StartElement) {
 			return name == "dpi" && err == nil && dpi <= 1200 || name == "rotWithShape" && (value == "1" || value == "true")
 		})
 	case "blipFill/blip":
-		if scan.embed {
+		if scan.embed != "" {
 			scan.invalid = true
 			return
 		}
 		for _, attr := range node.Attr {
 			switch {
 			case attr.Name == (xml.Name{Space: officeRelNS, Local: "embed"}) && attr.Value != "":
-				scan.embed = true
+				scan.embed = attr.Value
 			case attr.Name == (xml.Name{Local: "cstate"}):
 				// Compression state does not change the decoded picture.
 			case attr.Name.Space == "xmlns" || attr.Name.Local == "xmlns":
@@ -85,7 +86,7 @@ func (scan *pictureShapeScan) cropAttribute(name, value string) bool {
 
 func (member canvasMember) pictureAppearance() *ObjectPreview {
 	scan := member.picturePreview
-	if scan == nil || scan.invalid || !scan.embed || member.embedID == "" || !scan.stretch || !scan.preset ||
+	if scan == nil || scan.invalid || scan.embed == "" || member.embedID == "" || !scan.stretch || !scan.preset ||
 		scan.appearance.Crop[0]+scan.appearance.Crop[2] > 95000 ||
 		scan.appearance.Crop[1]+scan.appearance.Crop[3] > 95000 {
 		return nil

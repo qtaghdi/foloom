@@ -5,7 +5,7 @@ import { buttonClass as button } from '../ui/editor-chrome';
 import { previewTextRunNumbers, SlidePreview, type SlideSize } from './slide-preview';
 import type { SlideObject } from './placement-types';
 
-type PresentedSlide = { number: number; runs: string[]; objects: SlideObject[]; background?: string; notes?: { runs: string[] } };
+type PresentedSlide = { number: number; runs: string[]; objects: SlideObject[]; groupedObjects?: SlideObject[]; background?: string; notes?: { runs: string[] } };
 
 export function PresentationMode(props: {
   slides: PresentedSlide[];
@@ -24,8 +24,9 @@ export function PresentationMode(props: {
   const slide = () => props.slides[index()];
   const jump = (value: number) => setIndex(Math.min(props.slides.length - 1, Math.max(0, value)));
   const go = (delta: number) => jump(index() + delta);
+  const allObjects = (item: PresentedSlide) => [...item.objects, ...item.groupedObjects ?? []];
   const unsupportedText = (item: PresentedSlide) => {
-    const rendered = new Set(item.objects.flatMap(previewTextRunNumbers));
+    const rendered = new Set(allObjects(item).flatMap(previewTextRunNumbers));
     return item.runs.filter((value, i) => value.trim() && (!props.size || !rendered.has(i + 1)));
   };
   const dismiss = () => {
@@ -115,7 +116,7 @@ export function PresentationMode(props: {
   const stage = () => <Show when={slide()} keyed>{item =>
     <article class="presentation-mode-slide" aria-label={t('slideNumber', { number: index() + 1 })}>
       <Show when={props.size}>{size =>
-        <SlidePreview size={size()} objects={item.objects} background={item.background}
+        <SlidePreview size={size()} objects={item.objects} groupedObjects={item.groupedObjects} background={item.background}
           text={run => item.runs[run - 1] ?? ''}
           picture={id => props.picture(item.number, id)} audience/>
       }</Show>
@@ -125,9 +126,9 @@ export function PresentationMode(props: {
           <For each={unsupportedText(item)}>{text => <p>{text}</p>}</For>
         </section>
       </Show>
-      <Show when={props.size && item.objects.some(object => previewTextRunNumbers(object).length > 0)}>
+      <Show when={props.size && allObjects(item).some(object => previewTextRunNumbers(object).length > 0)}>
         <ul class="sr-only">
-          <For each={item.objects}>{object => <Show when={previewTextRunNumbers(object).map(run => item.runs[run - 1] ?? '').join('')}>{text => <li>{text()}</li>}</Show>}</For>
+          <For each={allObjects(item)}>{object => <Show when={previewTextRunNumbers(object).map(run => item.runs[run - 1] ?? '').join('')}>{text => <li>{text()}</li>}</Show>}</For>
         </ul>
       </Show>
     </article>

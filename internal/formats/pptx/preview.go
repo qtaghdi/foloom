@@ -44,37 +44,40 @@ func (tree authoringTree) attachPreview(objects []objectPart, runs []textRun) {
 		byID[objects[i].ID] = i
 	}
 	for _, member := range tree.members {
-		pos, usable := byID[member.id]
-		if !usable {
-			continue
+		if pos, present := byID[member.id]; present {
+			attachMemberPreview(member, &objects[pos], runs)
 		}
-		if member.picture {
-			if appearance := member.pictureAppearance(); appearance != nil {
-				objects[pos].Preview = appearance
-				objects[pos].pictureRelationship = member.embedID
-			}
-			continue
-		}
-		appearance := member.plainAppearance()
-		if appearance == nil {
-			continue
-		}
-		if member.runs > 0 {
-			i := sort.Search(len(runs), func(i int) bool { return runs[i].start >= member.span.start })
-			end := i + member.runs
-			if end > len(runs) || runs[end-1].end > member.span.end ||
-				end < len(runs) && runs[end].start < member.span.end {
-				continue
-			}
-			if len(appearance.TextRuns) == 0 {
-				appearance.Run = i + 1
-			}
-			for index := range appearance.TextRuns {
-				appearance.TextRuns[index].Run = i + index + 1
-			}
-		}
-		objects[pos].Preview = appearance
 	}
+}
+
+func attachMemberPreview(member canvasMember, object *objectPart, runs []textRun) {
+	object.Layer = member.span.start
+	if member.picture {
+		if appearance := member.pictureAppearance(); appearance != nil {
+			object.Preview = appearance
+			object.pictureRelationship = member.embedID
+		}
+		return
+	}
+	appearance := member.plainAppearance()
+	if appearance == nil {
+		return
+	}
+	if member.runs > 0 {
+		start := sort.Search(len(runs), func(i int) bool { return runs[i].start >= member.span.start })
+		end := start + member.runs
+		if end > len(runs) || runs[end-1].end > member.span.end ||
+			end < len(runs) && runs[end].start < member.span.end {
+			return
+		}
+		if len(appearance.TextRuns) == 0 {
+			appearance.Run = start + 1
+		}
+		for index := range appearance.TextRuns {
+			appearance.TextRuns[index].Run = start + index + 1
+		}
+	}
+	object.Preview = appearance
 }
 
 const maxPreviewPictureBytes = 2 << 20
@@ -95,10 +98,12 @@ func (s *Session) PicturePreview(ctx context.Context, revision, slideNumber int,
 	}
 	slide := s.slides[slideNumber-1]
 	embed := ""
-	for _, object := range slide.objects {
-		if object.ID == objectID {
-			embed = object.pictureRelationship
-			break
+	for _, objects := range [][]objectPart{slide.objects, slide.groupedObjects} {
+		for _, object := range objects {
+			if object.ID == objectID {
+				embed = object.pictureRelationship
+				break
+			}
 		}
 	}
 	data := s.data

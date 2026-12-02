@@ -1,7 +1,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { locale, t } from '../i18n';
 import type { Geometry, SlideObject } from './placement-types';
-import { placementStyle, PreviewVisual, type SlideSize } from './slide-preview';
+import { GroupedVisuals, placementStyle, PreviewVisual, type SlideSize } from './slide-preview';
 
 export const emuPerMM = 36_000;
 export const maxCoordinate = 2_147_483_647;
@@ -43,6 +43,7 @@ function pointerDelta(original: number, pixels: number, scale: number): number {
 export function PlacementBoard(props: {
   size: SlideSize;
   objects: SlideObject[];
+  groupedObjects?: SlideObject[];
   editable: boolean;
   background?: string;
   selectedID: number | undefined;
@@ -122,7 +123,7 @@ export function PlacementBoard(props: {
         const label = () => props.label(object);
         const selected = () => props.selectedID === object.id;
         return <div class="presentation-object" data-kind={object.kind} data-focused={selected()}
-          data-preview={object.preview?.kind} data-rotated={Boolean(object.preview?.rotation)} style={placementStyle(bounds(), props.size)}>
+          data-preview={object.preview?.kind} data-rotated={Boolean(object.preview?.rotation)} style={{ ...placementStyle(bounds(), props.size), 'z-index': object.layer }}>
           <button type="button" class="editor-action presentation-object-move" disabled={!props.editable}
             aria-label={t('slidePlacementObject', { object: label() })} aria-pressed={selected()} title={label()}
             onClick={() => props.onSelect(object.id)}
@@ -138,6 +139,7 @@ export function PlacementBoard(props: {
           </Show>
         </div>;
       }}</For>
+      <GroupedVisuals objects={props.groupedObjects} size={props.size} text={props.text} picture={props.picture}/>
     </div>
     <Show when={!props.objects.length}><p class="presentation-no-objects">{t('slideNoEditableObjects')}</p></Show>
     <p class="presentation-dimensions">{numberFormat().format(props.size.widthEmu / emuPerMM)} × {numberFormat().format(props.size.heightEmu / emuPerMM)} mm</p>

@@ -23,6 +23,8 @@ type Object struct {
 	ID           uint32           `json:"id"`
 	Name         string           `json:"name"`
 	Kind         string           `json:"kind"`
+	Layer        int              `json:"layer,omitempty"`
+	GroupScale   [2]float64       `json:"groupScale,omitzero"`
 	Geometry     Geometry         `json:"geometry"`
 	AspectLocked bool             `json:"aspectLocked"`
 	Authoring    *ObjectAuthoring `json:"authoring,omitempty"`

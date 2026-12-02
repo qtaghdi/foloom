@@ -75,6 +75,7 @@ type authoringTree struct {
 	insert        int
 	references    bool
 	layoutBlocked bool
+	hasGroups     bool
 }
 
 var shapeMemberNames = []string{"sp", "pic", "graphicFrame", "cxnSp", "grpSp", "contentPart"}
@@ -130,6 +131,7 @@ func inspectAuthoringTree(data []byte) (authoringTree, error) {
 				case element.Name == (xml.Name{Space: presentationNS, Local: "extLst"}):
 					tail = start
 				case element.Name.Space == presentationNS && slices.Contains(shapeMemberNames, element.Name.Local):
+					tree.hasGroups = tree.hasGroups || element.Name.Local == "grpSp"
 					current = &canvasMember{span: textRun{start: start}, picture: element.Name.Local == "pic",
 						blocked: element.Name.Local != "sp" && element.Name.Local != "pic"}
 					if element.Name.Local == "sp" {
