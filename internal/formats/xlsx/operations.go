@@ -74,8 +74,16 @@ func (s *Session) validateOperation(op Operation) error {
 		return nil
 	}
 	if op.Type == "add_image" {
-		if _, _, err := excelize.CellNameToCoordinates(op.Cell); err != nil {
+		cell := strings.ToUpper(op.Cell)
+		if _, _, err := excelize.CellNameToCoordinates(cell); err != nil {
 			return fmt.Errorf("invalid image anchor cell %q", op.Cell)
+		}
+		pictures, err := s.file.GetPictures(op.Sheet, cell)
+		if err != nil {
+			return err
+		}
+		if len(pictures) > 0 {
+			return fmt.Errorf("the image anchor cell already contains a picture")
 		}
 		return nil
 	}

@@ -6,7 +6,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"image"
-	"path"
 	"strings"
 
 	"github.com/xuri/excelize/v2"
@@ -42,82 +41,9 @@ func addPictureToWorkbook(content []byte, op Operation) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	parts, sheet, _, err := conditionalPackageParts(content, op.Sheet)
-	if err != nil {
-		return nil, err
-	}
-	if path.Dir(sheet) != "xl/worksheets" {
-		return nil, fmt.Errorf("picture insertion needs a standard worksheet part")
-	}
-	worksheet, err := readWorksheetForValidation(parts[sheet])
-	if err != nil {
-		return nil, err
-	}
-	sheetRels := path.Join(path.Dir(sheet), "_rels", path.Base(sheet)+".rels")
-	used := map[string]bool{}
-	var relsSource []byte
-	if parts[sheetRels] != nil {
-		relsSource, err = readWorksheetForValidation(parts[sheetRels])
-		if err != nil {
-			return nil, err
-		}
-		var rels packageRelationships
-		if err := xml.Unmarshal(relsSource, &rels); err != nil {
-			return nil, err
-		}
-		for _, rel := range rels.Items {
-			if rel.Type == officeRelNS+"/drawing" {
-				return nil, fmt.Errorf("picture insertion is available on a sheet without an existing drawing")
-			}
-			used[rel.ID] = true
-		}
-	}
-	rid := "rIdFoloomDrawing"
-	if used[rid] {
-		return nil, fmt.Errorf("cannot allocate an independent drawing relationship")
-	}
-	updatedSheet, err := insertDrawingInWorksheet(worksheet, rid)
-	if err != nil {
-		return nil, err
-	}
-	types, err := readWorksheetForValidation(parts["[Content_Types].xml"])
-	if err != nil {
-		return nil, err
-	}
-	var drawing, drawingRels, media string
-	for id := 1; ; id++ {
-		drawing = fmt.Sprintf("xl/drawings/foloomPicture%d.xml", id)
-		drawingRels = fmt.Sprintf("xl/drawings/_rels/foloomPicture%d.xml.rels", id)
-		media = fmt.Sprintf("xl/media/foloomPicture%d.%s", id, kind)
-		if parts[drawing] == nil && parts[drawingRels] == nil && parts[media] == nil &&
-			!bytes.Contains(types, []byte(drawing)) && !bytes.Contains(types, []byte(media)) {
-			break
-		}
-	}
-
-	typeEntries := fmt.Appendf(nil, `<Override xmlns="%s" PartName="/%s" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override xmlns="%s" PartName="/%s" ContentType="image/%s"/>`,
-		contentTypesNS, drawing, contentTypesNS, media, kind)
-	updatedTypes, err := appendPackageElement(types, contentTypesNS, "Types", typeEntries)
-	if err != nil {
-		return nil, err
-	}
-	replacements := map[string][]byte{sheet: updatedSheet, "[Content_Types].xml": updatedTypes}
-	additions := map[string][]byte{
-		drawing:     makePictureDrawing(column-1, row-1, config),
-		drawingRels: pictureRelationship("rId1", "image", "../media/"+path.Base(media)),
-		media:       raw,
-	}
-	sheetRelation := fmt.Appendf(nil, `<Relationship xmlns="%s" Id="%s" Type="%s/drawing" Target="../drawings/%s"/>`, packageRelNS, rid, officeRelNS, path.Base(drawing))
-	if relsSource == nil {
-		additions[sheetRels] = fmt.Appendf(nil, `<Relationships xmlns="%s">%s</Relationships>`, packageRelNS, sheetRelation)
-	} else if replacements[sheetRels], err = appendPackageElement(relsSource, packageRelNS, "Relationships", sheetRelation); err != nil {
-		return nil, err
-	}
-	return patchZIPParts(content, replacements, additions)
-}
-
-func pictureRelationship(id, kind, target string) []byte {
-	return fmt.Appendf(nil, `<Relationships xmlns="%s"><Relationship Id="%s" Type="%s/%s" Target="%s"/></Relationships>`, packageRelNS, id, officeRelNS, kind, target)
+	return addWorkbookDrawing(content, op.Sheet, "image", "xl/media", kind, "image/"+kind, raw, func(id uint32, rid string) []byte {
+		return pictureAnchor(column-1, row-1, config, id, rid)
+	})
 }
 
 func insertDrawingInWorksheet(source []byte, id string) ([]byte, error) {
@@ -140,7 +66,7 @@ func insertDrawingInWorksheet(source []byte, id string) ([]byte, error) {
 				continue
 			}
 			if element.Name.Space != spreadsheetNamespace || element.Name.Local == "drawing" {
-				return nil, fmt.Errorf("picture insertion is unavailable on a sheet with an existing drawing or extension")
+				return nil, fmt.Errorf("drawing insertion is unavailable on a sheet with an unsupported extension or drawing reference")
 			}
 			switch element.Name.Local {
 			case "sheetData":
@@ -166,7 +92,7 @@ func insertDrawingInWorksheet(source []byte, id string) ([]byte, error) {
 	}
 }
 
-func makePictureDrawing(column, row int, image image.Config) []byte {
+func pictureAnchor(column, row int, image image.Config, id uint32, rid string) []byte {
 	w, h := image.Width, image.Height
 	if w > 480 {
 		w, h = 480, max(1, h*480/w)
@@ -174,11 +100,9 @@ func makePictureDrawing(column, row int, image image.Config) []byte {
 	if h > 320 {
 		w, h = max(1, w*320/h), 320
 	}
-	return fmt.Appendf(nil, `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
- xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="%s">
- <xdr:oneCellAnchor><xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
- <xdr:ext cx="%d" cy="%d"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Picture 1"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>
- <xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
- <xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`,
-		officeRelNS, column, row, w*emuPerPixel, h*emuPerPixel)
+	return fmt.Appendf(nil, `<xdr:oneCellAnchor xmlns:xdr="%s" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="%s"><xdr:from><xdr:col>%d</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>%d</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+ <xdr:ext cx="%d" cy="%d"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="%d" name="Picture %d"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>
+ <xdr:blipFill><a:blip r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
+ <xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>`,
+		drawingNamespace, officeRelNS, column, row, w*emuPerPixel, h*emuPerPixel, id, id, rid)
 }

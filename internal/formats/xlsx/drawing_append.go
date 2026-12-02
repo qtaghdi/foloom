@@ -217,7 +217,7 @@ func addWorkbookDrawing(content []byte, sheet, kind, assetDir, extension, mime s
 			}
 		}
 		additions[drawingPart] = fmt.Appendf(nil, `<xdr:wsDr xmlns:xdr="%s">%s</xdr:wsDr>`, drawingNamespace, anchor(1, "rId1"))
-		additions[partRelationshipsPath(drawingPart)] = pictureRelationship("rId1", kind, relationTarget)
+		additions[partRelationshipsPath(drawingPart)] = fmt.Appendf(nil, `<Relationships xmlns="%s">%s</Relationships>`, packageRelNS, drawingRelationshipElement("rId1", kind, relationTarget))
 	}
 	replacements[typePath], err = appendPackageElement(types, contentTypesNS, "Types", typeEntries)
 	if err != nil {

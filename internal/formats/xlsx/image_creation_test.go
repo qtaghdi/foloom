@@ -66,18 +66,39 @@ func TestAddNativeImagePreservesOtherDrawingAndHistory(t *testing.T) {
 	}
 	sheetRels := strings.Replace(part, "xl/worksheets/", "xl/worksheets/_rels/", 1) + ".rels"
 	assertOtherPartsEqual(t, source.Bytes(), written, part, sheetRels, "[Content_Types].xml",
-		"xl/drawings/foloomPicture1.xml", "xl/drawings/_rels/foloomPicture1.xml.rels", "xl/media/foloomPicture1.png")
+		"xl/drawings/foloomDrawing1.xml", "xl/drawings/_rels/foloomDrawing1.xml.rels", "xl/media/foloomimage1.png")
 	if _, err := session.Apply(saved.Revision, "ai", []Operation{op}); err == nil {
-		t.Fatal("overwrote a worksheet with an existing drawing")
+		t.Fatal("accepted a second image at the same anchor")
 	}
 	op.Sheet = "Compatibility"
-	if _, err := session.Apply(saved.Revision, "ai", []Operation{op}); err == nil {
-		t.Fatal("overwrote the original worksheet drawing")
+	appended, err := session.Apply(saved.Revision, "ai", []Operation{op})
+	if err != nil {
+		t.Fatal(err)
 	}
-	restored, err := session.RestoreHistory(saved.Revision, "human", "undo")
-	if restored.Revision != saved.Revision+1 || err != nil {
+	both, err := session.ReadSheetObjects("Compatibility")
+	if err != nil || len(both.Images) != 2 || len(both.Charts) != 1 ||
+		both.Images[1].Data != op.ImageBase64 || both.Images[1].Row != 1 || both.Images[1].Column != 1 ||
+		both.Images[0].AltText != "Compatibility marker" || both.Charts[0].Title != "Amounts" {
+		t.Fatalf("existing drawing was not preserved: %+v %v", both, err)
+	}
+	appendedBytes, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertOtherPartsEqual(t, written, appendedBytes, "[Content_Types].xml", "xl/drawings/drawing1.xml",
+		"xl/drawings/_rels/drawing1.xml.rels", "xl/media/foloomimage2.png")
+	restored, err := session.RestoreHistory(appended.Revision, "human", "undo")
+	if restored.Revision != appended.Revision+1 || err != nil {
 		t.Fatal(restored.Revision, err)
 	}
+	once, err := os.ReadFile(file)
+	if err != nil || !bytes.Equal(once, written) {
+		t.Fatal("undo of appended image did not restore workbook bytes", err)
+	}
+	if _, err := session.RestoreHistory(restored.Revision, "human", "undo"); err != nil {
+		t.Fatal(err)
+	}
+
 	got, err := os.ReadFile(file)
 	if err != nil || !bytes.Equal(got, source.Bytes()) {
 		t.Fatal("undo did not restore workbook bytes", err)

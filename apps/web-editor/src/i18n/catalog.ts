@@ -1327,7 +1327,7 @@ export const catalog = {
   "workbookChartValueRange": {"ko": "숫자 범위", "en": "Numeric range", "ja": "数値の範囲", "zh-CN": "数字范围"},
   "workbookChartSaving": {"ko": "차트 저장 중", "en": "Saving chart", "ja": "グラフを保存中", "zh-CN": "正在保存图表"},
   "workbookChartSaved": {"ko": "차트를 저장했습니다.", "en": "Chart saved.", "ja": "グラフを保存しました。", "zh-CN": "图表已保存。"},
-  "workbookPictureHelp": {"ko": "기존 드로잉이 없는 시트에 PNG 또는 JPEG를 삽입합니다. 파일은 512 KiB, 가로·세로는 각각 2048px 이하입니다.", "en": "Insert a PNG or JPEG on a sheet without an existing drawing. Images can be up to 512 KiB and 2048 pixels per side.", "ja": "既存の描画がないシートにPNGまたはJPEGを挿入します。最大512 KiB、各辺2048pxです。", "zh-CN": "在没有现有绘图的工作表中插入 PNG 或 JPEG。文件最大 512 KiB，边长最大 2048 像素。"},
+  "workbookPictureHelp": {"ko": "아직 그림이 없는 기준 셀에 PNG 또는 JPEG를 삽입합니다. 파일은 512 KiB, 가로·세로는 각각 2048px 이하입니다.", "en": "Insert a PNG or JPEG at a cell without an existing picture. Images can be up to 512 KiB and 2048 pixels per side.", "ja": "既存の画像がないセルにPNGまたはJPEGを挿入します。最大512 KiB、各辺2048pxです。", "zh-CN": "在没有现有图片的单元格中插入 PNG 或 JPEG。文件最大 512 KiB，边长最大 2048 像素。"},
   "workbookPictureCell": {"ko": "기준 셀", "en": "Anchor cell", "ja": "アンカーセル", "zh-CN": "锚点单元格"},
   "workbookPictureFile": {"ko": "그림 파일", "en": "Picture file", "ja": "画像ファイル", "zh-CN": "图片文件"},
   "workbookPictureInvalid": {"ko": "512 KiB 이하의 PNG 또는 JPEG를 선택하세요.", "en": "Select a PNG or JPEG up to 512 KiB.", "ja": "最大512 KiBのPNGまたはJPEGを選択してください。", "zh-CN": "请选择不超过 512 KiB 的 PNG 或 JPEG。"},

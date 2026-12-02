@@ -29,7 +29,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | XLSX 표 계산과 출력 | 셀·수식·격자, 잠긴 셀, 규칙과 표시, 외부 데이터, 실행 취소와 계산 캐시, 인쇄 영역·반복 제목·배율 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | XLSX 유효성과 조건부 서식 | 기존 범위와 겹치는 규칙, 지원 목록·정수·소수 위반, 숫자 비교·RGB 채우기·순위·실행 취소, Calc 재저장 후 범위·조건·색과 순위 비교 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | XLSX 차트 | 실제 참조와 값 캐시 저장, 같은 시트의 기존 그림·차트 보존, 브라우저·MCP 계열 재지정, 실행 취소와 Calc 재열기 | [형식별 지원표](format-support.md) |
-| XLSX 그림 | 기준 셀과 PNG·JPEG 크기, 기존 드로잉이 있는 시트의 쓰기 거절, 다른 시트의 그림·차트 원본과 실행 취소, Calc 재저장 | [형식별 지원표](format-support.md) |
+| XLSX 그림 | 기준 셀과 PNG·JPEG 크기, 같은 시트의 기존 그림·차트 보존, 중복 기준 셀과 공유 드로잉 쓰기 거절, 다른 시트의 그림·차트 원본과 실행 취소, Calc 재저장 | [형식별 지원표](format-support.md) |
 | XLSX 구조화 표 | 저장된 헤더, 표의 범위·열·텍스트 필터 선택과 해제, 행 숨김, 기존 표 겹침 거절, 실행 취소·다시 실행, Calc 재저장 | [XLSX 체크리스트](xlsx-release-checklist.md) |
 | PPTX 편집과 이력 | 슬라이드 순서, 텍스트·개체의 지원 편집, 테마·마스터와 연결 part, 같은 세션의 저장 이력, Impress 재저장 | [PPTX 편집](pptx-editing.md) |
 | PPTX 레이아웃과 발표 | 마스터의 등록 레이아웃을 새 장과 지원 기존 장에 적용, 슬라이드·마스터·노트 원본 부분 비교, 이전·다음 키와 닫을 때 포커스 복귀, 발표자 노트가 관객 창에 나오지 않는지 확인 | [PPTX 편집](pptx-editing.md) |
