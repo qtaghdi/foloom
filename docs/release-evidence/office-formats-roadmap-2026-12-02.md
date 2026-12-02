@@ -177,6 +177,7 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 표 셀 그림 목록 #95](https://github.com/qtaghdi/foloom/issues/95) | 지원 표 셀의 그림 캡션을 Chrome 1200px·390px에서 목록에 추가하고 재열었습니다. MCP에서 문서 앞에 그림 캡션을 하나 추가한 뒤 목록을 갱신해 1·2가 문서 순서대로 표시됐습니다. Writer 재저장 PDF에서 두 항목과 번호를 확인했습니다. 이전 요청과 병합 셀 거절, 실행 취소의 원본 바이트를 확인했습니다. |
 | [DOCX 인라인 SmartArt 이동 #97 #299](https://github.com/qtaghdi/foloom/issues/97) | Word 원본과 Writer 재저장본에서 지원하는 인라인 Basic Process 전용 문단을 Chrome·MCP로 위아래 옮겼습니다. 파트와 관계, 문단 속성, 인접 서식, 8단계와 실행 취소의 원본 바이트를 확인했습니다. Writer PDF의 단계 위치와 재저장본을 비교했습니다. |
 | [DOCX 본문 구조 이력의 선택 #83 #85](https://github.com/qtaghdi/foloom/issues/85) | Chrome 1440px·390px에서 혼합 서식 본문 문단을 나눈 뒤 저장 이력을 오갈 때 역방향 선택을 유지했습니다. Backspace 병합의 실행 취소·다시 실행 뒤 동일한 내용의 두 한글 run 중 둘째 run에 커서가 남았고 그 자리에서 이어 썼습니다. 네 파일을 Writer에서 재저장하고 Foloom에서 다시 열어 서식을 비교했습니다. 실행 취소는 원본 바이트를 복구했습니다. |
+| [XLSX 가로 드롭다운 #361](https://github.com/qtaghdi/foloom/issues/361) | Chrome 1160px·390px에서 같은 시트의 한 행과 다른 시트의 이름이 가리키는 한 행을 사용했습니다. 메뉴는 왼쪽에서 오른쪽으로 옵션을 표시했고, 쉼표가 든 값과 별도로 수정한 가로 원본의 새 값을 선택·저장했습니다. Calc 저장으로 만든 입력과 MCP, 범위·이름 보존 및 원자적인 거절 경로를 비교했습니다. |
 
 ## 남은 기능과 환경
 
