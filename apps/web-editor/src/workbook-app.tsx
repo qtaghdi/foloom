@@ -37,5 +37,8 @@ export function WorkbookApp(props: { client: WorkbookClient; createEngine: Sprea
     void controller.start();
   });
   onCleanup(dispose);
-  return <WorkbookShell view={view} print={props.client.download ? () => { view.state(); return controller.printCheckpoint(); } : undefined} save={() => controller.save()} download={props.client.download ? () => controller.download() : undefined} search={(query) => controller.search(query)}/>;
+  return <WorkbookShell view={view}
+    print={props.client.download ? () => { view.state(); return controller.printCheckpoint(); } : undefined}
+    save={() => controller.save()} download={props.client.download ? () => controller.download() : undefined} search={(query) => controller.search(query)}
+    validation={{ target: () => controller.validationTarget(), read: (sheet, range) => controller.readValidationRules(sheet, range), write: operation => controller.writeValidationRule(operation) }}/>;
 }

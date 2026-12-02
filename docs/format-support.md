@@ -57,7 +57,8 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 | 행과 열 삽입 및 삭제 | 사람 editor와 AI 작업 경로 | 구조 편집 fixture 확대 |
 | 이미지 | 기존 이미지 표시, 이동, 크기, 삭제 저장 | 이미지 삽입 |
 | 차트 | 선택 유형 preview, 이동, 크기, 삭제, AI 제목 변경 | type, series, axis, legend, style, 렌더링 확대 |
-| validation 및 conditional formatting | 일반 규칙 표시 및 동작, 관련 없는 편집에서 validation 표시 속성의 명시 여부와 값 보존 | 고급 규칙과 작성 범위, XML attribute 순서와 quote 형태의 byte-level 보존 |
+| 데이터 유효성 | 리터럴 목록, 정수·숫자 규칙 작성·수정·삭제와 실행 취소, 중단형 규칙의 쓰기 검증 | 참조 목록·수식 규칙 작성·검증, Excel 직접 검증 |
+| 조건부 서식 | 일반 규칙 표시, 대상 밖 원본 규칙 보존 | 규칙 작성·우선순위 변경 및 Excel 직접 검증 |
 | undo와 redo | 서버 소유, 리비전 기반, 제한된 영속 이력 | 무제한 이력이나 audit system이 아님 |
 | 보존 | 생성 및 LibreOffice fixture에서 관련 없는 편집과 reopen | Microsoft Excel fixture와 더 넓은 corpus |
 | 데스크톱 호스트 | MCP 전송, browser-first editor, 선택적 app resource | 호스트별 모드 인증 |
@@ -78,6 +79,23 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 [전송 테스트](../internal/transport/httpapi/server_test.go),
 [호스트 인증](host-compatibility.md)을 참고하세요.
 
+### XLSX 데이터 유효성
+
+편집기의 **데이터 유효성**에서 시트와 단일 직사각형 범위를 선택합니다.
+**현재 규칙 불러오기**로 리터럴 규칙의 값을 확인하고 저장하거나 삭제할 수
+있습니다. 범위의 기존 규칙 전체가 정확히 일치해야 수정하거나 삭제합니다.
+겹친 범위, 확장 규칙, 사용자 정의 수식 및 참조를 사용하는 규칙은 보존합니다.
+
+MCP `apply_operations`의 `set_data_validation`은 `sheet`, `range` 및
+`validation`을 받습니다. 목록은 `type: "list"`와 `options`를 사용합니다.
+숫자는 `type: "whole"` 또는 `"decimal"`, `operator`, `minimum`과 필요한 경우
+`maximum`을 사용합니다. `delete_data_validation`은 같은 범위의 규칙을
+삭제합니다. 규칙 변경은 독립 요청에서 저장하며 기존 리비전과 실행 취소를
+사용합니다. 적용할 범위는 최대 10,000개 셀입니다.
+
+중단형 리터럴 규칙은 브라우저와 MCP가 공유하는 저장 경계에서 입력 및
+붙여넣기를 확인합니다. 결과를 검증할 수 없는 수식 입력은 해당 범위에서
+거부합니다. 기존 셀 값은 규칙 변경만으로 수정하지 않습니다.
 ### XLSX 외부 데이터
 
 시트에 저장된 값은 읽을 수 있습니다. 데이터 연결, 쿼리 테이블, Power Query의

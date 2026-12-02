@@ -14,6 +14,7 @@ import type {
   WorkbookOperation,
   WorkbookSnapshot,
   WorksheetOperation,
+  ValidationOperation,
 } from '../contracts';
 import type { SpreadsheetEngine } from '../spreadsheet-engine';
 import { historyContentChanges } from '../spreadsheet/history-content';
@@ -40,6 +41,7 @@ export class WorkbookController {
   private saveQueue = Promise.resolve();
   private presenceTimer: number | undefined;
   private pendingSelection: SelectionChange | undefined;
+  private currentSelection: SelectionChange | undefined;
   private eventSubscription: EventSubscription | undefined;
   private engine: SpreadsheetEngine | undefined;
   private snapshot: WorkbookSnapshot | undefined;
@@ -119,6 +121,61 @@ export class WorkbookController {
     const snapshot = this.snapshot;
     if (!snapshot || this.shouldWarnBeforeUnload() || this.disposed || this.recoveryRequired) return undefined;
     return { id: snapshot.id, revision: snapshot.revision, name: snapshot.name };
+  }
+
+  validationTarget() {
+    const sheets = this.snapshot?.sheets ?? [];
+    const selection = this.currentSelection;
+    return {
+      sheets,
+      sheet: selection && sheets.includes(selection.sheet) ? selection.sheet : sheets[0] ?? '',
+      range: selection?.range ?? 'A1',
+    };
+  }
+
+  async readValidationRules(sheet: string, range: string) {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.exclusiveWritePending || this.pendingWrites || this.recoveryRequired) throw new Error('현재 작업을 마친 뒤 다시 시도하세요.');
+    const data = await this.client.readRange(sheet, range);
+    const confirmed = await this.client.getWorkbook();
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
+      this.snapshot?.id !== confirmed.id || this.revision !== confirmed.revision || confirmed.revision !== snapshot.revision) {
+      throw new Error('통합 문서가 변경되었습니다. 규칙을 다시 불러오세요.');
+    }
+    return data.validations ?? [];
+  }
+
+  async writeValidationRule(operation: ValidationOperation): Promise<void> {
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites ||
+      this.fileActionBusy || !this.snapshot || !this.engine) throw new Error('현재 작업을 마친 뒤 다시 시도하세요.');
+    await this.engine.finishEditing?.();
+    if (this.disposed || this.recoveryRequired || this.exclusiveWritePending || this.pendingWrites || this.fileActionBusy) {
+      throw new Error('현재 작업을 마친 뒤 다시 시도하세요.');
+    }
+    this.exclusiveWritePending = true;
+    this.engine.setHistoryBusy?.(true);
+    this.syncHistoryControls();
+    this.view.clearError();
+    this.view.showRevision('유효성 규칙 저장 중', this.revision, 'pending');
+    let accepted = false;
+    try {
+      const result = await this.client.applyOperations(this.revision, [operation]);
+      accepted = true;
+      if (!await this.refreshWorksheetPreview(result.workbook)) throw new Error('저장 결과를 불러오지 못했습니다.');
+      this.view.showRevision('Saved', this.revision, 'success');
+    } catch (error) {
+      if (!accepted && error instanceof WorkbookRequestError && error.status === 400) {
+        this.view.showRevision('Ready', this.revision);
+      } else {
+        this.requireRecovery(error);
+      }
+      throw error;
+    } finally {
+      this.exclusiveWritePending = false;
+      this.engine.setHistoryBusy?.(this.recoveryRequired);
+      this.syncHistoryControls();
+      if (this.pendingViewport && !this.recoveryRequired) this.queueViewportLoad(this.pendingViewport);
+    }
   }
 
   async save(): Promise<boolean> {
@@ -436,6 +493,7 @@ export class WorkbookController {
 
   private queuePresence(selection: SelectionChange): void {
     if (this.recoveryRequired || this.disposed) return;
+    this.currentSelection = selection;
     this.pendingSelection = selection;
     window.clearTimeout(this.presenceTimer);
     this.presenceTimer = window.setTimeout(() => {

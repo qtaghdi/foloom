@@ -166,8 +166,17 @@ export function isWorksheetOperation(operation: WorkbookOperation): operation is
   return operation.type === 'add_sheet' || operation.type === 'rename_sheet' || operation.type === 'delete_sheet';
 }
 
+export type ValidationRule =
+  | { type: 'list'; options: string[]; allowBlank: boolean }
+  | { type: 'whole' | 'decimal'; operator: string; minimum: number; maximum?: number; allowBlank: boolean };
+
+export type ValidationOperation =
+  | (RangeOperation & { type: 'set_data_validation'; validation: ValidationRule })
+  | (RangeOperation & { type: 'delete_data_validation' });
+
 export type WorkbookOperation =
   | WorksheetOperation
+  | ValidationOperation
   | (CellOperation & { type: 'set_cell'; value: unknown })
   | (CellOperation & { type: 'set_formula'; formula: string })
   | (RangeOperation & { type: 'paste_range'; cells: CellInput[][] })
