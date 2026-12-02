@@ -20,11 +20,12 @@ type Geometry struct {
 }
 
 type Object struct {
-	ID           uint32   `json:"id"`
-	Name         string   `json:"name"`
-	Kind         string   `json:"kind"`
-	Geometry     Geometry `json:"geometry"`
-	AspectLocked bool     `json:"aspectLocked"`
+	ID           uint32           `json:"id"`
+	Name         string           `json:"name"`
+	Kind         string           `json:"kind"`
+	Geometry     Geometry         `json:"geometry"`
+	AspectLocked bool             `json:"aspectLocked"`
+	Authoring    *ObjectAuthoring `json:"authoring,omitempty"`
 }
 
 type objectPart struct {

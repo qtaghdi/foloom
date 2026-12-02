@@ -48,6 +48,7 @@ type Operation struct {
 	Object       *ObjectEdit         `json:"object,omitempty"`
 	Order        []int               `json:"order,omitempty"`
 	Structure    *SlideStructureEdit `json:"structure,omitempty"`
+	Authoring    *SlideObjectEdit    `json:"authoring,omitempty"`
 }
 
 type ObjectEdit struct {
@@ -151,6 +152,14 @@ func (s *Session) snapshot() Snapshot {
 		objects := make([]Object, len(slide.objects))
 		for j, object := range slide.objects {
 			objects[j] = object.Object
+			if info := object.Authoring; info != nil {
+				clone := *info
+				if info.Style != nil {
+					style := *info.Style
+					clone.Style = &style
+				}
+				objects[j].Authoring = &clone
+			}
 		}
 		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects}
 	}
@@ -198,7 +207,7 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	}
 	if len(operations) == 1 && operations[0].Structure != nil {
 		op := operations[0]
-		if op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil {
+		if op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil || op.Authoring != nil {
 			return Snapshot{}, fmt.Errorf("슬라이드 추가·삭제는 독립적으로 저장해야 합니다")
 		}
 		if err := s.checkSource(); err != nil {
@@ -210,13 +219,30 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 		}
 		return s.saveCandidate(ctx, candidate)
 	}
+	if len(operations) == 1 && operations[0].Authoring != nil {
+		op := operations[0]
+		if op.Slide < 1 || op.Slide > len(s.slides) || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil {
+			return Snapshot{}, fmt.Errorf("슬라이드 개체 작성 요청을 확인하세요")
+		}
+		if err := s.checkSource(); err != nil {
+			return Snapshot{}, err
+		}
+		candidate, err := slideAuthoringCandidate(s.data, s.slides[op.Slide-1], *op.Authoring)
+		if err != nil {
+			return Snapshot{}, err
+		}
+		if candidate == nil {
+			return s.snapshot(), nil
+		}
+		return s.saveCandidate(ctx, candidate)
+	}
 	patches := make(map[string][]textRun)
 	seen := make(map[[2]int]bool)
 	seenObjects := make(map[[2]uint32]bool)
 	var reorderSeen bool
 	for _, op := range operations {
-		if op.Structure != nil {
-			return Snapshot{}, fmt.Errorf("슬라이드 추가·삭제는 독립적으로 저장해야 합니다")
+		if op.Structure != nil || op.Authoring != nil {
+			return Snapshot{}, fmt.Errorf("슬라이드 구성과 개체 작성은 독립적으로 저장해야 합니다")
 		}
 		if op.Order != nil {
 			if reorderSeen || op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil {
@@ -365,7 +391,7 @@ func rewrite(data []byte, patches map[string][]textRun) ([]byte, error) {
 				return nil, err
 			}
 			if edit.raw {
-				// Slide order changes move validated, existing XML ranges only.
+				// Raw patches contain validated OOXML or generated elements with escaped values.
 				if _, err := io.WriteString(target, edit.text); err != nil {
 					return nil, err
 				}

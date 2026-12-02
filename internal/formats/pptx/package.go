@@ -108,6 +108,11 @@ func readPackage(data []byte) (*zip.Reader, []slidePart, packageMetadata, error)
 		if err != nil {
 			return nil, nil, packageMetadata{}, err
 		}
+		tree, err := inspectAuthoringTree(data)
+		if err != nil {
+			return nil, nil, packageMetadata{}, err
+		}
+		tree.attach(objects)
 		count += len(objects)
 		if count > 12000 {
 			return nil, nil, packageMetadata{}, fmt.Errorf("PPTX 개체 한도를 초과했습니다")

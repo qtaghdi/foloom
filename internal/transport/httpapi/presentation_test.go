@@ -121,6 +121,19 @@ func TestPresentationWorkspaceAndMCP(t *testing.T) {
 		t.Fatal("redo download differs from original saved bytes", w.Code)
 	}
 
+	authoring := presentationWrite{DocumentID: opened.ID, BaseRevision: 7, Operations: []pptx.Operation{{Slide: 1,
+		Authoring: &pptx.SlideObjectEdit{Add: &pptx.ObjectAddition{Kind: "textBox", Text: "MCP 작성",
+			Geometry: pptx.Geometry{X: 360000, Y: 360000, CX: 1800000, CY: 720000}}}}}}
+	if result := call("apply_pptx_operations", authoring); result.IsError {
+		t.Fatalf("MCP authoring: %+v", result)
+	}
+	w = request("GET", "/api/pptx"+scoped, "", nil, true)
+	var authored pptx.Snapshot
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &authored) != nil || authored.Revision != 8 ||
+		authored.Slides[0].Runs[len(authored.Slides[0].Runs)-1] != "MCP 작성" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+
 	w = request("DELETE", "/api/documents/"+opened.ID, "", nil, true)
 	if w.Code != http.StatusNoContent {
 		t.Fatal(w.Code, w.Body.String())

@@ -5,6 +5,7 @@ import { downloadSavedDocument, startBrowserDownload } from '../transport/docume
 import { connectWorkspaceBridge, publishEditorState } from '../ui/workspace-bridge';
 import { EditorHeader, buttonClass as button, primaryButtonClass as primary } from '../ui/editor-chrome';
 import { initializeI18n, source, t } from '../i18n';
+import { AddSlideObject, EditSlideObject, type AuthoringAction } from './object-authoring';
 import { PlacementBoard, emuPerMM, maxCoordinate, minCoordinate } from './placement-board';
 import { objectSchema, type Geometry, type SlideObject } from './placement-types';
 import '../styles.css';
@@ -26,9 +27,10 @@ type TextEdit = { slide: number; run: number; expectedText: string; text: string
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
 type StructureEdit = { structure: { append: true } | { delete: number } };
+type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type Edit = TextEdit | ObjectEdit | OrderEdit;
 type HistoryDirection = 'undo' | 'redo';
-type Commit = { operations: (Edit | StructureEdit)[] } | { direction: HistoryDirection };
+type Commit = { operations: (Edit | StructureEdit | AuthoringEdit)[] } | { direction: HistoryDirection };
 const geometryFields = [
   { key: 'x', label: 'slideObjectX' },
   { key: 'y', label: 'slideObjectY' },
@@ -175,6 +177,13 @@ function PresentationEditor() {
       setSnapshot(next);
       navigateSlide(Math.max(1, Math.min(position, next.slides.length)));
       if (history || change.operations.some(operation => 'structure' in operation)) setSelectedObject(undefined);
+      if (!history) {
+        const action = change.operations[0];
+        if (action && 'authoring' in action) {
+          if ('add' in action.authoring) setSelectedObject(next.slides[position - 1]?.objects.at(-1)?.id);
+          else if ('delete' in action.authoring) setSelectedObject(undefined);
+        }
+      }
       setDraft({});
       setMessage(source(history ? change.direction === 'undo' ? 'presentationUndoSaved' : 'presentationRedoSaved' : 'presentationSaved'));
     } catch (problem) {
@@ -206,6 +215,22 @@ function PresentationEditor() {
     else if (count > 1 && window.confirm(`슬라이드 ${currentSlide()} 삭제를 저장할까요?`)) {
       await commit(base, { operations: [{ structure: { delete: currentSlide() } }] }, Math.min(currentSlide(), count - 1));
     }
+  };
+
+  const authorObject = async (authoring: AuthoringAction) => {
+    const base = snapshot();
+    if (!base || base.readOnly || busy() || dirty()) return;
+    await commit(base, { operations: [{ slide: currentSlide(), authoring }] }, currentSlide());
+  };
+
+  const defaultObjectPosition = (size: { widthEmu: number; heightEmu: number }): Geometry => {
+    const offset = (slide()?.objects.length ?? 0) % 6;
+    return {
+      x: Math.floor(size.widthEmu * (20 + offset * 2) / 100),
+      y: Math.floor(size.heightEmu * (30 + offset * 3) / 100),
+      cx: Math.max(1, Math.floor(size.widthEmu * 0.44)),
+      cy: Math.max(1, Math.floor(size.heightEmu * 0.19)),
+    };
   };
 
   const download = async () => {
@@ -284,6 +309,9 @@ function PresentationEditor() {
                   </div>
                 </Show>
               </div>
+              <Show when={!deck().readOnly && deck().slideSize}>{size =>
+                <AddSlideObject disabled={busy() || dirty()} geometry={defaultObjectPosition(size())} onChange={authorObject}/>
+              }</Show>
               <Show when={deck().slideSize} fallback={<p class="presentation-no-size">{t('slideLayoutUnavailable')}</p>}>{size =>
                 <Show when={slide()} keyed>{visible =>
                   <PlacementBoard size={size()} objects={visible.objects} editable={!busy() && !deck().readOnly}
@@ -319,6 +347,7 @@ function PresentationEditor() {
                       )}</For>
                     </div>
                     <Show when={object.aspectLocked}><p class="mt-2 text-xs text-slate-600">{t('slideObjectAspectLocked')}</p></Show>
+                    <EditSlideObject object={object} disabled={busy() || dirty() || deck().readOnly} onChange={authorObject}/>
                   </fieldset>
                 )}</For>
               </Show>
