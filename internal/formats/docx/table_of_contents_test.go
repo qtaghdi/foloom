@@ -104,3 +104,115 @@ func TestRefreshTableOfContentsDoesNotExposeLockedOrComplexField(t *testing.T) {
 		t.Fatal("protected native table of contents could be changed")
 	}
 }
+
+const writerHeadingTOC = `<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent><w:p>
+<w:pPr><w:pStyle w:val="Normal"/><w:rPr/></w:pPr>
+<w:r><w:fldChar w:fldCharType="begin"/></w:r>
+<w:r><w:rPr/><w:instrText xml:space="preserve"> TOC \z \o "1-3" \u \h</w:instrText></w:r>
+<w:r><w:rPr/><w:fldChar w:fldCharType="separate"/></w:r>
+<w:r><w:rPr><w:b/></w:rPr><w:t>First Heading</w:t><w:br/><w:t>Second Heading</w:t></w:r>
+<w:r><w:rPr/><w:fldChar w:fldCharType="end"/></w:r>
+</w:p></w:sdtContent></w:sdt>`
+
+func TestWriterTableOfContentsRefreshPreservesControlAndField(t *testing.T) {
+	ctx := context.Background()
+	session, path := withDocument(t, bodyXML(writerHeadingTOC+
+		`<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>Revised First Heading</w:t></w:r></w:p>`+
+		`<w:p><w:pPr><w:outlineLvl w:val="1"/></w:pPr><w:r><w:t>Second Heading</w:t></w:r></w:p>`))
+	before := fileBytes(t, path)
+	v := mustSnapshot(t, session)
+	first := v.Blocks[0].Paragraph
+	run := first.Runs[0]
+	if first.StructureEditable || run.Editable || run.Object == nil || !run.Object.Editable ||
+		run.Object.Text != "First Heading\nSecond Heading" {
+		t.Fatal("Writer heading TOC should be visible and refreshable without exposing text editing")
+	}
+	beforeXML := bytes.Clone(session.pkg.document)
+	input := ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{{
+		Type: "update_reference", TargetID: run.ID, Reference: &ReferenceEdit{Action: "update_toc"},
+	}}}
+	current, err := session.Apply(ctx, input, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Revised First Heading\n  Second Heading"
+	if current.Blocks[0].Paragraph.Runs[0].Object.Text != want {
+		t.Fatal("refresh did not gather current outline levels")
+	}
+	oldResult := `<w:t>First Heading</w:t><w:br/><w:t>Second Heading</w:t>`
+	expected := bytes.Replace(beforeXML, []byte(oldResult), []byte(inlineXML(want)), 1)
+	if !bytes.Equal(session.pkg.document, expected) {
+		t.Fatal("refresh changed Writer wrapper, field code, style, or unrelated XML")
+	}
+	saved := fileBytes(t, path)
+	if _, err := session.Apply(ctx, input, "human"); err == nil || !bytes.Equal(saved, fileBytes(t, path)) {
+		t.Fatal("stale refresh changed source")
+	}
+	reopened, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := mustSnapshot(t, reopened).Blocks[0].Paragraph.Runs[0].Object.Text; got != want {
+		t.Fatal("Writer TOC refresh did not survive reopening", got)
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(before, fileBytes(t, path)) {
+		t.Fatal("undo did not restore the exact original document")
+	}
+}
+
+func TestWriterTableOfContentsProtectsLocksAndNonPlainCaches(t *testing.T) {
+	for name, markup := range map[string]string{
+		"locked field":        strings.Replace(writerHeadingTOC, `w:fldCharType="begin"`, `w:fldCharType="begin" w:fldLock="1"`, 1),
+		"locked control":      strings.Replace(writerHeadingTOC, `</w:sdtPr>`, `<w:lock w:val="sdtContentLocked"/></w:sdtPr>`, 1),
+		"linked entry":        strings.Replace(writerHeadingTOC, `<w:t>First Heading</w:t>`, `<w:hyperlink w:anchor="_Toc1"><w:r><w:t>First Heading</w:t></w:r></w:hyperlink>`, 1),
+		"page column":         strings.Replace(writerHeadingTOC, `<w:t>First Heading</w:t>`, `<w:t>First Heading</w:t><w:tab/><w:t>1</w:t>`, 1),
+		"multiple paragraphs": strings.Replace(writerHeadingTOC, `<w:t>First Heading</w:t>`, `<w:t>First Heading</w:t></w:r></w:p><w:p><w:r>`, 1),
+		"comment range":       `<w:commentRangeStart w:id="1"/>` + writerHeadingTOC + `<w:commentRangeEnd w:id="1"/>`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, path := withDocument(t, bodyXML(markup+`<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>`))
+			v := mustSnapshot(t, s)
+			for _, block := range v.Blocks {
+				for _, run := range block.Paragraph.Runs {
+					if run.Object != nil && run.Object.Kind == "toc" && run.Object.Editable {
+						t.Fatal("unsafe Writer TOC offered refresh")
+					}
+				}
+			}
+			before := fileBytes(t, path)
+			op := Operation{Type: "update_reference", TargetID: v.Blocks[0].Paragraph.Runs[0].ID, Reference: &ReferenceEdit{Action: "update_toc"}}
+			if _, err := s.Apply(context.Background(), ApplyInput{SessionID: v.ID, BaseRevision: v.Revision, Operations: []Operation{op}}, "human"); err == nil ||
+				!bytes.Equal(before, fileBytes(t, path)) {
+				t.Fatal("protected refresh did not reject atomically")
+			}
+		})
+	}
+}
+
+func TestWriterTableOfContentsSharesProjectedBlockIndices(t *testing.T) {
+	for name, index := range map[string]string{
+		"plain":  writerHeadingTOC,
+		"opaque": strings.Replace(writerHeadingTOC, `<w:t>First Heading</w:t>`, `<w:tab/><w:t>First Heading</w:t>`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, _ := withDocument(t, bodyXML(index+
+				`<w:p><w:pPr><w:sectPr><w:type w:val="nextPage"/></w:sectPr></w:pPr><w:r><w:t>Section one</w:t></w:r></w:p>`+
+				`<w:p><w:bookmarkStart w:id="1" w:name="section_two"/><w:r><w:t>Section two</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>`+
+				`<w:sectPr/>`))
+			v := mustSnapshot(t, s)
+			boundary := 0
+			if name == "plain" {
+				boundary = 1
+			}
+			if len(v.Blocks) != boundary+2 || len(v.Sections) != 2 || v.Sections[0].EndBlock != boundary ||
+				v.Sections[1].StartBlock != boundary+1 || v.Sections[1].EndBlock != boundary+1 {
+				t.Fatal("body and section indices do not agree", v.Sections)
+			}
+			if len(v.Bookmarks) != 1 || v.Bookmarks[0].Name != "section_two" ||
+				v.Bookmarks[0].ParagraphID != v.Blocks[boundary+1].Paragraph.ID {
+				t.Fatal("bookmark after index points at the wrong block", v.Bookmarks)
+			}
+		})
+	}
+}

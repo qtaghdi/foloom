@@ -161,6 +161,7 @@ func escapeText(s string) string {
 type target struct {
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
+	importedPictureOffset      *node
 
 	trackableParagraphBreak bool
 	trackableParagraphMerge bool
@@ -168,6 +169,7 @@ type target struct {
 	squareWrap              bool
 	splitNoteParagraph      bool
 	splitSectionParagraph   bool
+	splitLayoutParagraph    bool
 	picturePlacement        string
 	tableCaptionInsertable  bool
 	refreshableBookmarkRef  bool
@@ -549,16 +551,31 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if allowed && !protected[r] && p.parent == body && out.List == nil && !out.PageBreakBefore && !out.PageBreakAfter {
 					picture.pictureAlign = pictureParagraphAlignment(picture, root.source, layout)
 					picture.picturePlacement = supportedPicturePlacement(picture, root.source, layout)
-					if picture.picturePlacement != "" {
+					var imported *node
+					var importedX int
+					if picture.picturePlacement == "" {
+						imported, importedX = importedPictureOffset(picture, root.source, layout)
+					}
+					if picture.picturePlacement != "" || imported != nil {
 						if !picturePageChecked {
 							picturePage, picturePageValid = pictureColumnPage(body)
 							picturePageChecked = true
 						}
 						if picturePageValid {
-							picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = pictureOffsetLimits(picture, picturePage)
-							if !squareWrapChecked {
-								squareWrapChecked = true
-								picture.squareWrap = canSquareWrapPicture(picture, root.source, picturePage)
+							xLimit, yLimit := pictureOffsetLimits(picture, picturePage)
+							if imported != nil {
+								y := pictureVerticalOffset(imported.parent.parent)
+								if xLimit != nil && yLimit != nil && y != nil && importedX <= *xLimit && *y <= *yLimit {
+									picture.picturePlacement = "floating_offset"
+									picture.importedPictureOffset = imported
+									picture.pictureOffsetLimit = xLimit
+								}
+							} else {
+								picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = xLimit, yLimit
+								if !squareWrapChecked {
+									squareWrapChecked = true
+									picture.squareWrap = canSquareWrapPicture(picture, root.source, picturePage)
+								}
 							}
 						}
 					}
@@ -608,6 +625,15 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 		} else if allowed && p.parent == body && (out.PageBreakAfter || out.ColumnBreakAfter) {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_trailing_boundary"}
+			if splitRun := layoutEndingSplitRun(p, trailingBreak, root.source); splitRun != nil && out.List == nil {
+				for index := range out.Runs {
+					run := &out.Runs[index]
+					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
+						run.SplitLayoutParagraph, t.splitLayoutParagraph = true, true
+						targets[run.ID] = t
+					}
+				}
+			}
 		}
 		return out
 	}
@@ -621,9 +647,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 	}
 
-	var repeatRanges map[*node]bool
-	var repeatRangesValid bool
+	var controlRanges map[*node]bool
+	var controlRangesValid, controlRangesChecked bool
+	canEditBlockControl := func(child *node) bool {
+		if !controlRangesChecked {
+			controlRanges, controlRangesValid = contentControlRanges(body)
+			controlRangesChecked = true
+		}
+		return controlRangesValid && !controlRanges[child]
+	}
 	for index, child := range body.children {
+		tocCache := writerTOCCache(child)
 		switch {
 		case child.is("p"):
 			p := paragraph(child, true, false, "replace_run_text")
@@ -693,11 +727,16 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				block.Rows = append(block.Rows, r)
 			}
 			blocks = append(blocks, block)
-		case isRepeatSection(child):
-			if repeatRanges == nil {
-				repeatRanges, repeatRangesValid = contentControlRanges(body)
+		case tocCache != nil:
+			editable := canEditBlockControl(child) && !protected[child]
+			object := &ObjectInfo{Kind: "toc", Text: reviewText(textContent(tocCache), 1024), Editable: editable}
+			block := Paragraph{ID: id(), Runs: []Run{{ID: id(), Text: object.Text, Object: object}}}
+			if editable {
+				targets[block.Runs[0].ID] = target{node: child, paragraph: tocCache.parent, kind: "toc"}
 			}
-			object := projectRepeatSection(child, root.source, repeatRangesValid && !repeatRanges[child])
+			blocks = append(blocks, Block{ID: block.ID, Type: "paragraph", Paragraph: &block})
+		case isRepeatSection(child):
+			object := projectRepeatSection(child, root.source, canEditBlockControl(child))
 			block := Paragraph{ID: id(), Runs: []Run{{ID: id(), Text: strings.Join(object.RepeatSection.Items, "\n"), Object: object}}}
 			if object.RepeatSection.Editable {
 				targets[block.Runs[0].ID] = target{node: child, kind: "repeat_section"}

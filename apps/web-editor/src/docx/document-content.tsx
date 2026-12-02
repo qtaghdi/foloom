@@ -135,7 +135,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
           <Show when={p.structureEditable} fallback={<><span aria-hidden="true" data-docx-print-text class="hidden whitespace-pre-wrap break-words" style={runStyle(run)}>{run.text}</span><RunField run={run} fullWidth={p.runs.length === 1} align={p.layout?.align}
             label={t('runLabel', { kind: kind === 'replace_cell_text' ? t('table') : t('body'), count: positions().get(run.id)! })} saving={inputLocked()}
             onFocus={() => props.onFocusRun(run)} onComposition={props.onComposition} onHistory={props.onHistory}
-            onSplitProtectedParagraph={(run.splitNoteParagraph || run.splitSectionParagraph) && !props.readOnly ? offset => props.onSplitProtectedParagraph(run,offset) : undefined}
+            onSplitProtectedParagraph={(run.splitNoteParagraph || run.splitSectionParagraph || run.splitLayoutParagraph) && !props.readOnly ? offset => props.onSplitProtectedParagraph(run,offset) : undefined}
             onStructure={p.structureEditable ? (action, start, end, insertion) => props.onStructure(action, run.id, start, end, insertion) : undefined}
             onEdit={(text) => props.onEdit({ type: kind, targetId: run.id, expectedText: run.text, text })}/></> }>
             <span data-docx-run={run.id} class="cursor-text whitespace-pre-wrap break-words" style={runStyle(run)}>{run.text ? <RunText run={run}/> : (p.runs.every(r => !r.text) && p.runs[0] === run ? <br data-docx-empty/> : '')}</span>
@@ -273,9 +273,7 @@ function RunField(props: { onComposition: (active: boolean) => void; onHistory: 
   const splitProtectedParagraph = (field:HTMLTextAreaElement) => {
     const start=field.selectionStart;
     if (start!==field.selectionEnd||start===0||start===field.value.length) {
-      setHint(props.run.splitSectionParagraph
-        ? '구역 끝 문단을 나누려면 글자 사이에 커서를 놓으세요.'
-        : '각주·미주가 붙은 문단을 나누려면 글자 사이에 커서를 놓으세요.');
+      setHint('이 문단을 나누려면 글자 사이에 커서를 놓으세요.');
       return;
     }
     if (props.onSplitProtectedParagraph?.(start)) setHint('');

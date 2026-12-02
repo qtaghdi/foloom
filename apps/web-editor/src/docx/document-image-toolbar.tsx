@@ -114,7 +114,7 @@ export function DocumentImageToolbar(props: {
               <button type="submit" class={buttonClass} disabled={disabled()}>비율 유지 크기 변경</button>
             </form>
             </Show>
-            <Show when={picture.picture?.placement}>{current=>
+            <Show when={!picture.picture?.importedAnchor&&picture.picture?.placement}>{current=>
               <form class="flex min-w-0 flex-wrap items-end gap-2" onSubmit={event=>{
                 event.preventDefault();
                 if(disabled())return;
@@ -152,11 +152,13 @@ export function DocumentImageToolbar(props: {
                 const horizontalOffsetEmu=Math.round(value*12700);
                 const limit=picture.picture?.offsetLimitEmu;
                 const verticalInput=event.currentTarget.elements.namedItem('verticalOffset') as HTMLInputElement|null;
+                const imported=picture.picture?.importedAnchor;
                 const verticalValue=verticalInput?.valueAsNumber??0;
                 const verticalOffsetEmu=Math.round(verticalValue*12700);
                 if(!Number.isFinite(value)||value<0||limit===undefined||horizontalOffsetEmu>limit||
                   !Number.isFinite(verticalValue)||verticalValue<0||verticalOffsetEmu>(picture.picture?.verticalOffsetLimitEmu??0)||
-                  horizontalOffsetEmu===picture.picture?.horizontalOffsetEmu&&verticalOffsetEmu===(picture.picture?.verticalOffsetEmu??0))return;
+                  horizontalOffsetEmu===picture.picture?.horizontalOffsetEmu&&
+                    (imported||verticalOffsetEmu===(picture.picture?.verticalOffsetEmu??0)))return;
                 const accepted=props.onApply({type:'update_image',targetId:picture.id,
                   image:{action:'set_placement',placement:'floating_offset',horizontalOffsetEmu,verticalOffsetEmu:verticalOffsetEmu||undefined}});
                 setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
@@ -176,6 +178,9 @@ export function DocumentImageToolbar(props: {
                   </label>
                 </Show>
                 <button type="submit" class={buttonClass} disabled={disabled()}>그림 위치 적용</button>
+                <Show when={picture.picture?.importedAnchor}>
+                  <span class="basis-full text-slate-600">가져온 그림의 가로 위치를 바꿀 수 있습니다. 문단 기준 세로 위치는 {((picture.picture?.verticalOffsetEmu??0)/12700).toFixed(2)}pt입니다.</span>
+                </Show>
               </form>
             </Show>
             <Show when={picture.picture?.captionEditable || picture.picture?.caption}>

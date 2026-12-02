@@ -191,24 +191,25 @@ func shapePositionNodes(t target, data []byte) (*node, *node, int, int) {
 	if inspectBasicLine(frame, graphic) == nil && inspectBasicRectangle(frame, graphic) == nil {
 		return nil, nil, 0, 0
 	}
-	axis := func(name, relative string, maximum int) (*node, int) {
-		position := uniqueChildNS(frame, drawingWordNS, name)
-		if position == nil || !drawingFields(position, map[string]string{"relativeFrom": relative}) {
-			return nil, 0
-		}
-		offset := singlePayload(position)
-		if offset == nil || !sameDrawingName(offset, "posOffset") || len(offset.children) != 0 || !onlyNamespaceAttributes(offset) {
-			return nil, 0
-		}
-		number := previewNumber(offset.text.String(), 0, maximum)
-		if number == nil || !bytes.Equal(data[offset.inner:offset.endStart], []byte(strconv.Itoa(*number))) {
-			return nil, 0
-		}
-		return offset, *number
-	}
-	x, xv := axis("positionH", "column", 50000*635)
-	y, yv := axis("positionV", "paragraph", maxPictureVerticalOffset)
+	x, xv := drawingAnchorOffsetNode(frame, data, "positionH", "column", 50000*635)
+	y, yv := drawingAnchorOffsetNode(frame, data, "positionV", "paragraph", maxPictureVerticalOffset)
 	return x, y, xv, yv
+}
+
+func drawingAnchorOffsetNode(frame *node, data []byte, axis, relative string, maximum int) (*node, int) {
+	position := uniqueChildNS(frame, drawingWordNS, axis)
+	if position == nil || !drawingFields(position, map[string]string{"relativeFrom": relative}) {
+		return nil, 0
+	}
+	offset := singlePayload(position)
+	if offset == nil || !sameDrawingName(offset, "posOffset") || len(offset.children) != 0 || !onlyNamespaceAttributes(offset) {
+		return nil, 0
+	}
+	number := previewNumber(offset.text.String(), 0, maximum)
+	if number == nil || !bytes.Equal(data[offset.inner:offset.endStart], []byte(strconv.Itoa(*number))) {
+		return nil, 0
+	}
+	return offset, *number
 }
 
 func simpleShapeAnchorFrame(frame *node) bool {

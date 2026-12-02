@@ -1,0 +1,132 @@
+package docx
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"image"
+	"image/png"
+	"strings"
+	"testing"
+)
+
+func TestImportedPictureHorizontalOffsetPreservesNativeFrame(t *testing.T) {
+	ctx := context.Background()
+	s, filename := withDocument(t, bodyXML(`<w:p/><w:p><w:r><w:t>Following text</w:t></w:r></w:p>`))
+	var media bytes.Buffer
+	if err := png.Encode(&media, image.NewRGBA(image.Rect(0, 0, 8, 4))); err != nil {
+		t.Fatal(err)
+	}
+	initial := mustSnapshot(t, s)
+	inserted, err := s.Apply(ctx, ApplyInput{SessionID: initial.ID, BaseRevision: initial.Revision, Operations: []Operation{
+		{Type: "update_image", TargetID: initial.Blocks[0].ID, Image: &ImageEdit{
+			Action: "insert", Base64: base64.StdEncoding.EncodeToString(media.Bytes()), WidthEMU: 1828800, Alt: "Existing picture",
+		}},
+	}}, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	horizontal, vertical := 635000, 317500
+	_, err = s.Apply(ctx, ApplyInput{SessionID: inserted.ID, BaseRevision: inserted.Revision, Operations: []Operation{
+		{Type: "update_image", TargetID: inserted.Blocks[0].Paragraph.Runs[0].ID, Image: &ImageEdit{
+			Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &horizontal, VerticalOffsetEMU: &vertical,
+		}},
+	}}, "human")
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := strings.NewReplacer(
+		`<w:p><di:r`, `<w:p><w:pPr><w:pStyle w:val="Normal"/><w:autoSpaceDE w:val="false"/><w:bidi w:val="0"/><w:rPr/></w:pPr><di:r`,
+		`distT="317500"`, `distT="316865"`,
+		`relativeHeight="0"`, `relativeHeight="2"`,
+		`layoutInCell="1"`, `layoutInCell="0"`,
+		`<wp:wrapTopAndBottom/>`, `<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapTopAndBottom/>`,
+		`</pic:spPr>`, `<a:noFill/></pic:spPr>`,
+	).Replace(string(s.pkg.document))
+	rewritePackage(t, filename, func(name string, data []byte) []byte {
+		if name == "word/document.xml" {
+			return []byte(writer)
+		}
+		return data
+	}, nil)
+	s, err = Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := fileBytes(t, filename)
+	before := s.pkg
+	base := mustSnapshot(t, s)
+	run := base.Blocks[0].Paragraph.Runs[0]
+	info := run.Picture
+	if info == nil || !info.Preview || !info.ImportedAnchor || info.VerticalOffsetLimitEMU != nil ||
+		info.HorizontalOffsetEMU == nil || *info.HorizontalOffsetEMU != horizontal || info.VerticalOffsetEMU == nil || *info.VerticalOffsetEMU != vertical {
+		t.Fatalf("unexpected imported anchor preview: %+v", info)
+	}
+	save := func(edit ImageEdit) (Snapshot, error) {
+		return s.Apply(ctx, ApplyInput{SessionID: base.ID, BaseRevision: base.Revision, Operations: []Operation{{Type: "update_image", TargetID: run.ID, Image: &edit}}}, "human")
+	}
+	updated := 1270000
+	outside := *info.OffsetLimitEMU + 1
+	for _, edit := range []ImageEdit{
+		{Action: "set_placement", Placement: "inline"},
+		{Action: "set_placement", Placement: "floating_center"},
+		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &horizontal},
+		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &outside},
+		{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &updated, VerticalOffsetEMU: &vertical},
+	} {
+		if _, err := save(edit); err == nil || !bytes.Equal(original, fileBytes(t, filename)) {
+			t.Fatalf("unsupported imported anchor operation wrote data: %+v", edit)
+		}
+	}
+	edit := ImageEdit{Action: "set_placement", Placement: "floating_offset", HorizontalOffsetEMU: &updated}
+	after, err := save(edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Revision != base.Revision+1 || mustSnapshot(t, s).History.Undo != 1 ||
+		string(s.pkg.document) != strings.Replace(writer, `>635000</wp:posOffset>`, `>1270000</wp:posOffset>`, 1) {
+		t.Fatal("horizontal edit affected the native frame beyond the target coordinate")
+	}
+	for _, part := range before.parts {
+		if part.header.Name != "word/document.xml" && !bytes.Equal(part.data, s.pkg.partData(part.header.Name, nil)) {
+			t.Fatalf("unrelated package part changed: %s", part.header.Name)
+		}
+	}
+	committed := fileBytes(t, filename)
+	if _, err := save(edit); err == nil || !bytes.Equal(committed, fileBytes(t, filename)) {
+		t.Fatal("stale imported anchor edit was accepted")
+	}
+	reopened, err := Open(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info = mustSnapshot(t, reopened).Blocks[0].Paragraph.Runs[0].Picture
+	if info == nil || !info.ImportedAnchor || *info.HorizontalOffsetEMU != updated || *info.VerticalOffsetEMU != vertical {
+		t.Fatalf("reopening lost the imported anchor: %+v", info)
+	}
+	historyRestore(t, reopened, "undo")
+	if !bytes.Equal(original, fileBytes(t, filename)) {
+		t.Fatal("undo failed to restore the original imported file")
+	}
+
+	for name, raw := range map[string]string{
+		"page-relative":        strings.Replace(writer, `relativeFrom="column"`, `relativeFrom="page"`, 1),
+		"unsupported wrap":     strings.Replace(writer, `<wp:wrapTopAndBottom/>`, `<wp:wrapSquare wrapText="bothSides"/>`, 1),
+		"behind text":          strings.Replace(writer, `behindDoc="0"`, `behindDoc="1"`, 1),
+		"nonzero effect":       strings.Replace(writer, `<wp:effectExtent l="0"`, `<wp:effectExtent l="7000"`, 1),
+		"unsupported rotation": strings.Replace(writer, `<a:xfrm>`, `<a:xfrm rot="5400000">`, 1),
+		"multiple columns":     strings.Replace(writer, `</w:body>`, `<w:sectPr><w:cols w:num="2"/></w:sectPr></w:body>`, 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, targets, _, err := inspect([]byte(raw), "imported", 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, target := range targets {
+				if target.importedPictureOffset != nil {
+					t.Fatal("unsafe anchor exposed a writable offset")
+				}
+			}
+		})
+	}
+}

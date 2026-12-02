@@ -929,6 +929,16 @@ Enter를 누른 뒤 저장합니다. 두 문단의 서식과 기존 용지·단�
 HTTP·MCP의 `split_section_paragraph`에는 읽은 텍스트 구간 ID와 원문
 `expectedText`, 분리점 앞까지의 원문 `text`를 한 작업으로 보냅니다.
 
+### 쪽·단 나눔이 있는 문단 나누기
+
+단순한 본문에서 한 텍스트 구간 뒤에 별도 run의 쪽 또는 단 나눔이 있으면
+글자 사이에서 Enter를 누른 뒤 저장할 수 있습니다. 양쪽의 텍스트·문단 서식은
+유지되고, 실제 쪽·단 나눔은 오른쪽 문단 끝에 한 번만 남습니다. 저장 후 커서는
+오른쪽 문단의 처음으로 이동합니다. 목록, 참조, 복합 run은 보호합니다.
+
+HTTP·MCP의 `split_layout_paragraph`에는 현재 구간 ID와 `expectedText` 및
+분리점 앞까지의 원문 `text`를 단독 작업으로 보냅니다.
+
 ### 문단 끝 단 나눔
 
 다단 구역에서 뒤에 내용이 있는 편집 가능한 본문 문단에 커서를 놓고
@@ -1056,6 +1066,16 @@ HTTP·MCP 값은 `square_left`와 `square_right`입니다. 기존 위아래 감�
 뒤따르는 캡션과 본문이 그림 아래에 남도록 합니다. HTTP·MCP에서는
 `verticalOffsetEmu`를 함께 보냅니다. 생략하면 0입니다. 브라우저 편집 화면에서
 자동 페이지 나눔은 적용되지 않습니다.
+
+Writer가 다시 저장한 위아래 감싸기 그림 중 본문의 전용 문단에 있고 단
+기준 가로 오프셋을 가진 그림은 `그림 위치 적용`에서 가로 위치를 바꿀 수
+있습니다. 이 경우 문단 기준 세로 위치와 그림 위아래 간격, 그림 파일, 관계는
+그대로 유지됩니다. HTTP·MCP는 `update_image`의 `image`에
+`action: "set_placement"`, `placement: "floating_offset"`,
+`horizontalOffsetEmu`를 보내고 `verticalOffsetEmu`는 생략합니다.
+미리보기에서 `importedAnchor`가 표시된 그림에 이 규칙이 적용됩니다.
+페이지 기준 위치, 여러 단·구역, 사각·윤곽 감싸기와 회전·효과가 있는 가져온
+그림의 위치는 보호됩니다.
 
 [Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)를 사용합니다.
 
@@ -1231,9 +1251,11 @@ Word TOC 필드를 추가합니다. HTTP·MCP는 문단 ID에
 `reference: { action: "insert_toc" }`를 별도 작업으로 보냅니다.
 브라우저에서 제목을 고친 뒤 `목차 제목 업데이트`를 적용하고 저장하면
 현재 제목을 목차에 다시 모읍니다. HTTP·MCP는 목차 run ID와 별도 작업
-`reference: { action: "update_toc" }`를 보냅니다. Word의 잠긴 목차와 복합
-목차는 원본을 보존합니다. Word에서 목차 전체를 업데이트하면 페이지
-번호와 링크도 다시 계산할 수 있습니다.
+`reference: { action: "update_toc" }`를 보냅니다. LibreOffice Writer에서
+재저장한 목차도 표시 제목이 한 문단의 일반 텍스트로 남아 있으면 갱신할 수
+있습니다. 목차 컨트롤, 필드 명령과 기존 run 서식을 보존합니다. 잠금, 링크,
+쪽 번호 필드가 있는 목차는 보호합니다. Word에서 목차 전체를 업데이트하면
+페이지 번호와 링크도 다시 계산할 수 있습니다.
 문서에 이미 목차가 있으면 새 목차 삽입을 막습니다.
 [Word 목차 삽입과 업데이트](https://support.microsoft.com/en-us/word/training/insert-a-table-of-contents)를 참고하세요.
 
