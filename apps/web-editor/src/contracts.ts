@@ -175,7 +175,7 @@ export function isWorksheetOperation(operation: WorkbookOperation): operation is
 }
 
 export type ValidationRule =
-  | { type: 'list'; options: string[]; allowBlank: boolean }
+  | { type: 'list'; options?: string[]; sourceRange?: string; allowBlank: boolean }
   | { type: 'whole' | 'decimal'; operator: string; minimum: number; maximum?: number; allowBlank: boolean };
 
 export type ValidationOperation =

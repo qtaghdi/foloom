@@ -20,12 +20,13 @@ import (
 var ErrDataValidation = errors.New("data validation rejected")
 
 type ValidationRule struct {
-	Type       string   `json:"type" jsonschema:"list, whole, or decimal"`
-	Options    []string `json:"options,omitempty" jsonschema:"Literal allowed values for a dropdown"`
-	Operator   string   `json:"operator,omitempty" jsonschema:"between, notBetween, equal, notEqual, greaterThan, greaterThanOrEqual, lessThan, or lessThanOrEqual"`
-	Minimum    *float64 `json:"minimum,omitempty" jsonschema:"First numeric operand; required for numeric rules"`
-	Maximum    *float64 `json:"maximum,omitempty" jsonschema:"Second numeric operand for between and notBetween"`
-	AllowBlank bool     `json:"allowBlank,omitempty"`
+	Type        string   `json:"type" jsonschema:"list, whole, or decimal"`
+	SourceRange string   `json:"sourceRange,omitempty" jsonschema:"Same-sheet absolute single-column source for a dropdown"`
+	Options     []string `json:"options,omitempty" jsonschema:"Literal allowed values for a dropdown"`
+	Operator    string   `json:"operator,omitempty" jsonschema:"between, notBetween, equal, notEqual, greaterThan, greaterThanOrEqual, lessThan, or lessThanOrEqual"`
+	Minimum     *float64 `json:"minimum,omitempty" jsonschema:"First numeric operand; required for numeric rules"`
+	Maximum     *float64 `json:"maximum,omitempty" jsonschema:"Second numeric operand for between and notBetween"`
+	AllowBlank  bool     `json:"allowBlank,omitempty"`
 }
 
 func isValidationOperation(kind string) bool {
@@ -45,14 +46,31 @@ func validateRuleOperation(op Operation) error {
 	if op.Validation == nil {
 		return fmt.Errorf("%w: validation rule is required", ErrDataValidation)
 	}
-	return op.Validation.validate()
+	if err := op.Validation.validate(); err != nil {
+		return err
+	}
+	if op.Validation.SourceRange != "" {
+		target, _ := validationRef(op.Range)
+		source, _ := validationRef(op.Validation.SourceRange)
+		if target.intersects(source) {
+			return fmt.Errorf("%w: dropdown source cannot intersect the validated range", ErrDataValidation)
+		}
+	}
+	return nil
 }
 
 func (r ValidationRule) validate() error {
 	switch r.Type {
 	case "list":
-		if len(r.Options) == 0 || r.Operator != "" || r.Minimum != nil || r.Maximum != nil {
-			return fmt.Errorf("%w: expected dropdown options only", ErrDataValidation)
+		if (len(r.Options) == 0) == (r.SourceRange == "") || r.Operator != "" || r.Minimum != nil || r.Maximum != nil {
+			return fmt.Errorf("%w: expected either literal dropdown options or one source range", ErrDataValidation)
+		}
+		if r.SourceRange != "" {
+			source, err := validationRef(r.SourceRange)
+			if err != nil || !simpleRuleRange.MatchString(r.SourceRange) || source.c1 != source.c2 || source.r2-source.r1 >= 100 {
+				return fmt.Errorf("%w: dropdown source must be one column of up to 100 local cells", ErrDataValidation)
+			}
+			return nil
 		}
 		for _, option := range r.Options {
 			if option == "" || strings.TrimSpace(option) != option || strings.ContainsAny(option, `,"`) || strings.IndexFunc(option, unicode.IsControl) >= 0 {
@@ -69,7 +87,7 @@ func (r ValidationRule) validate() error {
 			return fmt.Errorf("%w: unknown numeric operator", ErrDataValidation)
 		}
 		expectsMaximum := r.Operator == "between" || r.Operator == "notBetween"
-		if len(r.Options) != 0 || r.Minimum == nil || (r.Maximum != nil) != expectsMaximum {
+		if len(r.Options) != 0 || r.SourceRange != "" || r.Minimum == nil || (r.Maximum != nil) != expectsMaximum {
 			return fmt.Errorf("%w: numeric operands do not match the operator", ErrDataValidation)
 		}
 		valid := func(n float64) bool {
@@ -362,7 +380,7 @@ func readNativeValidation(decoder *xml.Decoder, element xml.StartElement, start 
 		}
 		formulas[child.XMLName.Local] = child.Text
 	}
-	rule.editable = rule.editable && literalValidation(kind, operator, formulas["formula1"], formulas["formula2"], false) != nil
+	rule.editable = rule.editable && parseSupportedValidation(kind, operator, formulas["formula1"], formulas["formula2"], false) != nil
 	return rule, nil
 }
 
@@ -382,7 +400,12 @@ func encodeNativeValidation(namespace, ref string, rule ValidationRule) ([]byte,
 		Formula2   string   `xml:"formula2,omitempty"`
 	}{Namespace: namespace, Ref: ref, Type: rule.Type, Operator: rule.Operator, AllowBlank: rule.AllowBlank, ShowError: true, ErrorStyle: "stop"}
 	if rule.Type == "list" {
-		node.Formula1 = `"` + strings.Join(rule.Options, ",") + `"`
+		if rule.SourceRange != "" {
+			rect, _ := validationRef(rule.SourceRange)
+			node.Formula1 = absoluteRuleRange(rect)
+		} else {
+			node.Formula1 = `"` + strings.Join(rule.Options, ",") + `"`
+		}
 	} else {
 		node.Formula1 = strconv.FormatFloat(*rule.Minimum, 'g', -1, 64)
 		if rule.Maximum != nil {
@@ -405,6 +428,36 @@ func replaceValidationBytes(source []byte, start, end int, replacement []byte) [
 	result = append(result, source[:start]...)
 	result = append(result, replacement...)
 	return append(result, source[end:]...)
+}
+
+var simpleRuleRange = regexp.MustCompile(`(?i)^\$?[A-Z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Z]{1,3}\$?[1-9][0-9]*)?$`)
+
+func absoluteRuleRange(rect validationRect) string {
+	first, _ := excelize.CoordinatesToCellName(rect.c1, rect.r1, true)
+	last, _ := excelize.CoordinatesToCellName(rect.c2, rect.r2, true)
+	if first == last {
+		return first
+	}
+	return first + ":" + last
+}
+
+func parseSupportedValidation(kind, operator, first, second string, allowBlank bool) *ValidationRule {
+	// Calc writes an unused second operand and default operator for list rules.
+	plain := operator == "" && second == ""
+	calcDefault := operator == "between" && second == "0"
+	if kind == "list" && (plain || calcDefault) {
+		candidate := strings.TrimPrefix(first, "=")
+		if simpleRuleRange.MatchString(candidate) {
+			rect, err := validationRef(candidate)
+			if err == nil && strings.EqualFold(absoluteRuleRange(rect), candidate) {
+				rule := ValidationRule{Type: kind, SourceRange: candidate, AllowBlank: allowBlank}
+				if rule.validate() == nil {
+					return &rule
+				}
+			}
+		}
+	}
+	return literalValidation(kind, operator, first, second, allowBlank)
 }
 
 func literalValidation(kind, operator, first, second string, allowBlank bool) *ValidationRule {
@@ -443,35 +496,29 @@ func literalValidation(kind, operator, first, second string, allowBlank bool) *V
 
 type applicableValidation struct {
 	rectangle validationRect
+	source    *validationRect
 	rule      *ValidationRule
 }
 
 func (s *Session) validateDataEntries(operations []Operation) error {
 	bySheet := make(map[string][]applicableValidation)
+	type update struct {
+		sheet   string
+		change  CellChange
+		address validationRect
+	}
+	prospective := make(map[string]map[string]CellChange)
+	var updates []update
 	for _, op := range operations {
 		if op.Type != "set_cell" && op.Type != "set_formula" && op.Type != "paste_range" {
 			continue
 		}
 		rules, known := bySheet[op.Sheet]
 		if !known {
-			values, err := s.file.GetDataValidations(op.Sheet)
+			var err error
+			rules, err = s.activeValidationRules(op.Sheet)
 			if err != nil {
-				return fmt.Errorf("read existing data validation: %w", err)
-			}
-			for _, value := range values {
-				if !value.ShowErrorMessage || (value.ErrorStyle != nil && *value.ErrorStyle != "" && *value.ErrorStyle != "stop") {
-					continue
-				}
-				rule := literalValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
-				if rule == nil {
-					continue
-				}
-				for _, ref := range strings.Fields(value.Sqref) {
-					rectangle, err := validationRef(ref)
-					if err == nil {
-						rules = append(rules, applicableValidation{rectangle, rule})
-					}
-				}
+				return err
 			}
 			bySheet[op.Sheet] = rules
 		}
@@ -487,14 +534,156 @@ func (s *Session) validateDataEntries(operations []Operation) error {
 			if err != nil {
 				return err
 			}
+			applicable := false
 			for _, rule := range rules {
-				if rule.rectangle.intersects(address) && !rule.rule.accepts(change) {
-					return fmt.Errorf("%w: %s!%s does not match the saved rule", ErrDataValidation, op.Sheet, change.Cell)
+				if rule.rectangle.intersects(address) {
+					applicable = true
 				}
+				if rule.source != nil && rule.source.intersects(address) {
+					applicable = true
+					if prospective[op.Sheet] == nil {
+						prospective[op.Sheet] = make(map[string]CellChange)
+					}
+					prospective[op.Sheet][canonicalValidationRef(address)] = change
+				}
+			}
+			if applicable {
+				updates = append(updates, update{op.Sheet, change, address})
+			}
+		}
+	}
+	type referencedRule struct {
+		sheet, rangeRef string
+	}
+	options := make(map[referencedRule][]string)
+	for _, input := range updates {
+		for _, entry := range bySheet[input.sheet] {
+			rule := *entry.rule
+			inTarget := entry.rectangle.intersects(input.address)
+			if entry.source != nil {
+				if !inTarget && !entry.source.intersects(input.address) {
+					continue
+				}
+				ref := referencedRule{input.sheet, rule.SourceRange}
+				if _, found := options[ref]; !found {
+					before, err := s.readRuleSource(input.sheet, *entry.source, nil)
+					if errors.Is(err, errRangeListCellUnsupported) {
+						// An imported range can already contain a cell supplied
+						// by formulas or another unsupported native feature.
+						options[ref] = nil
+						continue
+					}
+					if err != nil {
+						return err
+					}
+					if len(prospective[input.sheet]) != 0 {
+						before, err = s.readRuleSource(input.sheet, *entry.source, prospective[input.sheet])
+						if err != nil {
+							return fmt.Errorf("%w: %v", ErrDataValidation, err)
+						}
+					}
+					options[ref] = before
+				}
+				if options[ref] == nil {
+					continue
+				}
+				rule.Options = options[ref]
+			}
+			if inTarget && !rule.accepts(input.change) {
+				return fmt.Errorf("%w: %s!%s does not match the saved rule", ErrDataValidation, input.sheet, input.change.Cell)
 			}
 		}
 	}
 	return nil
+}
+
+func (s *Session) activeValidationRules(sheet string) ([]applicableValidation, error) {
+	values, err := s.file.GetDataValidations(sheet)
+	if err != nil {
+		return nil, fmt.Errorf("read existing data validation: %w", err)
+	}
+	var rules []applicableValidation
+	for _, value := range values {
+		if !value.ShowErrorMessage || (value.ErrorStyle != nil && *value.ErrorStyle != "" && *value.ErrorStyle != "stop") {
+			continue
+		}
+		rule := parseSupportedValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		if rule == nil {
+			continue
+		}
+		for _, ref := range strings.Fields(value.Sqref) {
+			rectangle, err := validationRef(ref)
+			if err != nil {
+				continue
+			}
+			entry := applicableValidation{rectangle: rectangle, rule: rule}
+			if rule.SourceRange != "" {
+				source, _ := validationRef(rule.SourceRange)
+				if rectangle.intersects(source) {
+					continue
+				}
+				entry.source = &source
+			}
+			rules = append(rules, entry)
+		}
+	}
+	return rules, nil
+}
+
+var errRangeListCellUnsupported = errors.New("dropdown source cell is unsupported")
+
+func (s *Session) readRuleSource(sheet string, source validationRect, changes map[string]CellChange) ([]string, error) {
+	values := make([]string, 0, source.r2-source.r1+1)
+	for row := source.r1; row <= source.r2; row++ {
+		cell, _ := excelize.CoordinatesToCellName(source.c1, row)
+		var value string
+		if change, changed := changes[cell]; changed {
+			if change.Formula != "" {
+				return nil, fmt.Errorf("%w: %s cannot contain a formula", errRangeListCellUnsupported, cell)
+			}
+			switch typed := change.Value.(type) {
+			case nil:
+			case string, float64, float32, int, int64, bool:
+				value = fmt.Sprint(typed)
+			default:
+				return nil, fmt.Errorf("%w: %s must contain a stored text, number or boolean value", errRangeListCellUnsupported, cell)
+			}
+		} else {
+			kind, err := s.file.GetCellType(sheet, cell)
+			if err != nil {
+				return nil, err
+			}
+			value, err = s.file.GetCellValue(sheet, cell, excelize.Options{RawCellValue: true})
+			if err != nil {
+				return nil, err
+			}
+			formula, err := s.file.GetCellFormula(sheet, cell)
+			if err != nil {
+				return nil, err
+			}
+			if formula != "" {
+				return nil, fmt.Errorf("%w: %s cannot contain a formula", errRangeListCellUnsupported, cell)
+			}
+			switch kind {
+			case excelize.CellTypeSharedString, excelize.CellTypeInlineString, excelize.CellTypeNumber, excelize.CellTypeUnset:
+			case excelize.CellTypeBool:
+				if value == "1" {
+					value = "true"
+				} else {
+					value = "false"
+				}
+			default:
+				return nil, fmt.Errorf("%w: %s must contain a stored text, number or boolean value", errRangeListCellUnsupported, cell)
+			}
+		}
+		if value != "" {
+			if len(value) > 256 || strings.TrimSpace(value) != value || strings.IndexFunc(value, unicode.IsControl) >= 0 {
+				return nil, fmt.Errorf("%w: %s needs trimmed text up to 256 bytes", errRangeListCellUnsupported, cell)
+			}
+			values = append(values, value)
+		}
+	}
+	return values, nil
 }
 
 func (r ValidationRule) accepts(change CellChange) bool {

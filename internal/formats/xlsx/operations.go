@@ -40,7 +40,16 @@ func (s *Session) validateOperation(op Operation) error {
 		return fmt.Errorf("unknown sheet %q", op.Sheet)
 	}
 	if isValidationOperation(op.Type) {
-		return validateRuleOperation(op)
+		if err := validateRuleOperation(op); err != nil {
+			return err
+		}
+		if op.Validation != nil && op.Validation.SourceRange != "" {
+			source, _ := validationRef(op.Validation.SourceRange)
+			if _, err := s.readRuleSource(op.Sheet, source, nil); err != nil {
+				return fmt.Errorf("%w: %v", ErrDataValidation, err)
+			}
+		}
+		return nil
 	}
 	if isConditionalOperation(op.Type) {
 		return validateConditionalOperation(op)
