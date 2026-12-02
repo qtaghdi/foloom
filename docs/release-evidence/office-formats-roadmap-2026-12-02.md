@@ -176,6 +176,7 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 표 셀 그림 번호 #92 #95](https://github.com/qtaghdi/foloom/issues/92) | Chrome 1200px·390px에서 본문 REF를 작성하고 링크로 표 셀의 캡션에 이동했습니다. MCP에서 그림과 캡션을 같은 셀의 인접 문단 너머로 옮기고 그 앞에 다른 캡션을 삽입해 본문 참조가 1에서 2로 바뀜을 확인했습니다. Writer PDF에 번호 2가 표시됐고, 재저장하며 필드를 분리하고 북마크 ID를 재할당한 사본에서도 Chrome·MCP가 같은 캡션을 찾았습니다. |
 | [DOCX 표 셀 그림 목록 #95](https://github.com/qtaghdi/foloom/issues/95) | 지원 표 셀의 그림 캡션을 Chrome 1200px·390px에서 목록에 추가하고 재열었습니다. MCP에서 문서 앞에 그림 캡션을 하나 추가한 뒤 목록을 갱신해 1·2가 문서 순서대로 표시됐습니다. Writer 재저장 PDF에서 두 항목과 번호를 확인했습니다. 이전 요청과 병합 셀 거절, 실행 취소의 원본 바이트를 확인했습니다. |
 | [DOCX 인라인 SmartArt 이동 #97 #299](https://github.com/qtaghdi/foloom/issues/97) | Word 원본과 Writer 재저장본에서 지원하는 인라인 Basic Process 전용 문단을 Chrome·MCP로 위아래 옮겼습니다. 파트와 관계, 문단 속성, 인접 서식, 8단계와 실행 취소의 원본 바이트를 확인했습니다. Writer PDF의 단계 위치와 재저장본을 비교했습니다. |
+| [DOCX 본문 구조 이력의 선택 #83 #85](https://github.com/qtaghdi/foloom/issues/85) | Chrome 1440px·390px에서 혼합 서식 본문 문단을 나눈 뒤 저장 이력을 오갈 때 역방향 선택을 유지했습니다. Backspace 병합의 실행 취소·다시 실행 뒤 동일한 내용의 두 한글 run 중 둘째 run에 커서가 남았고 그 자리에서 이어 썼습니다. 네 파일을 Writer에서 재저장하고 Foloom에서 다시 열어 서식을 비교했습니다. 실행 취소는 원본 바이트를 복구했습니다. |
 
 ## 남은 기능과 환경
 
