@@ -48,6 +48,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 구역·본문 분리 | 명시적 단 나눔의 실제 배치, 구역 끝 문단 분리와 sectPr 유지, 커서 복원, Writer 재저장 및 실행 취소 | [DOCX 편집](docx-editing.md) |
 | DOCX 날짜 필드 | 세 가지 숫자 형식, UTC 날짜 갱신, 지원하지 않는 코드의 저장 거절, Writer 재저장 뒤 필드와 표시 비교, 지원 복합 필드의 명령·서식 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX 표의 그림과 캡션 | 같은 셀에서 그림과 번호 캡션을 함께 이동하고, 옆 셀·외부 번호 순서·그림 관계·원본 바이트 및 Writer 재저장 확인 | [DOCX 편집](docx-editing.md) |
+| DOCX 원격 서식과 스타일 | 두 Chrome 탭의 run 분리 후 안정된 문단 커서, 가져온 문단·글자 스타일의 독립 글꼴, 상속·직접 서식·Writer 재저장 확인 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 소수점 탭 | 영문·독문 소수점과 그룹 구분자, 단위가 붙은 정수, 좁은 화면 및 Writer PDF의 실제 정렬 확인 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 참조와 검토 | Writer의 복합 REF·PAGEREF와 북마크 이동·갱신·연결 해제, 여러 본문 문단에 걸친 주석의 시작·끝 범위, Writer 재저장과 원본 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX 콘텐츠 컨트롤 | 날짜 표시 형식과 날짜·드롭다운의 삭제 잠금 및 값 잠금을 구분하고, 내용 잠금 거절, ID·값 보존과 Writer 분할 텍스트 재편집, 확인된 사용자 XML과 표시 텍스트의 동시 저장·실행 취소 및 공유 바인딩 거절 | [DOCX 품질 검증](docx-quality.md) |

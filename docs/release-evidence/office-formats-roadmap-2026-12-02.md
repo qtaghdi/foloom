@@ -83,6 +83,8 @@ Microsoft Office와 모바일 실기기는 별도 상태로 남깁니다.
 | [DOCX 상호 참조 #401](https://github.com/qtaghdi/foloom/issues/401) | Chrome 390px에서 Writer가 저장한 복합 필드의 북마크로 이동하고 REF의 표시값만 갱신했습니다. MCP에서 REF·PAGEREF 이름을 바꾸고 연결을 해제했습니다. Writer 재저장 뒤 이름 변경본의 필드와 연결을 해제한 사본의 문구가 유지됐습니다. MCP의 연속 실행 취소로 최초 파일 바이트가 복원됐습니다. |
 | [DOCX 연속 문단 주석 #96](https://github.com/qtaghdi/foloom/issues/96) | Chrome 390px에서 세 문단의 일부를 뒤에서 앞으로 선택했습니다. 저장 뒤 첫 문단으로 이동했고 Writer 재저장 후에도 첫 문단과 마지막 문단의 주석 표지가 동일한 ID로 연결됐습니다. MCP는 오래된 요청을 거부했고 실행 취소로 원본을 복원했습니다. |
 | [DOCX XML 바인딩 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP가 확인된 평문 컨트롤의 텍스트와 XML 저장소 값을 함께 수정했습니다. Writer가 재저장한 사본에서 ID, 삭제 잠금, 연결 값과 별도 노드를 유지했고 폴룸에서 다시 편집했습니다. Foloom은 본문과 대상 XML 외의 부분을 변경하지 않았습니다. |
+| [DOCX 두 탭의 커서 복원 #85](https://github.com/qtaghdi/foloom/issues/85) | Chrome 1024px에서 다른 탭이 이모지 앞뒤의 run 경계를 바꿔 저장해도 동일한 Word 문단 ID와 텍스트가 확인되면 원래 글자 사이로 커서를 복원했습니다. 내용이 바뀐 문단을 같은 오프셋으로 연결하지 않습니다. |
+| [DOCX 가져온 문단·글자 스타일 #87](https://github.com/qtaghdi/foloom/issues/87) | Chrome 390px·800px·1200px에서 라틴·동아시아 글꼴을 독립 변경하고 상속·글자 스타일·직접 서식을 확인했습니다. 저장은 스타일 part만 변경했고, Writer가 따로 저장한 사본을 Foloom에서 다시 열어 글꼴 적용을 재확인했습니다. |
 | [DOCX 표 안 그림과 캡션 #92](https://github.com/qtaghdi/foloom/issues/92) | Chrome 390px에서 같은 셀의 그림과 번호 캡션을 함께 옮기고 다운로드·재열기·실행 취소를 확인했습니다. MCP는 오래된 요청과 셀 경계를 넘는 이동을 거부했습니다. Writer 재저장에서 그림·캡션 순서가 유지됐습니다. |
 | [DOCX 소수점 탭 #89](https://github.com/qtaghdi/foloom/issues/89) | Chrome 영문 1024px와 독문 390px에서 숫자의 소수점과 정수 뒤 단위를 기준으로 맞췄습니다. Writer 재저장에서 여섯 탭 설정과 비교한 네 정렬 위치가 그대로였습니다. |
 | [DOCX 반복 컨트롤 #301](https://github.com/qtaghdi/foloom/issues/301) | Chrome 1440px·390px와 MCP에서 연결 없는 평문 항목을 편집·복제·삭제했습니다. Foloom은 기존 ID, 새 항목의 고유 ID와 서식을 유지했고, 실행 취소 세 번으로 원본을 복원했습니다. Writer 재저장은 텍스트를 보존하고 반복 모형 표식을 제거했습니다. |
