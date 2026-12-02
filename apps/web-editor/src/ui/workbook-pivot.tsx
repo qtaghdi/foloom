@@ -6,8 +6,8 @@ import { ruleField, ruleProblem } from './workbook-rule-fields';
 
 export interface PivotActions {
   target(): { sheets: string[]; sheet: string; range: string };
-  read(sheet: string, range: string): Promise<WorkbookRange>;
-  create(operation: CreatePivotOperation): Promise<void>;
+  read(sheet: string, range: string): Promise<{ data: WorkbookRange; revision: number }>;
+  create(operation: CreatePivotOperation, revision: number): Promise<void>;
 }
 
 export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean }) {
@@ -16,6 +16,7 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
   const [sheet, setSheet] = createSignal('');
   const [range, setRange] = createSignal('');
   const [outputSheet, setOutputSheet] = createSignal('');
+  const [revision, setRevision] = createSignal<number>();
   const [fields, setFields] = createSignal<string[]>([]);
   const [rows, setRows] = createSignal(1);
   const [columns, setColumns] = createSignal(2);
@@ -33,6 +34,7 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
     setOutputSheet(selection.sheets.find(name => name !== selection.sheet) ?? '');
     setRange(selection.range);
     setFields([]);
+    setRevision(undefined);
     setRows(1); setColumns(2); setValues(3); setFilter(0); setAggregate('sum');
     setSaved(false);
     setError('');
@@ -50,10 +52,11 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
 
   const read = () => run(async () => {
     setFields([]);
-    const source = await props.actions.read(sheet(), range().trim());
+    const { data: source, revision: current } = await props.actions.read(sheet(), range().trim());
     const headers = source.rows[0]?.map(cell => cell.value || cell.address) ?? [];
     if (headers.length < 3) throw new Error(t('workbookPivotSource'));
     setFields(headers);
+    setRevision(current);
   });
 
   const fieldSelect = (label: string, value: () => number, update: (field: number) => void, optional = false) =>
@@ -65,9 +68,11 @@ export function WorkbookPivot(props: { actions: PivotActions; disabled: boolean 
     </label>;
 
   const create = () => run(async () => {
+    const expected = revision();
+    if (expected === undefined || fields().length === 0) return;
     await props.actions.create({ type: 'create_pivot', sheet: sheet(), range: range().trim(), pivot: {
       outputSheet: outputSheet(), rows: rows(), columns: columns(), values: values(), filter: filter(), aggregate: aggregate(),
-    } });
+    } }, expected);
     setSaved(true);
   });
 

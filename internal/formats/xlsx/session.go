@@ -416,7 +416,7 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 	}
 	formulaWorkbook := s.hasFormulas || introducesFormula(operations)
 	invalidateFormulas := formulaWorkbook && affectsFormulaResults(operations)
-	if invalidateFormulas {
+	if invalidateFormulas && !packageChange {
 		if err := requestNativeRecalculation(s.file); err != nil {
 			return Snapshot{}, err
 		}
@@ -433,12 +433,18 @@ func (s *Session) Apply(baseRevision uint64, actor string, operations []Operatio
 		}
 	}
 	if invalidateFormulas {
+		if packageChange {
+			nextContent, err = requestPackageRecalculation(nextContent, operations[0].Sheet)
+			if err != nil {
+				return Snapshot{}, err
+			}
+		}
 		var changed bool
 		nextContent, changed, err = clearFormulaCaches(nextContent)
 		if err != nil {
 			return Snapshot{}, err
 		}
-		if changed {
+		if changed || packageChange {
 			updated, err := excelize.OpenReader(bytes.NewReader(nextContent))
 			if err != nil {
 				return Snapshot{}, fmt.Errorf("reload candidate without formula caches: %w", err)
@@ -756,7 +762,7 @@ func introducesFormula(operations []Operation) bool {
 func affectsFormulaResults(operations []Operation) bool {
 	for _, operation := range operations {
 		switch operation.Type {
-		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet":
+		case "set_cell", "set_formula", "paste_range", "merge_cells", "unmerge_cells", "insert_rows", "delete_rows", "insert_columns", "delete_columns", "add_sheet", "rename_sheet", "delete_sheet", "create_pivot":
 			return true
 		}
 	}

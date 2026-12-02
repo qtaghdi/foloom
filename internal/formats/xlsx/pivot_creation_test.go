@@ -89,3 +89,48 @@ func TestNativePivotPreservesEmptyRowsWithCustomProperties(t *testing.T) {
 		t.Fatal("custom row metadata must be preserved by refusing this destination")
 	}
 }
+
+func TestNativePivotClearsFormulasDependingOnTheReport(t *testing.T) {
+	book := excelize.NewFile()
+	defer book.Close()
+	if _, err := book.NewSheet("Summary"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := book.NewSheet("Witness"); err != nil {
+		t.Fatal(err)
+	}
+	head, data := []any{"Team", "Region", "Units"}, []any{"A", "East", 12}
+	file := filepath.Join(t.TempDir(), "Cached report.xlsx")
+	for _, err := range []error{book.SetSheetRow("Sheet1", "A1", &head), book.SetSheetRow("Sheet1", "A2", &data),
+		book.SetCellInt("Witness", "A1", 0), book.SetCellFormula("Witness", "A1", "SUM(Summary!B3)"), book.SaveAs(file)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	session, err := Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if _, err := session.Apply(1, "human", []Operation{{Type: "create_pivot", Sheet: "Sheet1", Range: "A1:C2",
+		Pivot: &PivotSpec{OutputSheet: "Summary", Rows: 1, Columns: 2, Values: 3, Aggregate: "sum"}}}); err != nil {
+		t.Fatal(err)
+	}
+	witness, err := session.ReadRange("Witness", "A1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cell := witness.Rows[0][0]
+	if cell.FormulaValueStatus != "unavailable" || cell.Value != "" || cell.Formula != "SUM(Summary!B3)" {
+		t.Fatal("old report cache was not discarded", cell)
+	}
+	disk, _ := os.ReadFile(file)
+	parts, _, _, err := conditionalPackageParts(disk, "Summary")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workbook, err := readWorksheetForValidation(parts[pivotWorkbookPath])
+	if err != nil || !strings.Contains(string(workbook), `fullCalcOnLoad="1"`) || !strings.Contains(string(workbook), "pivotCaches") {
+		t.Fatal("recalculation flags or pivot cache relation not saved", err)
+	}
+}

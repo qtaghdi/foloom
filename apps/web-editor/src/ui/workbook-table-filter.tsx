@@ -6,8 +6,8 @@ import { ruleField, ruleProblem } from './workbook-rule-fields';
 
 export interface TableFilterActions {
   target(): { sheets: string[]; sheet: string; range: string };
-  read(sheet: string, range: string): Promise<WorkbookRange>;
-  write(operation: TableFilterOperation | TableManagementOperation): Promise<void>;
+  read(sheet: string, range: string): Promise<{ data: WorkbookRange; revision: number }>;
+  write(operation: TableFilterOperation | TableManagementOperation, revision: number): Promise<void>;
 }
 
 export function WorkbookTableFilter(props: { actions: TableFilterActions; disabled: boolean }) {
@@ -17,6 +17,7 @@ export function WorkbookTableFilter(props: { actions: TableFilterActions; disabl
   const [range, setRange] = createSignal('');
   const [tables, setTables] = createSignal<TableInfo[]>([]);
   const [tableName, setTableName] = createSignal('');
+  const [revision, setRevision] = createSignal<number>();
   const [tableData, setTableData] = createSignal<WorkbookRange>();
   const [column, setColumn] = createSignal(1);
   const [newRange, setNewRange] = createSignal('');
@@ -71,18 +72,19 @@ export function WorkbookTableFilter(props: { actions: TableFilterActions; disabl
     if (!table) return;
     setTableData(undefined);
     setTableName(name);
-    const read = await props.actions.read(sheet(), table.range);
+    const { data: read, revision: currentRevision } = await props.actions.read(sheet(), table.range);
     const current = read.tables?.find(candidate => candidate.name === name && candidate.filterable);
     if (!current) throw new Error(t('workbookTableFilterMissing'));
     setTables(existing => existing.map(candidate => candidate.name === name ? current : candidate));
     setColumn(current.filter?.column ?? 1);
     setChecked(current.filter?.values.map(value => value.toUpperCase()) ?? []);
     setTableData(read);
+    setRevision(currentRevision);
     setNewRange(current.range);
   };
 
   const load = () => run(async () => {
-    const found = (await props.actions.read(sheet(), range())).tables?.filter(table => table.filterable) ?? [];
+    const found = (await props.actions.read(sheet(), range())).data.tables?.filter(table => table.filterable) ?? [];
     setTables(found);
     if (found[0]) await selectTable(found[0].name);
     else {
@@ -93,28 +95,27 @@ export function WorkbookTableFilter(props: { actions: TableFilterActions; disabl
 
   const save = (clear: boolean) => run(async () => {
     const table = selectedTable();
-    if (!table) return;
+    const expected = revision();
+    if (!table || expected === undefined) return;
     const base = { sheet: sheet(), tableName: table.name };
     const values = choices().filter(value => checked().includes(value.toUpperCase()));
-    if (clear) await props.actions.write({ type: 'clear_table_filter', ...base });
-    else await props.actions.write({ type: 'set_table_filter', ...base, tableFilter: { column: column(), values } });
-    setTables(existing => existing.map(candidate => candidate.name === table.name ? {
-      ...candidate, filter: clear ? undefined : { column: column(), values },
-    } : candidate));
-    if (clear) setChecked([]);
+    if (clear) await props.actions.write({ type: 'clear_table_filter', ...base }, expected);
+    else await props.actions.write({ type: 'set_table_filter', ...base, tableFilter: { column: column(), values } }, expected);
+    await selectTable(table.name);
     setStatus(t(clear ? 'workbookTableFilterCleared' : 'workbookTableFilterSaved'));
   });
 
   const manage = (action: 'sort_table' | 'resize_table') => run(async () => {
     const table = selectedTable();
-    if (!table) return;
+    const expected = revision();
+    if (!table || expected === undefined) return;
     const base = { sheet: sheet(), tableName: table.name };
     const range = newRange().trim();
     if (action === 'resize_table') {
-      await props.actions.write({ type: action, ...base, range });
+      await props.actions.write({ type: action, ...base, range }, expected);
       setTables(existing => existing.map(candidate => candidate.name === table.name ? { ...candidate, range } : candidate));
     } else {
-      await props.actions.write({ type: action, ...base, tableSort: { column: column(), descending: descending() } });
+      await props.actions.write({ type: action, ...base, tableSort: { column: column(), descending: descending() } }, expected);
     }
     await selectTable(table.name);
     setStatus(t('workbookTableChanged'));

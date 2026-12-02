@@ -140,6 +140,10 @@ export class WorkbookController {
   }
 
   async readRules(sheet: string, range: string) {
+    return (await this.readRangeAtRevision(sheet, range)).data;
+  }
+
+  async readRangeAtRevision(sheet: string, range: string) {
     const snapshot = this.snapshot;
     if (!snapshot || this.exclusiveWritePending || this.pendingWrites || this.recoveryRequired) throw new Error(source('finishRuleWork'));
     const data = await this.client.readRange(sheet, range);
@@ -148,7 +152,7 @@ export class WorkbookController {
       this.snapshot?.id !== confirmed.id || this.revision !== confirmed.revision || confirmed.revision !== snapshot.revision) {
       throw new Error(source('ruleSnapshotChanged'));
     }
-    return data;
+    return { data, revision: confirmed.revision };
   }
 
   async readChartSources(sheet: string) {
