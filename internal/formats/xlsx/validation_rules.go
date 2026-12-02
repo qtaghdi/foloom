@@ -9,7 +9,6 @@ import (
 	"io"
 	"math"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -678,6 +677,9 @@ func (s *Session) activeValidationRules(sheet string, names validationNames) ([]
 			continue
 		}
 		rule := parseSupportedValidation(value.Type, value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		if value.Type == "date" {
+			rule = nativeLiteralDateValidation(value.Operator, value.Formula1, value.Formula2, value.AllowBlank)
+		}
 		if rule == nil {
 			continue
 		}
@@ -766,11 +768,11 @@ func (r ValidationRule) accepts(change CellChange) bool {
 	if change.Formula != "" {
 		return false
 	}
-	input := fmt.Sprint(change.Value)
-	if change.Value == nil || input == "" {
+	if change.Value == nil || change.Value == "" {
 		return r.AllowBlank
 	}
 	if r.Type == "list" {
+		input := fmt.Sprint(change.Value)
 		for _, option := range r.Options {
 			if strings.EqualFold(input, option) {
 				return true
@@ -778,8 +780,8 @@ func (r ValidationRule) accepts(change CellChange) bool {
 		}
 		return false
 	}
-	number, err := strconv.ParseFloat(input, 64)
-	if err != nil || math.IsNaN(number) || math.IsInf(number, 0) || r.Type == "whole" && math.Trunc(number) != number {
+	number, valid := validationNumberInput(change.Value)
+	if !valid || r.Type == "whole" && math.Trunc(number) != number {
 		return false
 	}
 	first := *r.Minimum

@@ -420,6 +420,9 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 				key := strings.ToLower(name)
 				names[key] = name
 				figureNumber := bookmarkedFigureNumber(&index, marker, p.document)
+				if figureNumber == nil {
+					figureNumber = writerFigureBookmarkNumber(marker, p.document)
+				}
 				figure := figureNumber != nil
 				tableNumber := bookmarkedTableNumber(&index, marker, p.document)
 				table := tableNumber != nil

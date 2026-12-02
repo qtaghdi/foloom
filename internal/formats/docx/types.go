@@ -278,9 +278,10 @@ type InlineStyle struct {
 	SizeHalfPoints *int    `json:"sizeHalfPoints,omitempty"`
 }
 type RunContent struct {
-	Style    *InlineStyle `json:"style,omitempty"`
-	SourceID string       `json:"sourceId"`
-	Text     string       `json:"text"`
+	UseParagraphDefaults bool         `json:"useParagraphDefaults,omitempty" jsonschema:"Use the destination paragraph style for this run without copying run properties from the source"`
+	Style                *InlineStyle `json:"style,omitempty"`
+	SourceID             string       `json:"sourceId"`
+	Text                 string       `json:"text"`
 }
 
 type StyleDefinition struct {

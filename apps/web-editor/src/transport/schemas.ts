@@ -27,6 +27,7 @@ export const workbookSnapshotSchema = z.object({
     rows: z.number().int().nonnegative(),
     columns: z.number().int().nonnegative(),
   })),
+  date1904: z.boolean().optional(),
   warnings: z.array(z.object({
     feature: z.string(),
     message: z.string(),

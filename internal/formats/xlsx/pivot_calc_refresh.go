@@ -17,8 +17,9 @@ import (
 )
 
 type calcAxisItem struct {
-	Index  int  `xml:"x,attr"`
-	Hidden bool `xml:"h,attr"`
+	Index  *int   `xml:"x,attr"`
+	Type   string `xml:"t,attr"`
+	Hidden bool   `xml:"h,attr"`
 }
 
 type calcAxisRow struct {
@@ -37,6 +38,8 @@ type calcReportLayout struct {
 		FirstRow   int    `xml:"firstDataRow,attr"`
 		FirstCol   int    `xml:"firstDataCol,attr"`
 		FirstLabel int    `xml:"firstHeaderRow,attr"`
+		PageRows   int    `xml:"rowPageCount,attr"`
+		PageCols   int    `xml:"colPageCount,attr"`
 	} `xml:"location"`
 	Fields []struct {
 		Axis     string         `xml:"axis,attr"`
@@ -44,10 +47,15 @@ type calcReportLayout struct {
 		Subtotal string         `xml:"defaultSubtotal,attr"`
 		Items    []calcAxisItem `xml:"items>item"`
 	} `xml:"pivotFields>pivotField"`
-	Rows       []nativePivotField `xml:"rowFields>field"`
-	RowItems   []calcAxisRow      `xml:"rowItems>i"`
-	Cols       []nativePivotField `xml:"colFields>field"`
-	ColItems   []calcAxisRow      `xml:"colItems>i"`
+	Rows     []nativePivotField `xml:"rowFields>field"`
+	RowItems []calcAxisRow      `xml:"rowItems>i"`
+	Cols     []nativePivotField `xml:"colFields>field"`
+	ColItems []calcAxisRow      `xml:"colItems>i"`
+	Pages    []struct {
+		Index     *int       `xml:"fld,attr"`
+		Hierarchy string     `xml:"hier,attr"`
+		Extra     []xml.Attr `xml:",any,attr"`
+	} `xml:"pageFields>pageField"`
 	DataFields []struct {
 		Name       string `xml:"name,attr"`
 		Index      int    `xml:"fld,attr"`
@@ -92,9 +100,9 @@ type calcCacheRecords struct {
 
 var calcPivotLayoutXML = map[string]string{
 	"":                     "pivotTableDefinition",
-	"pivotTableDefinition": "location pivotFields rowFields colFields rowItems colItems dataFields pivotTableStyleInfo",
+	"pivotTableDefinition": "location pivotFields rowFields colFields rowItems colItems pageFields dataFields pivotTableStyleInfo",
 	"pivotFields":          "pivotField", "pivotField": "items", "items": "item",
-	"rowFields": "field", "colFields": "field", "rowItems": "i", "colItems": "i", "i": "x", "dataFields": "dataField",
+	"rowFields": "field", "colFields": "field", "rowItems": "i", "colItems": "i", "i": "x", "dataFields": "dataField", "pageFields": "pageField",
 }
 
 var calcPivotCacheXML = map[string]string{
@@ -106,7 +114,7 @@ var calcPivotRecordsXML = map[string]string{
 	"": "pivotCacheRecords", "pivotCacheRecords": "r", "r": "x",
 }
 
-// The imported path handles an unfiltered Calc report with one field per role.
+// The imported path handles a Calc report with one field per role.
 // The report definition, axis item maps, and styles stay in place.
 func (s *Session) refreshCalcPivotValues(content []byte, output string, existing ownedPivot) ([]byte, error) {
 	problem := fmt.Errorf("the imported pivot is outside the supported fixed-range refresh layout")
@@ -126,12 +134,17 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 	rowField, columnField, valueField := layout.Rows[0].Index, layout.Cols[0].Index, layout.DataFields[0].Index
 	op := Operation{Type: "create_pivot", Sheet: cache.Source.Sheet.Sheet, Range: cache.Source.Sheet.Range,
 		Pivot: &PivotSpec{OutputSheet: output, Rows: rowField + 1, Columns: columnField + 1, Values: valueField + 1, Aggregate: layout.DataFields[0].Aggregate}}
+	pageField, validPage := calcPivotPageField(layout)
+	if !validPage {
+		return nil, problem
+	}
+	op.Pivot.Filter = pageField + 1
 	if !s.hasSheet(op.Sheet) || s.validatePivot(op) != nil {
 		return nil, problem
 	}
 	col, row, width, height, _ := parseRange(op.Range)
 	if width != len(cache.Fields) || width != len(layout.Fields) || height != cache.Count+1 ||
-		!calcPivotFieldsAgree(layout, rowField, columnField, valueField) {
+		!calcPivotFieldsAgree(layout, rowField, columnField, valueField, pageField) {
 		return nil, problem
 	}
 	parts, _, _, err := conditionalPackageParts(content, output)
@@ -169,7 +182,19 @@ func (s *Session) refreshCalcPivotValues(content []byte, output string, existing
 	return s.refreshCalcPivotSum(content, parts, existing, op, layout, cache, recordsPath, recordsData, indexes)
 }
 
-func calcPivotFieldsAgree(layout calcReportLayout, rowField, columnField, valueField int) bool {
+func calcPivotPageField(layout calcReportLayout) (int, bool) {
+	if len(layout.Pages) == 0 {
+		return -1, layout.Location.PageRows == 0 && layout.Location.PageCols == 0
+	}
+	if len(layout.Pages) != 1 || layout.Pages[0].Index == nil || *layout.Pages[0].Index < 0 ||
+		layout.Pages[0].Hierarchy != "-1" || len(layout.Pages[0].Extra) != 0 ||
+		layout.Location.PageRows != 1 || layout.Location.PageCols != 1 {
+		return -1, false
+	}
+	return *layout.Pages[0].Index, true
+}
+
+func calcPivotFieldsAgree(layout calcReportLayout, rowField, columnField, valueField, pageField int) bool {
 	for index, field := range layout.Fields {
 		switch index {
 		case rowField:
@@ -182,6 +207,10 @@ func calcPivotFieldsAgree(layout calcReportLayout, rowField, columnField, valueF
 			}
 		case valueField:
 			if field.Axis != "" || !field.Data {
+				return false
+			}
+		case pageField:
+			if field.Axis != "axisPage" || field.Subtotal != "" && field.Subtotal != "0" || field.Data || len(field.Items) == 0 {
 				return false
 			}
 		default:
@@ -216,9 +245,9 @@ func (s *Session) calcPivotValueIndexes(sheet string, col, row int, spec *PivotS
 			value, readErr := s.file.GetCellValue(sheet, address, excelize.Options{RawCellValue: true})
 			saved, valid := parseCalcCountItem(cached.XMLName.Local, cached.Value)
 			current, currentValid := calcCountWorksheetItem(kind, value)
-			isAxis := j == spec.Rows-1 || j == spec.Columns-1
+			isLabel := j == spec.Rows-1 || j == spec.Columns-1 || j == spec.Filter-1
 			if cached.XMLName.Space != spreadsheetNamespace || err != nil || readErr != nil || !valid || !currentValid ||
-				current != saved || isAxis && saved.kind != "s" {
+				current != saved || isLabel && saved.kind != "s" {
 				return nil, problem
 			}
 		}
@@ -228,11 +257,20 @@ func (s *Session) calcPivotValueIndexes(sheet string, col, row int, spec *PivotS
 
 func (s *Session) calcPivotReportChanges(op Operation, layout calcReportLayout, cache calcCacheDefinition, oldValues []float64) (map[string]calcNumberChange, error) {
 	problem := fmt.Errorf("the imported pivot headers or report layout changed")
-	oldDraft, err := s.readPivotValues(op, oldValues)
+	firstRow, selectedPage := 0, ""
+	if op.Pivot.Filter != 0 {
+		var valid bool
+		selectedPage, valid = s.calcPivotPageSelection(op, layout, cache)
+		if !valid {
+			return nil, problem
+		}
+		firstRow = 2
+	}
+	oldDraft, err := s.readPivotValues(op, oldValues, selectedPage)
 	if err != nil {
 		return nil, err
 	}
-	newDraft, err := s.readPivot(op)
+	newDraft, err := s.readPivotValues(op, nil, selectedPage)
 	if err != nil {
 		return nil, err
 	}
@@ -242,10 +280,49 @@ func (s *Session) calcPivotReportChanges(op Operation, layout calcReportLayout, 
 		}
 	}
 	_, reportRange, _ := strings.Cut(oldDraft.options.PivotTableRange, "!")
-	if reportRange != layout.Location.Ref || !calcAxesAgree(layout, cache, oldDraft, op.Pivot) {
+	if reportRange != layout.Location.Ref || !calcAxesAgree(layout, cache, oldDraft.report[firstRow:], op.Pivot, selectedPage != "") {
 		return nil, problem
 	}
-	return s.calcReportChanges(op.Pivot.OutputSheet, layout, oldDraft, newDraft)
+	return s.calcReportChanges(op.Pivot.OutputSheet, layout, oldDraft, newDraft, firstRow)
+}
+
+func (s *Session) calcPivotPageSelection(op Operation, layout calcReportLayout, cache calcCacheDefinition) (string, bool) {
+	pageField := op.Pivot.Filter - 1
+	items := cache.Fields[pageField].Shared.Items
+	members := layout.Fields[pageField].Items
+	if len(members) == len(items)+1 {
+		last := members[len(members)-1]
+		if last.Type != "default" || last.Index != nil || last.Hidden {
+			return "", false
+		}
+		members = members[:len(items)]
+	}
+	if len(items) != len(members) {
+		return "", false
+	}
+	seen := make(map[int]bool, len(items))
+	visible, selected := 0, ""
+	for _, item := range members {
+		if item.Type != "" && item.Type != "data" || item.Index == nil || *item.Index < 0 || *item.Index >= len(items) || seen[*item.Index] ||
+			items[*item.Index].XMLName != (xml.Name{Space: spreadsheetNamespace, Local: "s"}) {
+			return "", false
+		}
+		seen[*item.Index] = true
+		if !item.Hidden {
+			visible++
+			selected = items[*item.Index].Value
+		}
+	}
+	raw := excelize.Options{RawCellValue: true}
+	title, titleErr := s.file.GetCellValue(op.Pivot.OutputSheet, "A1", raw)
+	selection, selectionErr := s.file.GetCellValue(op.Pivot.OutputSheet, "B1", raw)
+	if titleErr != nil || selectionErr != nil || title != cache.Fields[pageField].Name {
+		return "", false
+	}
+	if visible == len(members) && selection == "- all -" {
+		return "", true
+	}
+	return selected, visible == 1 && selected != "" && selected == selection
 }
 
 func independentPivotWorksheets(parts map[string]*zip.File, source, output, outputPath string) error {
@@ -350,22 +427,30 @@ func calcKnownTree(data []byte, allowed map[string]string) bool {
 	}
 }
 
-func calcAxesAgree(layout calcReportLayout, cache calcCacheDefinition, draft pivotDraft, spec *PivotSpec) bool {
-	rowLabels := make([]any, 0, len(draft.report)-3)
-	for _, row := range draft.report[2 : len(draft.report)-1] {
+func calcAxesAgree(layout calcReportLayout, cache calcCacheDefinition, report [][]any, spec *PivotSpec, pageSelected bool) bool {
+	rowLabels := make([]any, 0, len(report)-3)
+	for _, row := range report[2 : len(report)-1] {
 		rowLabels = append(rowLabels, row[0])
 	}
-	colLabels := draft.report[1][1 : len(draft.report[1])-1]
+	colLabels := report[1][1 : len(report[1])-1]
 	for _, axis := range []struct {
 		index  int
 		items  []calcAxisRow
 		labels []any
 	}{{spec.Rows - 1, layout.RowItems, rowLabels}, {spec.Columns - 1, layout.ColItems, colLabels}} {
 		items, fields := cache.Fields[axis.index].Shared.Items, layout.Fields[axis.index].Items
-		if len(fields) != len(items) || len(items) != len(axis.labels) || len(axis.items) != len(axis.labels)+1 {
+		if len(fields) != len(items) || (!pageSelected && len(items) != len(axis.labels)) || len(axis.items) != len(axis.labels)+1 {
 			return false
 		}
 		seen := make(map[int]bool, len(items))
+		for _, field := range fields {
+			if field.Hidden || field.Type != "" && field.Type != "data" || field.Index == nil ||
+				*field.Index < 0 || *field.Index >= len(items) || seen[*field.Index] {
+				return false
+			}
+			seen[*field.Index] = true
+		}
+		clear(seen)
 		for j, entry := range axis.items {
 			if j == len(axis.labels) {
 				if entry.Type != "grand" {
@@ -380,11 +465,8 @@ func calcAxesAgree(layout calcReportLayout, cache calcCacheDefinition, draft piv
 			if index < 0 || index >= len(fields) {
 				return false
 			}
-			if fields[index].Hidden {
-				return false
-			}
-			index = fields[index].Index
-			if index < 0 || index >= len(items) || seen[index] || items[index].Value != axis.labels[j] {
+			index = *fields[index].Index
+			if seen[index] || items[index].XMLName.Local != "s" || items[index].Value != axis.labels[j] {
 				return false
 			}
 			seen[index] = true
@@ -395,12 +477,12 @@ func calcAxesAgree(layout calcReportLayout, cache calcCacheDefinition, draft piv
 
 type calcNumberChange struct{ old, updated *float64 }
 
-func (s *Session) calcReportChanges(sheet string, layout calcReportLayout, oldDraft, newDraft pivotDraft) (map[string]calcNumberChange, error) {
+func (s *Session) calcReportChanges(sheet string, layout calcReportLayout, oldDraft, newDraft pivotDraft, firstRow int) (map[string]calcNumberChange, error) {
 	changes := map[string]calcNumberChange{}
 	raw := excelize.Options{RawCellValue: true}
-	for i, row := range oldDraft.report {
+	for i, row := range oldDraft.report[firstRow:] {
 		for j, old := range row {
-			address, _ := excelize.CoordinatesToCellName(j+1, i+1)
+			address, _ := excelize.CoordinatesToCellName(j+1, firstRow+i+1)
 			problem := fmt.Errorf("the imported pivot report no longer matches its cached values at %s", address)
 			switch value := old.(type) {
 			case string:
@@ -415,7 +497,7 @@ func (s *Session) calcReportChanges(sheet string, layout calcReportLayout, oldDr
 						return nil, problem
 					}
 				}
-				if (i == 1 && j == len(row)-1) || (i == len(oldDraft.report)-1 && j == 0) {
+				if (i == 1 && j == len(row)-1) || (i == len(oldDraft.report)-1-firstRow && j == 0) {
 					target = "Total Result"
 				}
 				got, err := s.file.GetCellValue(sheet, address, raw)
@@ -436,7 +518,7 @@ func (s *Session) calcReportChanges(sheet string, layout calcReportLayout, oldDr
 						return nil, problem
 					}
 				}
-				next := newDraft.report[i][j]
+				next := newDraft.report[firstRow+i][j]
 				if number, ok := next.(float64); ok {
 					newNumber = &number
 				} else if next != nil {

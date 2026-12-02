@@ -1,5 +1,5 @@
 import type { ICellData, IWorkbookData } from '@univerjs/core';
-import { BooleanNumber, LocaleType } from '@univerjs/core';
+import { BooleanNumber, DateSystem, LocaleType } from '@univerjs/core';
 
 import type { CellInput, WorkbookRange, WorkbookSnapshot } from '../../contracts';
 import { parseCellAddress } from '../a1';
@@ -60,6 +60,7 @@ export function toUniverWorkbook(
     id: snapshot.id,
     name: snapshot.name,
     appVersion: '1.0.2',
+    dateSystem: snapshot.date1904 ? DateSystem.Date1904 : DateSystem.Date1900,
     locale: LocaleType.EN_US,
     sheetOrder,
     sheets,

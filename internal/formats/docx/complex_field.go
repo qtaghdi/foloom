@@ -1,6 +1,10 @@
 package docx
 
-import "strings"
+import (
+	"bytes"
+	"slices"
+	"strings"
+)
 
 type complexFieldResult struct {
 	run, text   *node
@@ -99,4 +103,24 @@ func localComplexFieldResult(paragraph *node, data []byte) *complexFieldResult {
 		return nil
 	}
 	return &complexFieldResult{run: run, text: result, codes: codes, runs: paragraph.children[begin : end+1], instruction: instruction.String()}
+}
+
+// The existing field validator identifies the exact group. Only separately
+// stored plain neighboring text can be edited, without structural operations.
+func hasSeparateReferenceText(p *node, field *complexFieldResult, data []byte) bool {
+	if !p.parent.is("body") || p.has("sectPr") || bytes.Contains(data[p.start:p.end], []byte("<!--")) {
+		return false
+	}
+	foundText := false
+	for _, run := range p.children {
+		if run == p.child("pPr") || slices.Contains(field.runs, run) {
+			continue
+		}
+		text := singleFieldRun(run, "t")
+		if text == nil || !plainTextAttributes(text) {
+			return false
+		}
+		foundText = true
+	}
+	return foundText
 }

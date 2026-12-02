@@ -24,6 +24,7 @@ type MathFraction struct {
 }
 
 type ObjectInfo struct {
+	RevisionReadOnly        string                `json:"revisionReadOnlyReason,omitempty"`
 	MoveDisplayMathUp       bool                  `json:"moveDisplayMathUp,omitempty"`
 	MoveDisplayMathDown     bool                  `json:"moveDisplayMathDown,omitempty"`
 	SmartArtFrame           *SmartArtFrame        `json:"smartArtFrame,omitempty"`

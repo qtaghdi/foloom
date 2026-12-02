@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -160,6 +161,7 @@ func escapeText(s string) string {
 
 type target struct {
 	mathDeleteEditable         bool
+	chartWidthLimit            int
 	bodyControlInsertable      bool
 	pictureOffsetLimit         *int
 	pictureVerticalOffsetLimit *int
@@ -261,8 +263,22 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 	pictureRangesChecked, pictureRangesValid := false, false
 	var mathRanges map[*node]bool
 	var mathRangesChecked, mathRangesValid bool
-	var paragraph func(*node, bool, bool, string) Paragraph
-	paragraph = func(p *node, allowed, allowCellCaption bool, kind string) Paragraph {
+	var figureBookmarks *bookmarkIndex
+	var referenceRanges map[*node]bool
+	var referenceRangesChecked, referenceRangesValid bool
+	var chartRanges map[*node]bool
+	var chartRangesChecked, chartRangesValid bool
+	var reviewRanges map[*node]bool
+	var reviewRangesChecked, reviewRangesValid bool
+	canReviewStoredText := func(p *node) bool {
+		if !reviewRangesChecked {
+			reviewRanges, reviewRangesValid = contentControlRanges(body)
+			reviewRangesChecked = true
+		}
+		return reviewRangesValid && !reviewRanges[p]
+	}
+	var paragraph func(*node, bool, bool, string, int) Paragraph
+	paragraph = func(p *node, allowed, allowCellCaption bool, kind string, chartWidthLimit int) Paragraph {
 		allowed = allowed && !protected[p]
 		if strings.TrimSpace(p.text.String()) != "" {
 			allowed = false
@@ -340,9 +356,24 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				return out
 			}
 		}
-		var complexField *complexFieldResult
-		if allowed {
-			complexField = findComplexFieldResult(p, root.source)
+		var complexField, figureField *complexFieldResult
+		if allowed && p.has("fldChar") {
+			if field, bookmark, _ := writerFigureCaption(p, root.source); field != nil {
+				if bookmark == nil {
+					figureField = field
+				} else {
+					if figureBookmarks == nil {
+						index := readBookmarks(root)
+						figureBookmarks = &index
+					}
+					if figureBookmarks.safeStart(bookmark) {
+						figureField = field
+					}
+				}
+			}
+			if figureField == nil {
+				complexField = findComplexFieldResult(p, root.source)
+			}
 		}
 		complexDate := findComplexDateCache(complexField, root.source)
 		var referenceKind, referenceName string
@@ -351,6 +382,19 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			kind, name, linked := bookmarkFieldInstruction(complexField.instruction)
 			if name != "" {
 				referenceKind, referenceName, referenceLinked = kind, name, linked
+			}
+		}
+		hiddenField := figureField
+		editableReferenceText := false
+		if referenceName != "" {
+			hiddenField = complexField
+			if hasSeparateReferenceText(p, complexField, root.source) {
+				if !referenceRangesChecked {
+					referenceRanges, referenceRangesValid = bodyRangeBlocksExcept(body, nil)
+					referenceRangesValid = referenceRangesValid && !body.has("permStart") && !body.has("permEnd")
+					referenceRangesChecked = true
+				}
+				editableReferenceText = referenceRangesValid && !referenceRanges[p]
 			}
 		}
 		// Fields and tracked changes can span runs. Fail closed for the paragraph.
@@ -394,6 +438,10 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			if r.is("pPr") {
 				continue
 			}
+			if hiddenField != nil && r != hiddenField.run && slices.Contains(hiddenField.runs, r) {
+				id() // Reserve the existing ordinal for subsequent projected targets.
+				continue
+			}
 			if !r.is("r") {
 				if r.is("bookmarkStart") || r.is("bookmarkEnd") || r.is("commentRangeStart") || r.is("commentRangeEnd") {
 					continue
@@ -416,14 +464,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if run.Object != nil && run.Object.Editable && targets[run.ID].kind != "math_object" {
 					run.Object.Editable = false
 				}
-				if r.is("ins") || r.is("del") {
-					if change := reviewTextRevision(r, root.source); change != nil {
-						run.Object = change
-						change.Editable = reviewable
-						if reviewable {
-							targets[run.ID] = target{node: r, paragraph: p, kind: "tracked_text"}
-						}
+				if r.is("ins") || r.is("del") || r.is("moveFrom") || r.is("moveTo") {
+					change := reviewTextRevision(r, root.source)
+					if change == nil {
+						change = protectedTextRevision(r)
+					} else if reviewable && canReviewStoredText(p) {
+						change.Editable = true
+						targets[run.ID] = target{node: r, paragraph: p, kind: "tracked_text"}
+					} else {
+						change.RevisionReadOnly = "protected_context"
 					}
+					run.Object = change
 				}
 				if r.is("sdt") && reviewable && p.parent == body && !p.has("ins") && !p.has("del") &&
 					!p.has("fldSimple") && !p.has("fldChar") && !p.has("moveFrom") && !p.has("moveTo") {
@@ -483,7 +534,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					plain = false
 				}
 			}
-			editable := allowed && !protected[r] && plain
+			editable := (allowed || editableReferenceText && r != complexField.run) && !protected[r] && plain
 			for _, text := range texts {
 				editable = editable && len(text.children) == 0
 				if len(texts) != 1 || r.has("br") || r.has("tab") {
@@ -532,9 +583,12 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
 					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "smartart_text"}
 				}
-				if run.Object != nil && run.Object.Kind == "chart" && allowed && !protected[r] && p.parent == body &&
+				if run.Object != nil && run.Object.Kind == "chart" && allowed && !protected[r] &&
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) {
-					targets[run.ID] = target{node: r, run: r, paragraph: p, kind: "chart"}
+					chart := target{node: r, run: r, paragraph: p, kind: "chart", chartWidthLimit: chartWidthLimit}
+					if p.parent == body || chartInSupportedCell(chart, root.source, styles, &out) {
+						targets[run.ID] = chart
+					}
 				}
 				if run.Object != nil && run.Object.Rectangle != nil && allowed && !protected[r] && p.parent == body &&
 					countChild(r, "drawing") == 1 && (len(r.children) == 1 || len(r.children) == 2 && r.child("rPr") != nil) &&
@@ -757,7 +811,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		paginatedTOC := linkedPaginatedTOC(child)
 		switch {
 		case child.is("p"):
-			p := paragraph(child, true, false, "replace_run_text")
+			p := paragraph(child, true, false, "replace_run_text", 0)
 			if !protected[child] && p.StructureEditable && canEditBlockControl(child) {
 				target := targets[p.ID]
 				target.bodyControlInsertable = true
@@ -768,7 +822,8 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			bodyParagraphs[child] = &p
 		case child.is("tbl"):
 			block := Block{ID: id(), Type: "table", Rows: []Row{}}
-			_, block.TableEditable = simpleTable(child)
+			grid, simple := simpleTable(child)
+			block.TableEditable = simple
 			block.PrependParagraph = leadingBodyTable(child)
 			if block.TableEditable {
 				block.TableFigureOrderProtected = tableHasFigureCaptions(child)
@@ -814,6 +869,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 			cellCaptions := allowed && captionGrid && captionRangesValid && !captionRange[child] && !child.has("tblpPr")
 			nativeCaptionMoves := allowed && captionMoves.allowsNativeTable(child)
+			var chartWidths []int
+			if allowed && simple && !protected[child] && child.has("drawing") {
+				if !chartRangesChecked {
+					chartRanges, chartRangesValid = bodyRangeBlocks(body)
+					chartRangesValid = chartRangesValid && !body.has("permStart") && !body.has("permEnd")
+					chartRangesChecked = true
+				}
+				if chartRangesValid && !chartRanges[child] {
+					chartWidths = chartTableColumnWidths(child, grid)
+				}
+			}
 			for _, row := range child.children {
 				if !row.is("tr") {
 					continue
@@ -827,9 +893,13 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 						continue
 					}
 					c := Cell{ID: id(), Paragraphs: []Paragraph{}}
+					chartWidthLimit := 0
+					if variableHeight && len(chartWidths) > len(r.Cells) {
+						chartWidthLimit = chartWidths[len(r.Cells)]
+					}
 					for _, p := range cell.children {
 						if p.is("p") {
-							c.Paragraphs = append(c.Paragraphs, paragraph(p, allowed, allowCellCaption, "replace_cell_text"))
+							c.Paragraphs = append(c.Paragraphs, paragraph(p, allowed, allowCellCaption, "replace_cell_text", chartWidthLimit))
 						} else if !p.is("tcPr") {
 							unsupported = true
 						}

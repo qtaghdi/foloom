@@ -20,7 +20,7 @@ func TestWordBookmarkReferenceWithPartitionedCodeAndMergeFormat(t *testing.T) {
 	before := fileBytes(t, filename)
 	ctx := context.Background()
 	initial := mustSnapshot(t, s)
-	run := initial.Blocks[1].Paragraph.Runs[6]
+	run := initial.Blocks[1].Paragraph.Runs[0]
 	if run.Link == nil || !run.Link.PlainReference || !run.Link.RefreshNeeded || !run.Italic {
 		t.Fatalf("plain native reference was not projected: %#v", run)
 	}
@@ -35,13 +35,13 @@ func TestWordBookmarkReferenceWithPartitionedCodeAndMergeFormat(t *testing.T) {
 		return v
 	}
 	refreshed := apply(initial, run.ID, ReferenceEdit{Action: "refresh_bookmark_ref"})
-	if got := refreshed.Blocks[1].Paragraph.Runs[6]; got.Text != "New display" || got.Link.RefreshNeeded ||
+	if got := refreshed.Blocks[1].Paragraph.Runs[0]; got.Text != "New display" || got.Link.RefreshNeeded ||
 		!bytes.Contains(s.pkg.document, []byte(parts)) {
 		t.Fatal("refresh changed the instruction or failed to update the cache")
 	}
 	renamed := apply(refreshed, refreshed.Bookmarks[0].ParagraphID, ReferenceEdit{Action: "rename_bookmark", Bookmark: "_Ref249586", NewBookmark: "OtherName"})
 	want := begin + code("  RE") + code("F  OtherName") + code(`  \* `) + code(" MERGEFORMAT ") + separate
-	if run := renamed.Blocks[1].Paragraph.Runs[6]; run.Link == nil || run.Link.Bookmark != "OtherName" ||
+	if run := renamed.Blocks[1].Paragraph.Runs[0]; run.Link == nil || run.Link.Bookmark != "OtherName" ||
 		!bytes.Contains(s.pkg.document, []byte(want)) {
 		t.Fatal("rename failed to replace just the operand across code runs")
 	}

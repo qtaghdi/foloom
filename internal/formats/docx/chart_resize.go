@@ -7,8 +7,9 @@ import (
 )
 
 type ChartFrame struct {
-	WidthEMU  int `json:"widthEmu"`
-	HeightEMU int `json:"heightEmu"`
+	WidthEMU    int `json:"widthEmu"`
+	HeightEMU   int `json:"heightEmu"`
+	MaxWidthEMU int `json:"maxWidthEmu,omitempty"`
 }
 
 func inlineChartFrame(run *node, data []byte) (*ChartFrame, *node) {
@@ -59,7 +60,11 @@ func (p *documentPackage) resizeInlineChart(t target, counts map[string]int, wid
 	}
 	title, _, _ := p.chartTitle(relationship)
 	frame, extent := inlineChartFrame(t.run, p.document)
-	if title == nil || frame == nil || width < 9525 || width > maxImageExtent || width == frame.WidthEMU {
+	limit := maxImageExtent
+	if t.chartWidthLimit > 0 {
+		limit = t.chartWidthLimit
+	}
+	if title == nil || frame == nil || width < 9525 || width > limit || width == frame.WidthEMU {
 		return replacement{}, fmt.Errorf("invalid or unsupported DOCX chart resize")
 	}
 	height := int(int64(width) * int64(frame.HeightEMU) / int64(frame.WidthEMU))

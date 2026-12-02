@@ -125,3 +125,68 @@ func TestDOCXTrackedRunPersistsAsNativeInsertAndDelete(t *testing.T) {
 		t.Fatal("undo did not restore original package bytes")
 	}
 }
+
+func TestDOCXShowsReadOnlyNativeTrackedContentAndKeepsItsPackage(t *testing.T) {
+	const complex = `<w:del w:id="1" w:author="Writer" w:date="2026-11-20T09:00:00Z"><w:r><w:delText>Before</w:delText><w:tab/><w:delText>After</w:delText></w:r><w:ins w:id="9"><w:r><w:t>Nested insert</w:t></w:r></w:ins></w:del>`
+	const moveStart = `<w:moveFromRangeStart w:id="4" w:name="moved" w:author="Office"/><w:moveFrom w:id="2" w:author="Office" xmlns:u="` + revisionDateUTCNamespace + `" u:dateUtc="2026-11-20T10:20:30Z"><w:r><w:delText>Moved text</w:delText></w:r></w:moveFrom><w:moveFromRangeEnd w:id="4"/>`
+	const moveEnd = `<w:moveToRangeStart w:id="5" w:name="moved" w:author="Office"/><w:moveTo w:id="3" w:author="Office" w:date="2026-11-20T23:20:00+09:00"><w:r><w:t>Moved text</w:t></w:r></w:moveTo><w:moveToRangeEnd w:id="5"/>`
+	const rangeText = `<w:ins w:id="6" w:author="Office"><w:r><w:t>Within bookmark</w:t></w:r></w:ins>`
+	const cellText = `<w:ins w:id="7" w:author="Writer"><w:r><w:t>Cell insert</w:t></w:r></w:ins>`
+	const unprotected = `<w:ins w:id="8" w:author="Writer"><w:r><w:t>Unrelated insert</w:t></w:r></w:ins>`
+	s, filename := withDocument(t, bodyXML("<w:p>"+complex+"</w:p><w:p>"+moveStart+"</w:p><w:p>"+moveEnd+"</w:p>"+
+		`<w:p><w:bookmarkStart w:id="100" w:name="kept"/><w:r><w:t>Start</w:t></w:r></w:p><w:p>`+rangeText+
+		`</w:p><w:p><w:r><w:t>End</w:t></w:r><w:bookmarkEnd w:id="100"/></w:p>`+
+		"<w:tbl><w:tr><w:tc><w:p>"+cellText+"</w:p></w:tc></w:tr></w:tbl><w:p>"+unprotected+"</w:p>"))
+	ctx := context.Background()
+	before := fileBytes(t, filename)
+	view := mustSnapshot(t, s)
+	if !view.TrackedChanges {
+		t.Fatal("native review is missing")
+	}
+	for _, tc := range []struct {
+		paragraph                *Paragraph
+		kind, reason, text, date string
+	}{
+		{view.Blocks[0].Paragraph, "tracked_delete", "unsupported_structure", "Before\tAfter", "2026-11-20T09:00:00Z"},
+		{view.Blocks[1].Paragraph, "tracked_move_from", "linked_move", "Moved text", "2026-11-20T10:20:30Z"},
+		{view.Blocks[2].Paragraph, "tracked_move_to", "linked_move", "Moved text", "2026-11-20T14:20:00Z"},
+		{view.Blocks[4].Paragraph, "tracked_insert", "protected_context", "Within bookmark", ""},
+		{&view.Blocks[6].Rows[0].Cells[0].Paragraphs[0], "tracked_insert", "protected_context", "Cell insert", ""},
+	} {
+		var protectedRun Run
+		for _, run := range tc.paragraph.Runs {
+			if run.Object != nil && run.Object.Kind == tc.kind {
+				protectedRun = run
+			}
+		}
+		object := protectedRun.Object
+		if object == nil || object.Editable || object.RevisionReadOnly != tc.reason ||
+			object.Text != tc.text || object.Date != tc.date || object.Author == "" {
+			t.Fatalf("incorrect protected change projection for %q: %+v", tc.text, object)
+		}
+		for _, kind := range []string{"accept_revision", "reject_revision"} {
+			_, err := s.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision,
+				Operations: []Operation{{Type: kind, TargetID: protectedRun.ID}}}, "ai")
+			if err == nil || !bytes.Equal(before, fileBytes(t, filename)) {
+				t.Fatalf("protected native revision was modified: %v", err)
+			}
+		}
+	}
+	allowed := view.Blocks[7].Paragraph.Runs[0]
+	if !allowed.Object.Editable || allowed.Object.RevisionReadOnly != "" {
+		t.Fatalf("unrelated simple revision was protected: %+v", allowed)
+	}
+	if _, err := s.Apply(ctx, ApplyInput{SessionID: view.ID, BaseRevision: view.Revision,
+		Operations: []Operation{{Type: "accept_revision", TargetID: allowed.ID}}}, "human"); err != nil {
+		t.Fatal(err)
+	}
+	for _, markup := range []string{complex, moveStart, moveEnd, rangeText, cellText} {
+		if !bytes.Contains(s.pkg.document, []byte(markup)) {
+			t.Fatal("review changed a protected revision payload")
+		}
+	}
+	historyRestore(t, s, "undo")
+	if !bytes.Equal(before, fileBytes(t, filename)) {
+		t.Fatal("undo failed to restore exact native source")
+	}
+}

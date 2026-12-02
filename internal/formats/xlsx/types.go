@@ -216,6 +216,7 @@ type Snapshot struct {
 	Name            string            `json:"name"`
 	Sheets          []string          `json:"sheets"`
 	SheetDimensions []SheetDimensions `json:"sheetDimensions"`
+	Date1904        bool              `json:"date1904,omitempty"`
 	Warnings        []FeatureWarning  `json:"warnings,omitempty"`
 	CanUndo         bool              `json:"canUndo"`
 	CanRedo         bool              `json:"canRedo"`
