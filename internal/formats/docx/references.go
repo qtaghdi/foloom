@@ -11,6 +11,11 @@ import (
 )
 
 var bookmarkName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,39}$`)
+var importedReferenceBookmark = regexp.MustCompile(`(?i)^_Ref[0-9]{1,36}$`)
+
+func validBookmarkTarget(name string) bool {
+	return bookmarkName.MatchString(name) || importedReferenceBookmark.MatchString(name)
+}
 
 type ReferenceEdit struct {
 	FigureID    string `json:"figureId,omitempty" jsonschema:"Current inline picture run ID for insert_figure_ref"`
@@ -32,6 +37,7 @@ type BookmarkInfo struct {
 }
 
 type LinkInfo struct {
+	PlainReference   bool   `json:"plainReference,omitempty"`
 	RefreshNeeded    bool   `json:"refreshNeeded,omitempty"`
 	BookmarkEditable bool   `json:"bookmarkEditable,omitempty"`
 	PageReference    bool   `json:"pageReference,omitempty"`
@@ -74,7 +80,7 @@ func readBookmarks(root *node) bookmarkIndex {
 func (index bookmarkIndex) safeStart(n *node) bool {
 	id, name := attribute(n, wordNS, "id"), attribute(n, wordNS, "name")
 	start, end := index.starts[id], index.ends[id]
-	return id != "" && bookmarkName.MatchString(name) && index.names[strings.ToLower(name)] == 1 && len(start) == 1 && len(end) == 1 && n.start < end[0].start
+	return id != "" && validBookmarkTarget(name) && index.names[strings.ToLower(name)] == 1 && len(start) == 1 && len(end) == 1 && n.start < end[0].start
 }
 
 func safeLink(raw string) bool {
@@ -254,7 +260,7 @@ func (p *documentPackage) referenceEdits(data []byte, t target, edit ReferenceEd
 			}
 			property = ` r:id="` + id + `"`
 		} else {
-			if !bookmarkName.MatchString(edit.Bookmark) || !bookmarks.hasTarget(edit.Bookmark) {
+			if !validBookmarkTarget(edit.Bookmark) || !bookmarks.hasTarget(edit.Bookmark) {
 				return nil, fmt.Errorf("DOCX link destination does not exist")
 			}
 			property = ` dwb:anchor="` + edit.Bookmark + `"`
@@ -430,15 +436,15 @@ func (p *documentPackage) projectReferences(root *node, blocks []Block, targets 
 				kind := t.bookmarkReferenceKind
 				key := strings.ToLower(t.text)
 				if kind == "PAGEREF" && names[key] != "" {
-					run.Link = &LinkInfo{Bookmark: names[key], Field: true, PageReference: true}
+					run.Link = &LinkInfo{Bookmark: names[key], Field: true, PlainReference: t.plainBookmarkReference, PageReference: true}
 				} else if kind == "number" && names[key] != "" {
 					if number := numberTexts[key]; number != "" {
 						run.Text = number
 					}
-					run.Link = &LinkInfo{Bookmark: names[key], Field: true}
+					run.Link = &LinkInfo{Bookmark: names[key], Field: true, PlainReference: t.plainBookmarkReference}
 				} else if kind == "REF" && referenceTexts[key] != "" {
 					text := referenceTexts[key]
-					run.Link = &LinkInfo{Bookmark: names[key], Field: true, RefreshNeeded: t.refreshableBookmarkRef && run.Text != text}
+					run.Link = &LinkInfo{Bookmark: names[key], Field: true, PlainReference: t.plainBookmarkReference, RefreshNeeded: t.refreshableBookmarkRef && run.Text != text}
 					run.Text = text
 				}
 				continue

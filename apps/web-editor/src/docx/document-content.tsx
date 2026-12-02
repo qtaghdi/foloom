@@ -143,6 +143,12 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
             const current=link();
             return 'pageReference' in current && current.pageReference && run.text==='?';
           };
+          const current = link();
+          if ('plainReference' in current && current.plainReference) {
+            return <span data-docx-text contentEditable={false} class="whitespace-pre-wrap" style={runStyle(run)}>
+              {pendingPageReference() ? '쪽 번호 업데이트 필요' : run.text}
+            </span>;
+          }
           return <a data-docx-text contentEditable={false} class="whitespace-pre-wrap text-blue-800 underline focus-visible:outline-2 focus-visible:outline-teal-700"
             href={link().url??`#${link().bookmark}`} target={link().url?'_blank':undefined}
             rel={link().url?'noopener noreferrer':undefined}

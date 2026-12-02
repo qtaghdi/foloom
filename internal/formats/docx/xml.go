@@ -171,6 +171,8 @@ type target struct {
 	splitNoteParagraph      bool
 	splitSectionParagraph   bool
 	splitLayoutParagraph    bool
+	leadingSplitPageBreak   bool
+	inheritedSplitPageBreak bool
 	picturePlacement        string
 	tableCaptionInsertable  bool
 	refreshableBookmarkRef  bool
@@ -183,6 +185,7 @@ type target struct {
 	complexDate             *complexDateCache
 	bookmarkResult          *node
 	bookmarkReferenceKind   string
+	plainBookmarkReference  bool
 	moveUp, moveDown        *node
 	paragraph, run          *node
 	node                    *node
@@ -298,6 +301,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			applyParagraph(chain[i].child("pPr"))
 			styleRun(&baseRun, chain[i].child("rPr"))
 		}
+		inheritedPageBreakBefore := out.PageBreakBefore
 		applyParagraph(props)
 		if listID >= 0 {
 			out.List = &ParagraphList{ID: listID}
@@ -315,10 +319,11 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		complexDate := findComplexDateCache(complexField, root.source)
 		var referenceKind, referenceName string
+		var referenceLinked bool
 		if complexField != nil {
-			kind, name := bookmarkFieldInstruction(complexField.instruction)
-			if kind == "REF" || kind == "PAGEREF" {
-				referenceKind, referenceName = kind, name
+			kind, name, linked := bookmarkFieldInstruction(complexField.instruction)
+			if name != "" {
+				referenceKind, referenceName, referenceLinked = kind, name, linked
 			}
 		}
 		// Fields and tracked changes can span runs. Fail closed for the paragraph.
@@ -400,8 +405,19 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				if r.is("hyperlink") {
 					targets[run.ID] = target{node: r, paragraph: p, kind: "hyperlink", linkAnchorEditable: allowed && p.parent == body &&
 						attribute(r, officeRelNS, "id") == "" && strings.TrimSpace(run.Text) != "" && allowPlainHyperlink(r, plainHyperlinkRun)}
-				} else if fieldKind, name := bookmarkFieldTarget(r); name != "" {
-					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: name, bookmarkReferenceKind: fieldKind,
+				} else if fieldKind, name, linked := bookmarkFieldTarget(r); name != "" {
+					if !linked {
+						base := baseRun
+						base.ID, base.Text = run.ID, run.Text
+						run = base
+						properties := r.children[0].child("rPr")
+						characterStyles := styles.chain(properties.child("rStyle").attr("val"), "character")
+						for i := len(characterStyles) - 1; i >= 0; i-- {
+							styleRun(&run, characterStyles[i].child("rPr"))
+						}
+						directRun(&run, properties)
+					}
+					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: name, bookmarkReferenceKind: fieldKind, plainBookmarkReference: !linked,
 						refreshableBookmarkRef: fieldKind == "REF" && !protected[p] && canRefreshBookmarkReference(r, root.source)}
 				} else if run.Object != nil && run.Object.Kind == "date_field" && !protected[p] && dateFieldCache(r, root.source) != nil {
 					run.Object.Editable = true
@@ -459,7 +475,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 				}
 				if referenceName != "" && complexField.run == r {
 					targets[run.ID] = target{node: r, paragraph: p, kind: "bookmark_ref", text: referenceName,
-						bookmarkReferenceKind: referenceKind, bookmarkResult: complexField.text, refreshableBookmarkRef: referenceKind == "REF"}
+						bookmarkReferenceKind: referenceKind, plainBookmarkReference: !referenceLinked, bookmarkResult: complexField.text, refreshableBookmarkRef: referenceKind == "REF"}
 				}
 				if run.Object != nil && run.Object.ImportedShape != nil && run.Object.ImportedShape.Anchor != nil &&
 					allowed && !protected[r] && p.parent == body {
@@ -569,7 +585,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 								if xLimit != nil && yLimit != nil && y != nil && importedX <= *xLimit && *y <= *yLimit {
 									picture.picturePlacement = "floating_offset"
 									picture.importedPictureOffset = imported
-									picture.pictureOffsetLimit = xLimit
+									picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = xLimit, yLimit
 								}
 							} else {
 								picture.pictureOffsetLimit, picture.pictureVerticalOffsetLimit = xLimit, yLimit
@@ -607,12 +623,16 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		out.AlignmentRevision = paragraphAlignmentRevisionPreview(p, root.source, reviewable)
 		out.AlignmentTrackable = reviewable && out.StructureEditable && plainParagraphAlignment(props)
+		var layoutSplitRun *node
 		if out.AlignmentRevision != nil && out.AlignmentRevision.Editable {
 			targets[out.ID] = target{node: props.child("pPrChange"), paragraph: p, kind: "tracked_alignment"}
 		} else if out.StructureEditable {
 			targets[out.ID] = target{node: p, paragraph: p, text: textContent(p), kind: "replace_paragraphs", alignmentTrackable: out.AlignmentTrackable}
 		} else if allowed && p.parent == body && (out.PageBreakBefore || props.child("pageBreakBefore") != nil) {
 			targets[out.ID] = target{node: p, paragraph: p, text: textContent(p), kind: "update_boundary"}
+			if out.PageBreakBefore && !out.PageBreakAfter && !out.ColumnBreakAfter && out.List == nil {
+				layoutSplitRun = layoutStartingSplitRun(p, root.source)
+			}
 		} else if allowed && p.parent == body && props.child("sectPr") != nil {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_section_boundary"}
 			if splitRun := sectionEndingSplitRun(p, root.source); splitRun != nil {
@@ -626,13 +646,17 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 			}
 		} else if allowed && p.parent == body && (out.PageBreakAfter || out.ColumnBreakAfter) {
 			targets[out.ID] = target{node: p, paragraph: p, kind: "update_trailing_boundary"}
-			if splitRun := layoutEndingSplitRun(p, trailingBreak, root.source); splitRun != nil && out.List == nil {
-				for index := range out.Runs {
-					run := &out.Runs[index]
-					if t := targets[run.ID]; t.run == splitRun && t.kind == "replace_run_text" {
-						run.SplitLayoutParagraph, t.splitLayoutParagraph = true, true
-						targets[run.ID] = t
-					}
+			if out.List == nil {
+				layoutSplitRun = layoutEndingSplitRun(p, trailingBreak, root.source)
+			}
+		}
+		if layoutSplitRun != nil {
+			for index := range out.Runs {
+				run := &out.Runs[index]
+				if t := targets[run.ID]; t.run == layoutSplitRun && t.kind == "replace_run_text" {
+					run.SplitLayoutParagraph, t.splitLayoutParagraph = true, true
+					t.leadingSplitPageBreak, t.inheritedSplitPageBreak = out.PageBreakBefore, inheritedPageBreakBefore
+					targets[run.ID] = t
 				}
 			}
 		}

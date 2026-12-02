@@ -678,7 +678,11 @@ func (s *Session) prepareOperations(input ApplyInput, actor string) ([]byte, err
 			case "split_section_paragraph":
 				edit, err = splitSectionEndingParagraph(s.pkg.document, targets[op.TargetID], op, usedParagraphIDs(root))
 			case "split_layout_paragraph":
-				edit, err = splitLayoutEndingParagraph(s.pkg.document, targets[op.TargetID], op, usedParagraphIDs(root))
+				_, styledTargets, _, inspectErr := inspectDocument(root, s.id, s.revision, s.pkg.styles)
+				if inspectErr != nil {
+					return nil, inspectErr
+				}
+				edit, err = splitLayoutParagraph(s.pkg.document, styledTargets[op.TargetID], op, usedParagraphIDs(root))
 			}
 			if err != nil {
 				return nil, err

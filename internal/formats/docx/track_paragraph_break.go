@@ -44,7 +44,7 @@ func trackParagraphBreak(data []byte, t target, op Operation, ids paragraphIDs, 
 		return replacement{}, fmt.Errorf("protected DOCX tracked paragraph split")
 	}
 	marker := formatRevisionMarkup("ins", "", author, date, revisionIDs, nextID)
-	return splitParagraphText(data, t, op, ids, trackedParagraphMarkProperties(data, t.paragraph, marker))
+	return splitParagraphText(data, t, op, ids, paragraphSplitProperties{left: trackedParagraphMarkProperties(data, t.paragraph, marker)})
 }
 
 func trackParagraphMerge(data []byte, t target, op Operation, author, date string, revisionIDs map[int64]bool, nextID *int64) (replacement, error) {

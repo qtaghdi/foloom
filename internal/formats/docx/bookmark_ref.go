@@ -26,41 +26,54 @@ func bookmarkedPlainText(index *bookmarkIndex, start *node) string {
 	return text
 }
 
-func bookmarkFieldTarget(field *node) (kind, bookmark string) {
+func bookmarkFieldTarget(field *node) (kind, bookmark string, linked bool) {
 	if !field.is("fldSimple") || len(field.children) != 1 || strings.TrimSpace(field.text.String()) != "" {
-		return "", ""
+		return "", "", false
 	}
 	for _, attr := range field.attrs {
 		if !isNamespaceAttribute(attr) && (attr.Name.Space != wordNS || attr.Name.Local != "instr" && attr.Name.Local != "dirty") {
-			return "", ""
+			return "", "", false
 		}
 	}
 	nodes, _ := plainTextRunNodes(field.children)
 	if len(nodes) != 1 {
-		return "", ""
+		return "", "", false
 	}
 	return bookmarkFieldInstruction(field.attr("instr"))
 }
 
-func bookmarkFieldInstruction(raw string) (kind, bookmark string) {
+func bookmarkFieldInstruction(raw string) (kind, bookmark string, linked bool) {
 	instruction := strings.Fields(raw)
-	if len(instruction) < 3 || !bookmarkName.MatchString(instruction[1]) {
-		return "", ""
+	if len(instruction) < 2 || !validBookmarkTarget(instruction[1]) {
+		return "", "", false
 	}
 	kind = strings.ToUpper(instruction[0])
-	if kind == "REF" && len(instruction) == 4 &&
-		((strings.EqualFold(instruction[2], `\n`) && strings.EqualFold(instruction[3], `\h`)) ||
-			(strings.EqualFold(instruction[2], `\h`) && strings.EqualFold(instruction[3], `\n`))) {
-		kind = "number"
-	} else if len(instruction) != 3 || (kind != "REF" && kind != "PAGEREF") ||
-		!strings.EqualFold(instruction[2], `\h`) {
-		return "", ""
+	if kind != "REF" && kind != "PAGEREF" {
+		return "", "", false
 	}
-	return kind, instruction[1]
+	number, merge := false, false
+	for index := 2; index < len(instruction); index++ {
+		switch {
+		case !linked && strings.EqualFold(instruction[index], `\h`):
+			linked = true
+		case !number && kind == "REF" && strings.EqualFold(instruction[index], `\n`):
+			number = true
+		case !merge && instruction[index] == `\*` && index+1 < len(instruction) &&
+			strings.EqualFold(instruction[index+1], "MERGEFORMAT"):
+			merge = true
+			index++
+		default:
+			return "", "", false
+		}
+	}
+	if number {
+		kind = "number"
+	}
+	return kind, instruction[1], linked
 }
 
 func bookmarkFieldXML(index *bookmarkIndex, name, action, number string) (string, error) {
-	if !bookmarkName.MatchString(name) || index.names[strings.ToLower(name)] != 1 {
+	if !validBookmarkTarget(name) || index.names[strings.ToLower(name)] != 1 {
 		return "", fmt.Errorf("invalid or ambiguous DOCX bookmark")
 	}
 	for _, starts := range index.starts {
@@ -158,16 +171,7 @@ func refreshBookmarkReference(data []byte, t target, bookmarks *bookmarkIndex) (
 
 func patchComplexBookmarkField(data []byte, field *complexFieldResult, deleting bool, newName, display string) ([]replacement, error) {
 	if !deleting {
-		raw := field.instruction
-		if string(data[field.code.inner:field.code.endStart]) != raw {
-			return nil, fmt.Errorf("protected DOCX bookmark field code")
-		}
-		code := strings.TrimLeftFunc(raw, unicode.IsSpace)
-		commandEnd := strings.IndexFunc(code, unicode.IsSpace)
-		operand := strings.TrimLeftFunc(code[commandEnd:], unicode.IsSpace)
-		name := strings.Fields(operand)[0]
-		start := field.code.inner + len(raw) - len(operand)
-		return []replacement{{start: start, end: start + len(name), data: []byte(newName)}}, nil
+		return renameComplexBookmarkOperand(data, field, newName)
 	}
 	edits := make([]replacement, 0, len(field.runs))
 	for _, run := range field.runs {
@@ -190,6 +194,43 @@ func patchComplexBookmarkField(data []byte, field *complexFieldResult, deleting 
 			return nil, err
 		}
 		edits = append(edits, updated)
+	}
+	return edits, nil
+}
+
+// Replace only the bookmark token, even if Word split the token between
+// instruction runs. Other text, spacing, switches, and run wrappers stay raw.
+func renameComplexBookmarkOperand(data []byte, field *complexFieldResult, newName string) ([]replacement, error) {
+	raw := field.instruction
+	first := strings.TrimLeftFunc(raw, unicode.IsSpace)
+	commandEnd := strings.IndexFunc(first, unicode.IsSpace)
+	if commandEnd < 0 {
+		return nil, fmt.Errorf("missing DOCX bookmark field operand")
+	}
+	operand := strings.TrimLeftFunc(first[commandEnd:], unicode.IsSpace)
+	words := strings.Fields(operand)
+	if len(words) == 0 {
+		return nil, fmt.Errorf("missing DOCX bookmark field operand")
+	}
+	begin := len(raw) - len(operand)
+	end := begin + len(words[0])
+	var edits []replacement
+	offset := 0
+	for _, code := range field.codes {
+		value := code.text.String()
+		if string(data[code.inner:code.endStart]) != value {
+			return nil, fmt.Errorf("protected DOCX bookmark field code")
+		}
+		left := max(begin, offset)
+		right := min(end, offset+len(value))
+		if left < right {
+			var span []byte
+			if left == begin {
+				span = []byte(newName)
+			}
+			edits = append(edits, replacement{start: code.inner + left - offset, end: code.inner + right - offset, data: span})
+		}
+		offset += len(value)
 	}
 	return edits, nil
 }

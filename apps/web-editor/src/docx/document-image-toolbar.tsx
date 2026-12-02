@@ -152,34 +152,33 @@ export function DocumentImageToolbar(props: {
                 const horizontalOffsetEmu=Math.round(value*12700);
                 const limit=picture.picture?.offsetLimitEmu;
                 const verticalInput=event.currentTarget.elements.namedItem('verticalOffset') as HTMLInputElement|null;
-                const imported=picture.picture?.importedAnchor;
                 const verticalValue=verticalInput?.valueAsNumber??0;
                 const verticalOffsetEmu=Math.round(verticalValue*12700);
                 if(!Number.isFinite(value)||value<0||limit===undefined||horizontalOffsetEmu>limit||
                   !Number.isFinite(verticalValue)||verticalValue<0||verticalOffsetEmu>(picture.picture?.verticalOffsetLimitEmu??0)||
                   horizontalOffsetEmu===picture.picture?.horizontalOffsetEmu&&
-                    (imported||verticalOffsetEmu===(picture.picture?.verticalOffsetEmu??0)))return;
+                    (!verticalInput||verticalOffsetEmu===(picture.picture?.verticalOffsetEmu??0)))return;
                 const accepted=props.onApply({type:'update_image',targetId:picture.id,
-                  image:{action:'set_placement',placement:'floating_offset',horizontalOffsetEmu,verticalOffsetEmu:verticalOffsetEmu||undefined}});
+                  image:{action:'set_placement',placement:'floating_offset',horizontalOffsetEmu,verticalOffsetEmu:verticalInput ? verticalOffsetEmu : undefined}});
                 setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
               }}>
                 <label class="flex min-w-0 flex-col gap-1">단 왼쪽에서 거리 (pt)
                   <input name="offset" type="number" min="0" step="any" required disabled={disabled()}
-                    max={Math.floor((picture.picture?.offsetLimitEmu??0)/127)/100}
-                    value={((picture.picture?.horizontalOffsetEmu??0)/12700).toFixed(2)}
+                    max={(picture.picture?.offsetLimitEmu??0)/12700}
+                    value={(picture.picture?.horizontalOffsetEmu??0)/12700}
                     class="min-h-11 w-24 rounded border border-slate-300 px-2"/>
                 </label>
                 <Show when={picture.picture?.verticalOffsetLimitEmu!==undefined}>
                   <label class="flex min-w-0 flex-col gap-1">문단 아래로 거리 (pt)
                     <input name="verticalOffset" type="number" min="0" step="any" required disabled={disabled()}
-                      max={Math.floor((picture.picture?.verticalOffsetLimitEmu??0)/127)/100}
-                      value={((picture.picture?.verticalOffsetEmu??0)/12700).toFixed(2)}
+                      max={(picture.picture?.verticalOffsetLimitEmu??0)/12700}
+                      value={(picture.picture?.verticalOffsetEmu??0)/12700}
                       class="min-h-11 w-24 rounded border border-slate-300 px-2"/>
                   </label>
                 </Show>
                 <button type="submit" class={buttonClass} disabled={disabled()}>그림 위치 적용</button>
                 <Show when={picture.picture?.importedAnchor}>
-                  <span class="basis-full text-slate-600">가져온 그림의 가로 위치를 바꿀 수 있습니다. 문단 기준 세로 위치는 {((picture.picture?.verticalOffsetEmu??0)/12700).toFixed(2)}pt입니다.</span>
+                  <span class="basis-full text-slate-600">가져온 그림의 위아래 감싸기와 원래 배치 속성을 유지합니다.</span>
                 </Show>
               </form>
             </Show>

@@ -100,6 +100,22 @@ export function continuousInput(root: () => HTMLElement, callbacks: InputCallbac
       if (event.inputType === 'insertText' || event.inputType === 'insertReplacementText') {
         const text = event.data ?? '';
         if (validateRunText(text)) { event.preventDefault(); callbacks.notice('invalid'); return; }
+        if (event.inputType === 'insertText' && text) {
+          // Chromium can normalize a collapsed target range into a neighboring
+          // text run when the visible caret is inside an empty formatted run.
+          const caret = selection();
+          if (caret && caret.anchor.runId === caret.focus.runId && caret.anchor.offset === 0 && caret.focus.offset === 0) {
+            const empty = runs().find(({run}) => run.id === caret.focus.runId && run.editable && !run.text);
+            if (empty) {
+              event.preventDefault();
+              callbacks.edit({type:empty.type,targetId:empty.run.id,expectedText:'',text},caret);
+              const end = {runId:empty.run.id,offset:text.length};
+              callbacks.refresh({anchor:end,focus:end});
+              callbacks.notice('');
+              return;
+            }
+          }
+        }
         if (range.anchor.runId === range.focus.runId) {
           // Empty spans may have a BR placeholder rather than a text node.
           // Normalize that position before letting the browser insert text.
