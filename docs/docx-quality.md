@@ -85,14 +85,19 @@ Hierarchy는 부모·자식 관계를 확인하고 빈 말단 항목은 생략�
 Chrome 1440px·390px와 MCP에서 원본과 LibreOfficeDev Writer 26.8.0.0.alpha0
 재저장본의 관계·순서가 일치했습니다. Writer가 만든 두 PDF에도 도형 문구가
 표시됐습니다. MCP에서 인접 문단을 저장했을 때 `word/document.xml`만
-바뀌었고 실행 취소는 원본 바이트까지 복원했습니다. SmartArt 작성·항목 추가·삭제와
-Word 수정·저장·재열기는 [#299](https://github.com/qtaghdi/foloom/issues/299)에 남아 있습니다.
+바뀌었고 실행 취소는 원본 바이트까지 복원했습니다.
 기존 Basic Process 문구의 변경은 논리 데이터와 표시용 drawing part만
 바꿨습니다. Word 생성 원본과 Writer 재저장본을 Chrome 1440px·390px와
 MCP에서 편집하고, Writer PDF와 DOCX 재저장본에서 새 문구를 확인했습니다.
 Writer PDF는 기존 도형 너비에 맞춰 긴 문구를 여러 줄로 배치했습니다.
 오래된 값이나 두 part의 기존 문구가 다를 때 요청을 거절했고 실행 취소하면
 원본 바이트가 복원됐습니다.
+같은 Basic Process의 마지막 단계를 추가하거나 삭제한 결과도
+Chrome 1440px·390px와 MCP에서 검증했습니다. 논리·표시 노드와 화살표 수,
+고유 ID와 연결, 배치 폭, 원본 복구를 비교했습니다. 두 SmartArt part만 바뀌었고,
+Writer 26.8 PDF는 변경된 단계와 화살표를 표시했습니다. Writer가 재저장한 네
+사본에서 다음 구조 편집도 허용됐습니다. 새 SmartArt 작성과 Word에서 하는
+직접 편집·저장은 [#299](https://github.com/qtaghdi/foloom/issues/299)에 남아 있습니다.
 [Basic Process 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/basic_process.docx), [Hierarchy 시험 파일](https://github.com/tonybaloney/word-smartart-skill/blob/b867e4b65d1f55961a69aa0955072fbaa8edc22c/templates/hierarchy.docx).
 
 ## 기능별 지원표
@@ -110,7 +115,7 @@ Writer PDF는 기존 도형 너비에 맞춰 긴 문구를 여러 줄로 배치�
 | 용지·구역·머리글·인쇄 | 용지·여백·구역 경계, 지원 머리글·바닥글, 홀짝·첫 페이지, 일부 쪽 번호 설정과 인쇄를 제공합니다. | Chrome과 LibreOffice PDF에서 단일 단 연속 구역의 같은 쪽 이어쓰기, 다음 단의 쪽 넘김과 뒤따르는 홀짝 빈 쪽을 비교했습니다. 여러 단·복합 설정과 Word 자동 조판은 계속 추적합니다. [#90](https://github.com/qtaghdi/foloom/issues/90), [#93](https://github.com/qtaghdi/foloom/issues/93), [#233](https://github.com/qtaghdi/foloom/pull/233) |
 | 링크·북마크·각주·필드 | 지원 링크·북마크·각주·미주, 일부 상호 참조, 날짜, 제목 목차와 그림·표 목록을 작성하거나 갱신합니다. 기존 내부 링크의 대상을 바꾸고, 번호가 붙은 표 캡션을 작성하거나 지원하는 텍스트 상호 참조의 저장값을 갱신할 수 있습니다. | LibreOffice에서 날짜·목차·번호 목록 및 각주·미주를 재저장했습니다. Writer 목차의 평문 또는 북마크 링크가 있는 항목 제목을 갱신했고, 기존 필드 명령, 쪽 번호 캐시와 목차 컨트롤 보존을 비교했습니다. 복합 참조의 구조 편집과 Word 페이지 번호 재계산은 추적 중입니다. [#95](https://github.com/qtaghdi/foloom/issues/95), [#217](https://github.com/qtaghdi/foloom/pull/217), [#228](https://github.com/qtaghdi/foloom/pull/228), [#236](https://github.com/qtaghdi/foloom/pull/236), [#244](https://github.com/qtaghdi/foloom/pull/244), [#250](https://github.com/qtaghdi/foloom/pull/250), [#253](https://github.com/qtaghdi/foloom/pull/253) |
 | 주석·변경 추적 | 지원 주석과 답글·해결, 텍스트·굵게·기울임·밑줄·취소선·문단 정렬의 변경 기록과 수락·거절을 제공합니다. | 지원하는 Word 변경 기록의 마크업과 원래 서식 복원을 비교했습니다. 복합 변경과 외부 편집기 간 위치 보존은 추적 중입니다. [#96](https://github.com/qtaghdi/foloom/issues/96), [#197](https://github.com/qtaghdi/foloom/pull/197), [#202](https://github.com/qtaghdi/foloom/pull/202), [#231](https://github.com/qtaghdi/foloom/pull/231) |
-| 수식·도형·텍스트 상자·차트·SmartArt·OLE | 단순 수식·사각형과 일부 텍스트 상자·평문 콘텐츠 컨트롤을 편집합니다. 지원 평문 컨트롤을 제거할 때 내용과 서식을 유지합니다. 지원 날짜 컨트롤의 저장 날짜와 화면 표시를 함께 변경합니다. 너비·높이를 지정한 기본 인라인 선을 삽입합니다. 독립 데이터가 있는 원형·세로 막대·선 차트를 만듭니다. 지원 차트의 제목과 크기, 단일·복수 계열의 수치를 변경하고 전용 인라인 차트 문단의 이동과 지원 인라인 배치 삭제를 지원합니다. SmartArt 내부 문구의 형제 순서와 상하 관계를 표시하고, 확인된 Basic Process의 기존 문구를 편집합니다. | LibreOffice에서 일부 개체를 재저장했습니다. 지원하는 막대·꺾은선 차트에서 내장 XLSX의 숫자 셀과 캐시를 함께 수정하고 나머지 패키지의 보존과 실행 취소를 비교합니다. 링크와 지원 밖의 내장 통합 문서, 복합 배치, SmartArt 신규 작성과 구조 편집, OLE 편집은 추적 중입니다. [#97](https://github.com/qtaghdi/foloom/issues/97), [#207](https://github.com/qtaghdi/foloom/pull/207), [#215](https://github.com/qtaghdi/foloom/pull/215), [#239](https://github.com/qtaghdi/foloom/pull/239), [#245](https://github.com/qtaghdi/foloom/pull/245) |
+| 수식·도형·텍스트 상자·차트·SmartArt·OLE | 단순 수식·사각형과 일부 텍스트 상자·평문 콘텐츠 컨트롤을 편집합니다. 지원 평문 컨트롤을 제거할 때 내용과 서식을 유지합니다. 지원 날짜 컨트롤의 저장 날짜와 화면 표시를 함께 변경합니다. 너비·높이를 지정한 기본 인라인 선을 삽입합니다. 독립 데이터가 있는 원형·세로 막대·선 차트를 만듭니다. 지원 차트의 제목과 크기, 단일·복수 계열의 수치를 변경하고 전용 인라인 차트 문단의 이동과 지원 인라인 배치 삭제를 지원합니다. SmartArt 내부 문구의 형제 순서와 상하 관계를 표시하고, 확인된 Basic Process의 기존 문구를 편집하고 끝 단계 추가·삭제를 지원합니다. | LibreOffice에서 일부 개체를 재저장했습니다. 지원하는 막대·꺾은선 차트에서 내장 XLSX의 숫자 셀과 캐시를 함께 수정하고 나머지 패키지의 보존과 실행 취소를 비교합니다. 링크와 지원 밖의 내장 통합 문서, 복합 배치, SmartArt 신규 작성과 다른 구조 편집, OLE 편집은 추적 중입니다. [#97](https://github.com/qtaghdi/foloom/issues/97), [#207](https://github.com/qtaghdi/foloom/pull/207), [#215](https://github.com/qtaghdi/foloom/pull/215), [#239](https://github.com/qtaghdi/foloom/pull/239), [#245](https://github.com/qtaghdi/foloom/pull/245) |
 | 이력·복구·탐색 | 확정 이력과 초안 이력, 내보내기, 복구와 검색·개요를 제공합니다. 원격 복원 작업을 활동에서 확인할 수 있습니다. | Chrome에서 서버 재시작, 확정 복구, 선택과 원격 화면 및 검색 위치를 확인했습니다. 실제 Word 및 보조 입력 검증은 개별 이슈에서 추적합니다. [#86](https://github.com/qtaghdi/foloom/issues/86), [#88](https://github.com/qtaghdi/foloom/issues/88), [#94](https://github.com/qtaghdi/foloom/issues/94), [#98](https://github.com/qtaghdi/foloom/issues/98), [#223](https://github.com/qtaghdi/foloom/pull/223) |
 
 일반 인라인 텍스트 상자는 크기, 이동·삭제, 원본과 이력을 각각 검사합니다.

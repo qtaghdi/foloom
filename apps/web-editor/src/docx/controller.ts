@@ -12,14 +12,14 @@ import { StructureDraft } from './structure-draft';
 import { compareParagraphs, type DocumentChangePreview } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
-import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
+import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ProtectedParagraphMerge, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
 
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
 const commentOperations = new Set(['add_comment', 'reply_comment', 'resolve_comment', 'reopen_comment']);
 const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_run_format', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
 
-type StandaloneOperation = RepeatSectionInsertOperation | RepeatSectionOperation| EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|CompoundListRestartOperation|DefaultTabStopOperation;
+type StandaloneOperation = RepeatSectionInsertOperation | RepeatSectionOperation| EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|ProtectedParagraphMerge|CompoundListRestartOperation|DefaultTabStopOperation;
 type DraftCheckpoint = { lists:Array<[string,ListDefinition]>; standalone?:StandaloneOperation; image?:ImageOperation; boundary?: BoundaryOperation; headerParity?: boolean; sections:Array<[string,SectionFormat]>; styles: Array<[string,StyleDefinition]>; structure: string; drafts: Array<[string, TextOperation]>; selection?: TextSelection };
 export interface DocumentView {
   recovery?(status: RecoveryStatus): void;
@@ -257,6 +257,12 @@ export class DocumentController {
       this.standaloneDraft?.type === 'split_section_paragraph' || this.standaloneDraft?.type === 'split_layout_paragraph' ||
       this.standaloneDraft?.type === 'track_paragraph_break';
   }
+  pendingProtectedParagraphEdit(): boolean {
+    return this.pendingParagraphSplit() || this.standaloneDraft?.type === 'merge_section_paragraph';
+  }
+  mergeProtectedSectionParagraph(run:Run): boolean {
+    return Boolean(run.mergeSectionParagraph) && this.editStandalone({type:'merge_section_paragraph',targetId:run.id,expectedText:run.text,text:''});
+  }
   splitProtectedParagraph(run:Run, offset:number): boolean {
     if (run.splitSectionParagraph) return this.stageParagraphSplit('split_section_paragraph',run,offset);
     if (run.splitLayoutParagraph) return this.stageParagraphSplit('split_layout_paragraph',run,offset);
@@ -483,6 +489,10 @@ export class DocumentController {
       const draft = this.standaloneDraft;
       const splitId = this.pendingParagraphSplit() && draft && 'targetId' in draft ? draft.targetId : undefined;
       const splitIndex = splitId ? snapshot.blocks.findIndex(block=>block.type==='paragraph'&&block.paragraph.runs.some(run=>run.id===splitId)) : -1;
+      const mergeIndex = draft?.type==='merge_section_paragraph'
+        ? snapshot.blocks.findIndex(block=>block.type==='paragraph' && block.paragraph.runs.some(run=>run.id===draft.targetId)) : -1;
+      const previousParagraph = mergeIndex>0 ? snapshot.blocks[mergeIndex-1] : undefined;
+      const mergeRunCount = previousParagraph?.type==='paragraph' ? previousParagraph.paragraph.runs.length : 0;
       if (hasChanges) {
         if (this.recovery) {
           await this.recovery.flush();
@@ -502,8 +512,11 @@ export class DocumentController {
         const newRun=right?.type==='paragraph' ? right.paragraph.runs[0] : this.standaloneDraft?.type==='update_table' &&
           this.standaloneDraft.table.action==='insert_body_paragraph_before' && first?.type==='paragraph'
           ? first.paragraph.runs[0] : undefined;
+        const merged = mergeIndex>0 ? snapshot.blocks[mergeIndex-1] : undefined;
+        const join = merged?.type==='paragraph' ? merged.paragraph.runs[mergeRunCount-1] : undefined;
         this.resetDraft(snapshot);
-        this.view.render(snapshot,newRun?{runId:newRun.id,start:0,end:0}:undefined);
+        this.view.render(snapshot,join?{runId:join.id,start:join.text.length,end:join.text.length}:
+          newRun?{runId:newRun.id,start:0,end:0}:undefined);
       }
       this.view.status('저장됨', 'committed');
       this.connect(snapshot);

@@ -46,7 +46,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 선 및 부동 도형 | Chrome의 기본 선 크기 변경·삭제 및 정확한 실행 취소, Writer PDF·DOCX에서 대상과 비교 선을 대조합니다. 브라우저·MCP에서 지원 부동 도형의 위치만 이동하고, Writer가 재저장한 대체 선의 읽기 전용 표시와 쓰기 거절을 확인합니다. | [DOCX 편집](docx-editing.md) |
 | DOCX 가져온 도형 그룹 | 읽기 전용 하위 개체 순서·좌표 틀·문구·감싸기, 브라우저와 MCP에서 그룹 변경 거절 및 주변 편집 시 DrawingML·테마·VML 원본 유지, Writer 재저장 차이 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 조판 PDF | 브라우저·CLI에서 저장된 리비전, 혼합 용지와 실제 쪽 수·머리글·쪽 번호, 기존 출력 경로 보호, 실행 가능한 필드 거절 | [DOCX 편집](docx-editing.md) |
-| DOCX 구역·본문 분리 | 명시적 단 나눔의 실제 배치, 혼합 run·구역 끝 문단 분리와 sectPr 유지, 끝 쪽·단 나눔은 오른쪽에 두고 앞 쪽 나눔은 왼쪽에 두는 분리, 스타일 나눔의 중복 방지, 커서 복원, 번호 재시작과 홀짝 빈 쪽, Writer PDF와 재저장 및 실행 취소 | [DOCX 편집](docx-editing.md) |
+| DOCX 구역·본문 분리 | 명시적 단 나눔의 실제 배치, 혼합 run·구역 끝 문단 분리·병합과 sectPr 유지, 끝 쪽·단 나눔은 오른쪽에 두고 앞 쪽 나눔은 왼쪽에 두는 분리, 스타일 나눔의 중복 방지, 커서 복원, 번호 재시작과 홀짝 빈 쪽, Writer PDF와 재저장 및 실행 취소 | [DOCX 편집](docx-editing.md) |
 | DOCX 연속·다음 단 구역 | 용지 설정이 같은 단일 단의 같은 쪽 이어쓰기, 다음 물리적 쪽과 뒤따르는 홀짝 빈 쪽, 구역 변경·재열기·실행 취소 및 Writer PDF | [DOCX 편집](docx-editing.md) |
 | DOCX 날짜 필드 | 세 가지 숫자 형식, UTC 날짜 갱신, 지원하지 않는 코드의 저장 거절, Writer 재저장 뒤 필드와 표시 비교, 지원 복합 필드의 명령·서식 보존 | [DOCX 편집](docx-editing.md) |
 | DOCX Writer의 부동 그림 | Writer에서 재저장한 위아래 감싸기 그림의 가로·세로 위치 변경, 감싸기·그림 파일·관계 유지, Chrome 재열기·실행 취소, MCP 범위 밖 요청 거절, Writer PDF에서 그림과 뒤 문단의 좌표 비교 | [DOCX 품질 검증](docx-quality.md) |
@@ -57,7 +57,7 @@ FOLOOM_TEST_LIBREOFFICE=1 make verify web-test docx-compatibility-test compatibi
 | DOCX 콘텐츠 컨트롤 | 날짜 표시 형식과 날짜·드롭다운의 삭제 잠금 및 값 잠금을 구분하고, 내용 잠금 거절, ID·값 보존과 Writer 분할 텍스트 재편집, 확인된 사용자 XML과 표시 텍스트의 동시 저장·실행 취소 및 공유 바인딩 거절 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 확인란 | 데스크톱·좁은 브라우저와 MCP에서 생성·상태 전환·실행 취소, 잠금·오래된 상태 거절, Writer PDF 표시와 재저장한 확인란 재편집 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 반복 구역 | 데스크톱·좁은 브라우저와 MCP에서 제목·초기 항목으로 구역 추가, 텍스트 수정, 복제, 삭제 및 실행 취소 검증. 복제 ID·서식과 원래 DOCX 구조를 확인하고 Writer 재저장 시 텍스트와 반복 구역 구조를 따로 대조 | [DOCX 품질 검증](docx-quality.md) |
-| DOCX SmartArt | Basic Process의 형제 순서, Hierarchy의 부모·자식 관계, 잘못된 연결의 목록 복귀, 인접 본문 편집 시 그림 관련 part 보존, Basic Process 논리·표시 문구 동시 수정·실행 취소, Writer PDF 및 재저장 뒤 재열기 | [DOCX 품질 검증](docx-quality.md) |
+| DOCX SmartArt | Basic Process의 형제 순서, Hierarchy의 부모·자식 관계, 잘못된 연결의 목록 복귀, 인접 본문 편집 시 그림 관련 part 보존, Basic Process 논리·표시 문구 동시 수정, 마지막 단계 추가·삭제, 단계·화살표 배치와 실행 취소, Writer PDF 및 재저장 뒤 재열기 | [DOCX 품질 검증](docx-quality.md) |
 | DOCX 내장 Office 개체 | 미리보기, 별도 사본 다운로드, 동종 아이콘 패키지 교체와 실행 취소, 공유·미지원 개체 보호 | [DOCX 편집](docx-editing.md) |
 | DOCX 판본 비교 | 저장된 원본·개정판을 읽어 별도 추적 변경 사본을 만들고 두 파일의 해시, 삭제·삽입 및 자동 대응이 모호한 범위를 확인 | [DOCX 편집](docx-editing.md) |
 | DOCX 메일 머지 | 로컬 CLI에서 CSV와 이름 있는 XLSX 시트의 대응을 미리 보고, 중복·누락을 거절한 뒤 100행·64열 범위에서 본문 및 표의 지원 필드 사본을 생성하여 Writer에서 다시 저장 | [DOCX 편집](docx-editing.md) |

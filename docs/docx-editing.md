@@ -942,6 +942,13 @@ HTTP·MCP에서는 경계 문단 ID로 `update_boundary`의 `remove_section`을 
 HTTP·MCP의 `split_section_paragraph`에는 읽은 텍스트 구간 ID와 원문
 `expectedText`, 분리점 앞까지의 원문 `text`를 한 작업으로 보냅니다.
 
+같은 구역의 바로 앞 문단과 문단 서식이 맞으면, 구역 끝 문단의 첫 텍스트
+구간 처음에서 Backspace를 누른 뒤 저장해 두 문단을 합칠 수 있습니다.
+왼쪽 문단 ID, 전체 run과 구역 속성을 보존하며 저장 후 커서가 접합 위치로
+돌아갑니다. HTTP·MCP의 `merge_section_paragraph`에는 오른쪽 문단의 첫
+run ID와 현재 구간의 `expectedText`를 보냅니다. 앞 문단의 서식, 쪽 나눔,
+목록이나 참조가 합치기를 막으면 기존 문서는 그대로 유지됩니다.
+
 ### 쪽·단 나눔이 있는 문단 나누기
 
 단순한 본문에서 한 텍스트 구간 뒤에 별도 run의 쪽 또는 단 나눔이 있으면
@@ -1500,7 +1507,7 @@ HTTP·MCP는 기존 수식 run ID에 `math: { action: "replace_fraction", fracti
 | 도형·그룹·텍스트 상자 | 유형, 그룹의 하위 개체·좌표 틀과 지원되는 상자의 텍스트 | 독립 상자의 평문 수정 | Writer 또는 Word |
 | 기본 막대·선·원형 차트 | 지원 제목, 인라인 크기, 직접 수치와 참조를 확인한 계열 | 원형·세로 막대·선 생성, 제목과 지원 계열 값 편집, 인라인 크기·이동·삭제 | Word 차트 |
 | 그 밖의 차트 | 유형 | 미지원 | Word 또는 원래 연결 편집기 |
-| SmartArt | 내부 도형 문구와 검증된 항목 관계·순서 | 지원 Basic Process 문구 수정 | Writer |
+| SmartArt | 내부 도형 문구와 검증된 항목 관계·순서 | 지원 Basic Process 문구 수정 및 끝 단계 추가·삭제 | Writer |
 | 콘텐츠 컨트롤 | 유형과 인라인 평문 | 일반 본문의 평문 컨트롤 삽입·수정·내용 보존 제거 및 지원 날짜 변경 | Word |
 | 내장 개체·OLE | 종류와 저장된 PNG·JPEG 미리보기 | 공유되지 않은 Office 아이콘의 같은 형식 사본 교체 | 지원하는 내장 DOCX·XLSX·PPTX 사본 다운로드 |
 
@@ -1687,7 +1694,7 @@ HTTP·MCP에서는 `update_math`와
 HTTP·MCP의 `smartArt.items`는 화면에 표시한 문구입니다. 검증한 관계가 있으면
 같은 길이의 `smartArt.parents`에 각 부모의 0부터 시작하는 인덱스가 들어갑니다.
 최상위 항목의 값은 `-1`입니다. 외부 연결을 읽지 않으며 인접한 본문을 저장해도
-관련 part를 보존합니다. 원래 그래픽 배치와 SmartArt 작성·항목 추가·삭제는
+관련 part를 보존합니다. 다른 그래픽 레이아웃과 새 SmartArt 작성은
 [#299](https://github.com/qtaghdi/foloom/issues/299)에서 추적합니다.
 [SmartArt의 데이터와 표시 구조](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-odrawxml/c36c1152-3aec-45e5-8f16-936da2678e5d), [DrawingML 연결 의미](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f1f030c7-9c8a-418d-b6e5-2ae4c675d0e9).
 
@@ -1699,6 +1706,20 @@ HTTP·MCP는 `smartArt.editableItems`에 표시된 1부터 시작하는 항목 �
 `expectedText`와 새 `text`를 보냅니다. 논리 데이터와 캐시 문구를 동시에
 저장하고 실행 취소하면 두 part를 함께 복원합니다. 공유 part, 복합 문구 및 값이
 일치하지 않는 항목은 읽기 전용으로 표시합니다.
+
+삽입 메뉴의 `SmartArt 단계 편집`에서는 현재 2~12개 단계로 이루어진 한 줄
+Basic Process에 끝 단계를 추가하거나 마지막 단계를 삭제할 수 있습니다.
+새 문구는 UTF-8 48바이트까지 입력할 수 있습니다. 마지막 두 단계는 유지됩니다.
+단계·연결·표시 노드를 함께 갱신하고 기존 단계 및 연결의 ID, 배치 폭과
+레이아웃·색·스타일 part를 보존합니다. 지원 범위를 벗어난 도형 속성 또는
+새 배치에 들어가지 않는 텍스트 상자가 있으면 해당 단계 작업을 제한합니다.
+이 경우 기존 문구
+편집 또는 읽기 전용 미리보기를 제공합니다.
+
+HTTP·MCP는 `smartArt.processEdit`의 허용 동작을 확인한 뒤 현재 run ID에
+`update_smartart_structure` 한 건을 보냅니다. `smartArtStructure`에
+`action` (`append` 또는 `delete_last`)과 현재 마지막 문구 `expectedLast`를
+지정합니다. 추가할 때는 새 문구 `label`을 보냅니다.
 
 삽입의 `텍스트 상자 편집`에서 새 내용을 입력해 현재 본문 문단의 끝에
 기본 인라인 텍스트 상자를 넣습니다. HTTP·MCP는 편집 가능한 본문 문단 ID와

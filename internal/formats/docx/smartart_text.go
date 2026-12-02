@@ -172,7 +172,12 @@ func smartArtPlainLabel(body *node, raw []byte) *node {
 	return leaf
 }
 
-func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
+type localSmartArt struct {
+	dataPart, drawingPart string
+	data, drawing, frame  *node
+}
+
+func (p *documentPackage) localBasicProcess(t target) *localSmartArt {
 	if p.protection != "" || t.kind != "smartart_text" {
 		return nil
 	}
@@ -222,6 +227,19 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 	if err != nil || drawing.name.Space != smartArtDrawingNS || drawing.name.Local != "drawing" {
 		return nil
 	}
+
+	return &localSmartArt{dataPart, drawingPart, data, drawing, inline}
+}
+
+func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
+	return p.localBasicProcess(t).textEdits()
+}
+
+func (model *localSmartArt) textEdits() map[int]smartArtTextEdit {
+	if model == nil {
+		return nil
+	}
+	data, drawing := model.data, model.drawing
 
 	points, connections := childNS(data, diagramNS, "ptLst"), childNS(data, diagramNS, "cxnLst")
 	if points == nil {
@@ -286,7 +304,7 @@ func (p *documentPackage) smartArtTextEdits(t target) map[int]smartArtTextEdit {
 		if semantic == nil || cached == nil || semantic.text.String() != preview.Items[index] || cached.text.String() != semantic.text.String() {
 			continue
 		}
-		result[index+1] = smartArtTextEdit{dataPart, drawingPart, semantic, cached}
+		result[index+1] = smartArtTextEdit{model.dataPart, model.drawingPart, semantic, cached}
 	}
 	return result
 }

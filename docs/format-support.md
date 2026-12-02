@@ -226,14 +226,20 @@ MCP의 독립 `create_pivot` 작업은 원본 `sheet`, `range` 또는
 `pivot: {outputSheet, rows, columns, values, filter, aggregate}`를 사용합니다.
 각 필드 번호는 원본 범위 안에서 1부터 시작합니다. `filter`는 생략할 수 있고
 `aggregate`는 `sum` 또는 `count`입니다. 독립 `refresh_pivot` 작업의
-`sheet`에는 보고서가 있는 워크시트 이름을 지정합니다. 같은 시트를
-MCP `read_pivot`으로 읽으면 현재 필드, 원본 범위, 표 이름(있는 경우),
+`sheet`에는 보고서가 있는 워크시트 이름을 지정합니다. Foloom에서 만든
+보고서의 시트를 MCP `read_pivot`으로 읽으면 현재 필드, 원본 범위, 표 이름(있는 경우),
 리비전을 반환합니다. 편집할 보고서의 네이티브 부분과 캐시가 다른
 피벗과 공유되지 않는지 확인합니다.
 Calc 26.8 alpha는 늘어난 원본 표에서 네이티브 피벗을 다시 계산했습니다.
 Calc는 파일을 다시 저장할 때 표 이름 참조를 고정 셀 범위로 바꿉니다.
+Foloom은 Calc에서 재저장한 일부 고정 범위 합계 피벗의 숫자를 다시 집계합니다.
+수식이 없는 통합 문서에서 행과 열 각각 한 필드, 숫자 값 한 필드, 필터 없는
+단일 보고서와 독립 캐시를 사용하며, 그룹과 배치, 값 인덱스가 유지되어야 합니다.
+기존 결과 셀의 숫자와 선택한 캐시의 숫자만 바뀌며, Calc가 저장한 고정
+주소를 기준으로 집계합니다.
 원본을 그대로 두고 배치를 바꾸려면 그 리비전에서 독립 `configure_pivot`
 작업에 `sheet`와 `pivot: {rows, columns, values, filter, aggregate}`를 전달합니다.
+필드 변경은 Foloom에서 만든 지원 보고서에 적용됩니다.
 
 ## 변환 정책
 

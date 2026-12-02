@@ -61,6 +61,7 @@ const smartArtSchema = z.object({
   items: z.array(z.string().max(259)).min(1).max(32),
   parents: z.array(z.number().int().min(-1).max(30)).max(32).optional(),
   editableItems: z.array(z.number().int().min(1).max(32)).max(32).optional(),
+  processEdit: z.object({append:z.boolean(),deleteLast:z.boolean()}).optional(),
   truncated: z.boolean().optional(),
 }).refine(diagram => !diagram.parents || (
   diagram.parents.length === diagram.items.length && diagram.parents.every((parent, index) => parent < index)
@@ -73,7 +74,7 @@ const runSchema = z.object({
     z.object({bookmark:bookmarkName,url:z.undefined().optional(),field:z.literal(true).optional(),pageReference:z.literal(true).optional(),plainReference:z.literal(true).optional(),bookmarkEditable:z.boolean().optional(),refreshNeeded:z.boolean().optional()})]).optional(),
   picture:z.object({widthEmu:z.number().int().min(1).max(18288000),heightEmu:z.number().int().min(1).max(18288000),alt:z.string().max(1024),preview:z.boolean(),placement:picturePlacementSchema.optional(),horizontalOffsetEmu:z.number().int().min(0).max(31_750_000).optional(),offsetLimitEmu:z.number().int().min(0).max(31_750_000).optional(),verticalOffsetEmu:z.number().int().min(0).max(635_000).optional(),verticalOffsetLimitEmu:z.number().int().min(0).max(635_000).optional(),squareWrap:z.boolean().optional(),importedAnchor:z.boolean().optional(),align:pictureAlignmentSchema.optional(),rotation:pictureRotationSchema.optional(),rotationEditable:z.boolean().optional(),caption:z.string().max(1024).optional(),captionEditable:z.boolean().optional(),deleteProtected:z.boolean().optional(),captionReference:z.boolean().optional(),moveCaptionUp:z.boolean().optional(),moveCaptionDown:z.boolean().optional(),cropEditable:z.boolean().optional(),crop:cropSchema.optional()}).optional(),
   characterStyleId:z.string().max(120).optional(),baseStyle:baseStyleSchema.optional(),underline:z.boolean().optional(),strike:z.boolean().optional(),highlight:z.string().max(40).optional(),vertical:z.string().max(20).optional(),
-  splitNoteParagraph:z.boolean().optional(),splitSectionParagraph:z.boolean().optional(),splitLayoutParagraph:z.boolean().optional(),breakTrackable:z.boolean().optional(),
+  splitNoteParagraph:z.boolean().optional(),splitSectionParagraph:z.boolean().optional(),mergeSectionParagraph:z.boolean().optional(),splitLayoutParagraph:z.boolean().optional(),breakTrackable:z.boolean().optional(),
   id: z.string(), text: z.string(), editable: z.boolean(), trackable:z.boolean().optional(), boldTrackable:z.boolean().optional(), bold: z.boolean(), italic: z.boolean(),
   eastAsiaFont: z.string().max(120).regex(/^[^"\\\u0000-\u001f\u007f]+$/u).optional(),
   sizeHalfPoints: z.number().int().min(8).max(288).optional(),
@@ -219,6 +220,8 @@ export type ObjectTextOperation = {
   type:'insert_control_checkbox';targetId:string;checkbox:{checked:boolean;label?:string};
 } | {
   type:'update_control_checkbox';targetId:string;checkbox:{checked:boolean;expected:boolean};
+} | {
+  type:'update_smartart_structure';targetId:string;smartArtStructure:{action:'append'|'delete_last';expectedLast:string;label?:string};
 } | {type:'update_smartart_text';targetId:string;smartArtItem:number;expectedText:string;text:string} | {type:'insert_control_date';targetId:string;expectedText:string;text:string;controlDateFormat?:ControlDateFormat} | {type:'insert_control_text'|'update_control_text'|'update_control_date'|'update_control_choice'|'update_textbox_text'|'insert_textbox'|'update_chart_title';targetId:string;expectedText:string;text:string} | {type:'resize_chart';targetId:string;chartWidthEmu:number} |
   {type:'resize_textbox';targetId:string;textBoxSize:{widthEmu:number;heightEmu:number}} |
   {type:'delete_textbox';targetId:string} |
@@ -235,8 +238,9 @@ export type ShapeOperation = {type:'insert_line';targetId:string;lineSize:{width
   {type:'update_rectangle_colors';targetId:string;rectangleColors:{fill:string;stroke:string}} |
   {type:'resize_rectangle';targetId:string;rectangleSize:{widthEmu:number;heightEmu:number}};
 export type ProtectedParagraphSplit = {type:'split_note_paragraph'|'split_section_paragraph'|'split_layout_paragraph';targetId:string;expectedText:string;text:string};
+export type ProtectedParagraphMerge = {type:'merge_section_paragraph';targetId:string;expectedText:string;text:''};
 export type DefaultTabStopOperation = { type: 'update_default_tab_stop'; defaultTabStop: number };
 export type EmbeddedPackageOperation = {type:'update_embedded_package';targetId:string;embeddedBase64:string};
-export type Operation = RepeatSectionInsertOperation | RepeatSectionOperation | EmbeddedPackageOperation | DefaultTabStopOperation | CompoundListRestartOperation | ProtectedParagraphSplit | TrackTextOperation | ObjectTextOperation | RevisionReviewOperation | ParagraphMoveOperation | TextOperation | ParagraphOperation | StyleOperation | SectionOperation | { type: 'update_header_parity'; evenAndOddHeaders: boolean } | BoundaryOperation | ImageOperation | ReferenceOperation | CommentOperation | MathOperation | ListOperation | TableOperation | ShapeOperation;
+export type Operation = RepeatSectionInsertOperation | RepeatSectionOperation | EmbeddedPackageOperation | DefaultTabStopOperation | CompoundListRestartOperation | ProtectedParagraphSplit | ProtectedParagraphMerge | TrackTextOperation | ObjectTextOperation | RevisionReviewOperation | ParagraphMoveOperation | TextOperation | ParagraphOperation | StyleOperation | SectionOperation | { type: 'update_header_parity'; evenAndOddHeaders: boolean } | BoundaryOperation | ImageOperation | ReferenceOperation | CommentOperation | MathOperation | ListOperation | TableOperation | ShapeOperation;
 export type DraftFocus = { runId: string; start: number; end: number; selection?: import('./selection').TextSelection };
 export type StructureAction = 'split' | 'mergeBackward' | 'mergeForward' | 'moveUp' | 'moveDown';
