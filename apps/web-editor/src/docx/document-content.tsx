@@ -104,12 +104,13 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     '--docx-footer-distance':scaled(info.footerDistance??defaultHeaderFooterDistance),
    };
   };
-  const headerText=(layout:PreviewPageLayout|undefined,kind:'header'|'footer')=>{
+  const headerText=(layout:PreviewPageLayout|undefined,kind:'header'|'footer',preview=false)=>{
    const section=layout?.section,variant=layout?.variant;
    const slot=section?.headerFooters?.find(slot=>slot.kind===kind&&slot.variant===variant);
    const text=resolveHeaderText(props.snapshot.sections??[],slot);
-   const fields=slot?.compactPageNumbers?['쪽 번호 / 전체 쪽 수']:[
-    slot?.pageNumber?'쪽 번호 필드':'',slot?.totalPages?'전체 쪽 수 필드':'',
+   const label=preview?layout?.pageLabel:undefined;
+   const fields=slot?.compactPageNumbers?[`${label??'쪽 번호'} / 전체 쪽 수`]:[
+    slot?.pageNumber?label??'쪽 번호 필드':'',slot?.totalPages?'전체 쪽 수 필드':'',
    ];
    return [text,...fields].filter(Boolean).join('\n');
   };
@@ -201,6 +202,14 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
       const layout=()=>props.layout[index()];
       const section=()=>layout()?.section;
       const paperStyle=()=>sectionStyle(section());
+      const headerFooterText=(kind:'header'|'footer')=>{
+       const original=()=>headerText(layout(),kind);
+       const approximation=()=>headerText(layout(),kind,true);
+       return <Show when={approximation()!==original()} fallback={original()}>
+        <span class="print:hidden" title="명시적 쪽 나눔 기준">{approximation()}</span>
+        <span class="hidden print:inline">{original()}</span>
+       </Show>;
+      };
       return <>
     <Show when={layout()?.blankBefore}>
       <div class="docx-paper mx-auto w-full border border-slate-200 bg-white shadow-sm" style={paperStyle()}
@@ -210,7 +219,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     <div class="docx-paper mx-auto flex w-full flex-col border border-slate-200 bg-white shadow-sm" style={paperStyle()}
       data-docx-section={section()?.id} data-docx-page={layout()?.number??index()+1} tabindex={-1}>
     <div contentEditable={false} class="docx-page-edge min-h-[var(--docx-body-top,0px)]">
-      <Show when={headerText(layout(),'header')}>{text=><div aria-label="머리글 미리보기" class="whitespace-pre-wrap border-b border-dashed border-slate-200 pt-[var(--docx-header-distance,0px)] pb-2 text-xs break-words text-stone-600 print:mb-4 print:pt-0">{text()}</div>}</Show>
+      <Show when={headerText(layout(),'header')}><div aria-label="머리글 미리보기" class="whitespace-pre-wrap border-b border-dashed border-slate-200 pt-[var(--docx-header-distance,0px)] pb-2 text-xs break-words text-stone-600 print:mb-4 print:pt-0">{headerFooterText('header')}</div></Show>
     </div>
     <Show when={page.blocks.length} fallback={<p>{t('noBodyTextCanBeDisplayedTheOriginal')}</p>}>
     <Show when={section()}>{section=><p contentEditable={false} data-docx-print-hide class="mb-3 select-none text-xs text-stone-500">구역 {(props.snapshot.sections?.findIndex(s=>s.id===section().id)??0)+1} · {section().orientation==='landscape'?'가로 용지':'세로 용지'} · {section().columns}단</p>}</Show>
@@ -231,7 +240,7 @@ export function DocumentContent(props: { pages: PageGroup[]; layout: PreviewPage
     </div>
     </Show>
     <div contentEditable={false} class="docx-page-edge mt-auto flex min-h-[var(--docx-body-bottom,0px)] flex-col justify-end">
-      <Show when={headerText(layout(),'footer')}>{text=><div aria-label="바닥글 미리보기" class="whitespace-pre-wrap border-t border-dashed border-slate-200 pt-2 pb-[var(--docx-footer-distance,0px)] text-xs break-words text-stone-600 print:mt-4 print:pb-0">{text()}</div>}</Show>
+      <Show when={headerText(layout(),'footer')}><div aria-label="바닥글 미리보기" class="whitespace-pre-wrap border-t border-dashed border-slate-200 pt-2 pb-[var(--docx-footer-distance,0px)] text-xs break-words text-stone-600 print:mt-4 print:pb-0">{headerFooterText('footer')}</div></Show>
     </div>
     </div></>;
     }}</For></div></>;

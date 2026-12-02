@@ -904,8 +904,10 @@ PDF의 머리글 선택은 설치된 Writer가 조판합니다.
 머리글·바닥글 도구의 `쪽 번호 필드`를 켜면 내용 뒤에 Word의 PAGE 필드를
 추가합니다. HTTP·MCP는 머리글·바닥글 설정에 `pageNumber: true`를 보냅니다.
 `false`는 필드를 제거하고, 값 생략은 해당 구역의 기존 독립 필드를 유지합니다.
-브라우저에서는 필드 위치를 표시하며 실제 쪽 번호는 Word 등 외부 편집기에서
-계산합니다. [단일 Word 필드 구조](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.simplefield)를
+브라우저는 지원하는 단일 단 구역에서 명시적 나눔을 따라 쪽 번호를 미리 표시합니다.
+번호를 이어가거나 다시 시작하는 설정과 구역별 번호 형식을 반영합니다. 복합 경계에서
+번호를 이어갈 수 없으면 필드 위치를 표시합니다. 실제 조판 쪽 번호는 Word 등 외부
+편집기에서 계산합니다. [단일 Word 필드 구조](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.simplefield)를
 사용합니다.
 
 같은 도구의 `전체 쪽 수 필드`를 켜면 Word가 계산하는 NUMPAGES 필드를
@@ -917,8 +919,9 @@ PDF의 머리글 선택은 설치된 Writer가 조판합니다.
 두 필드를 모두 켜면 `한 줄에 쪽 번호 / 전체 쪽 수`를 선택할 수 있습니다.
 선택한 구역과 페이지 종류에 `PAGE / NUMPAGES`를 한 문단으로 저장하며
 끄면 두 필드를 각각 이전과 같이 한 줄씩 표시합니다. 다른 구역에 연결된
-머리글·바닥글에도 해당 배치가 상속됩니다. 브라우저는 필드 자리와 배치를
-미리 보여 주며 실제 번호는 문서를 여는 편집기가 계산합니다.
+머리글·바닥글에도 해당 배치가 상속됩니다. 브라우저는 명시적 쪽 번호와
+전체 쪽 수 필드의 자리를 보여 줍니다. 두 실제 값은 외부 편집기의 조판에서
+계산합니다.
 
 HTTP·MCP는 `update_section.section.headerFooters`에서 두 필드와
 `compactPageNumbers: true`를 사용합니다. 기존에 두 필드를 사용 중이면

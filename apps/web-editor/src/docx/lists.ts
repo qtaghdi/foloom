@@ -31,7 +31,7 @@ export function maxListStart(kind?:string):number {
   }
 }
 
-function formatListNumber(value: number, kind?: string): string | undefined {
+export function formatListNumber(value: number, kind?: string): string | undefined {
   if (kind==='decimal'||kind==='bullet') return String(value);
   if (kind==='upperLetter'||kind==='lowerLetter') {
     if(value<1||value>702)return undefined;
