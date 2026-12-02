@@ -21,15 +21,15 @@ editor의 진입점도 따로 기록합니다.
 
 | 형식 | 열기와 검사 | 새로 만들기 | 렌더링 | 편집 및 native 저장 | 관련 없는 내용 보존 | 변환 및 export |
 | --- | --- | --- | --- | --- | --- | --- |
-| XLSX | 일부 구현 | 기본 시트가 있는 빈 통합 문서 구현 | 일부 구현 | 일부 구현 | corpus 범위 일부 구현 | 계획 |
+| XLSX | 시트, 수식, 범위, 지원 개체와 규칙 | 기본 시트가 있는 빈 통합 문서 | 격자와 기본 조건부 서식 | 셀·수식·서식·시트 관리, 지원 유효성과 규칙 | 호환성 corpus 및 기본 규칙 | Calc 인쇄 PDF |
 | DOCX | 일부 구현 | 기본 문단·표 | 본문과 페이지 미리보기 | 본문·표·기본 서식·지원 개체 편집 | 호환성 corpus 범위 일부 구현 | 지원 본문의 PDF 출력 |
-| PPTX | 슬라이드·텍스트 검사 | 한 장의 기본 프레젠테이션 | 텍스트 편집 화면 | 도형 텍스트·기본 개체 배치·슬라이드 추가·제한된 삭제·순서 편집 | 관련 없는 XML과 다른 part 유지 | 계획 |
+| PPTX | 슬라이드·텍스트·지원 노트 | 한 장의 기본 프레젠테이션 | 기본 텍스트·도형·이미지 미리보기와 별도 관객 창 | 기본 개체 작성·배치, 등록 레이아웃으로 새 슬라이드, 슬라이드 순서, 지원 노트 | 관련 없는 XML과 패키지 부분 유지 | Impress 정적 PDF |
 | PPT | 로컬 LibreOffice 가져오기 | 계획 | 변환한 PPTX에서 지원 | 변환한 PPTX로 저장 | 원본 PPT 보존 | PPTX로 새 출력 |
 | HWPX | 계획 | 계획 | 계획 | 계획 | 계획 | 연구 |
 | binary HWP | 연구 | 연기 | 연구 | 연구 | 연구 | 연구 |
 | PDF | 계획 | export pipeline으로 계획 | 계획 | 제한 작업 계획 | 계획 | 연구 |
 
-PDF는 DOCX의 지원 본문을 새 파일로 출력할 수 있습니다. DOC, XLS, 매크로 형식,
+PDF는 지원 DOCX 본문, 저장된 XLSX 인쇄 레이아웃, 저장된 PPTX 슬라이드를 별도 파일로 출력합니다. DOC, XLS, 매크로 형식,
 ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 
 ## 형식별 첫 범위
@@ -37,8 +37,8 @@ ODF, CSV를 직접 편집하는 기능은 별도 제품 범위입니다.
 | 형식 | 첫 유용한 제공 | 보존하거나 경고할 내용 | 연기 또는 미결정 |
 | --- | --- | --- | --- |
 | XLSX | 빈 통합 문서 생성, 기존 통합 문서의 셀, 수식, 기본 서식, 범위, 시트 크기, 기존 drawing | 손대지 않은 수식, 서식, validation, conditional formatting, chart, image, link, name, comment | 이미지 삽입, 고급 차트, 전체 수식 계산, macro, 암호화 |
-| DOCX | 단순 문서 생성, paragraph/run/table 검사와 편집, native 저장 | section, header/footer, comment, note, media, relationship, unknown part | 정확한 pagination, 변경 추적 작성, 복잡한 field와 floating layout, 문단·표 구조 편집 |
-| PPTX | 기본 deck 생성, slide 검사, text와 단순 shape, image 이동 및 크기, slide 순서 | theme, master, note, relationship, 미지원 animation metadata | animation 작성, embedded application object, 전체 재생 fidelity |
+| DOCX | 단순 문서 생성, paragraph/run/table 검사와 편집, native 저장 | section, header/footer, comment, note, media, relationship, unknown part | 정확한 페이지 나눔, 복잡한 필드와 부동 배치, 구조·추적 변경의 확대 |
+| PPTX | 기본 덱 생성, 텍스트·도형·이미지 편집, 레이아웃 선택, 기존 노트와 발표 | theme, master, note, relationship, 미지원 animation metadata | animation 작성, embedded application object, 전체 재생 fidelity |
 | HWPX | 기본 문서 생성, section, text, 단순 table, native 저장 | paragraph 및 문자 속성, control, media, untouched package | 복잡한 layout과 control, engine, proprietary extension |
 | binary HWP | 복사본에서 검사 또는 변환 가능성 prototype | 평가 중 원본 binary 무변경 | native 편집, 생성, round-trip 보장 |
 | PDF | page 렌더링, text 검사, annotation, 지원 form, page 구성 | 검증 범위의 page content, annotation relationship, form value | 임의 text reflow, OCR, 보안 redaction, signature, engine |
@@ -140,8 +140,8 @@ engine, license, 예상 손실, 검증 증거를 기록한 뒤 노출합니다. 
 
 | 후보 | 상태 | 주요 인수 기준 |
 | --- | --- | --- |
-| DOCX에서 PDF | 계획 | page layout, font, table, image, 선택 가능한 text |
-| PPTX에서 PDF | 계획 | slide 크기, object 위치, font, animation 손실 고지 |
+| DOCX에서 PDF | 지원 본문의 인쇄 미리보기와 PDF 저장 | 용지와 글꼴, 표와 그림, 선택 가능한 텍스트 |
+| PPTX에서 PDF | Impress로 저장 리비전의 슬라이드를 변환 | [PPTX 출력](pptx-editing.md)의 슬라이드 순서·크기·배경 및 노트·재생 제한 |
 | XLSX에서 PDF | 저장본의 인쇄 설정 목록과 Calc PDF 미리보기·다운로드 | [XLSX 인쇄](xlsx-print.md)의 지원 수식, 인쇄 요소 및 원본 앱 차이 |
 | HWPX에서 PDF | 연구 | 한글, font 가용성, table layout, 가능한 engine |
 | HWP에서 HWPX | 연구 | 가능성, 원본 보존, 손실 보고 |

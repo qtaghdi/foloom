@@ -26,7 +26,11 @@ semantics. Do not use it for isolated UI styling or documentation changes.
    real `xlsx.Session` boundary.
 4. Close and reopen the saved XLSX package.
 5. Compare formulas, styles, merged ranges, validation, conditional formatting,
-   drawings, links, names, comments, and other relevant package parts.
+   drawings, links, names, comments, and other relevant package parts. Create
+   overlapping conditional rules to verify native priority in the actual grid
+   and distinguish Calc renumbering from precedence changes. For print output,
+   verify page breaks, titles, formulas, and original bytes using the
+   [XLSX checklist](../../../docs/xlsx-release-checklist.md).
 6. Treat missing or changed unrelated features as a compatibility failure. Do
    not update expectations merely to make a failing test pass.
 
