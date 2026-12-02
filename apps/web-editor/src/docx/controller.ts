@@ -27,7 +27,7 @@ export interface DocumentView {
   history?(controls: HistoryControls): void;
   validation?(message: string): void;
   activity?(entry: ActivityEntry): void;
-  render(snapshot: Snapshot, focus?: DraftFocus, preserveRemoteSelection?: boolean): void;
+  render(snapshot: Snapshot, focus?: DraftFocus, preserveRemoteSelection?: 'history' | 'unchanged-text'): void;
   status(message: string, state: 'pending' | 'committed' | 'failed' | 'conflicted'): void;
   error(message: string, details?: string): void;
   canSave(enabled: boolean): void;
@@ -428,7 +428,8 @@ export class DocumentController {
     try {
       const snapshot = await this.request('/api/docx');
       if (this.disposed) return;
-      const observedHistory = observed?.historyDirection !== undefined && snapshot.revision === observed.revision;
+      const remoteSelection = observed && snapshot.revision === observed.revision
+        ? (observed.historyDirection ? 'history' : 'unchanged-text') : undefined;
       if (observed && this.snapshot && snapshot.revision === observed.revision && observed.actor === 'ai') {
         const changes = compareParagraphs(this.snapshot, snapshot, observed.textOnly===true).slice(0, 60);
         for (const [index, change] of changes.entries()) {
@@ -441,7 +442,7 @@ export class DocumentController {
       this.resetDraft(snapshot);
       this.blocked = false;
       this.view.error('');
-      this.view.render(snapshot, undefined, observedHistory);
+      this.view.render(snapshot, undefined, remoteSelection);
       this.view.status('저장됨', 'committed');
       this.connect(snapshot);
       this.connectRecovery(snapshot);

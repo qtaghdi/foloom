@@ -302,7 +302,7 @@ export function DocumentApp() {
         const currentRuns = [...article?.querySelectorAll<HTMLElement>('[data-docx-run]') ?? []];
         const remap = (point: typeof richSelection.anchor) => {
           if (previousSnapshot) {
-            const anchored = restoreAnchoredPoint(previousSnapshot,snapshot,point);
+            const anchored = restoreAnchoredPoint(previousSnapshot,snapshot,point,preserveRemoteSelection==='unchanged-text');
             if (anchored !== undefined) return anchored;
           }
           if (preserveRemoteSelection) return undefined;

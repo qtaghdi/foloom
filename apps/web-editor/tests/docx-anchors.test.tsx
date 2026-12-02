@@ -51,7 +51,8 @@ it('keeps both sides of a native run boundary and logical UTF-16 positions after
   };
   const before=withRuns(['A😀','BC','D']);
   const after=withRuns(['A','😀','BC','D']);
-  expect(restoreAnchoredPoint(before,after,{runId:'r1',offset:1})).toEqual({runId:'r2',offset:1});
+  expect(restoreAnchoredPoint(before,after,{runId:'r1',offset:1},true)).toEqual({runId:'r2',offset:1});
+  expect(restoreAnchoredPoint(before,withRuns(['A','x','BD']),{runId:'r1',offset:1},true)).toBeNull();
   expect(restoreAnchoredPoint(before,after,{runId:'r0',offset:3})).toEqual({runId:'r1',offset:2});
   expect(restoreAnchoredPoint(before,after,{runId:'r1',offset:0})).toEqual({runId:'r2',offset:0});
   expect(restoreAnchoredPoint(after,withRuns(['A😀BC','D']),{runId:'r2',offset:1})).toEqual({runId:'r0',offset:4});
