@@ -1130,6 +1130,8 @@ export const catalog = {
   "presentationUndoSaved": {"ko": "저장된 변경을 취소했습니다.", "en": "Undid the saved change.", "ja": "保存した変更を元に戻しました。", "zh-CN": "已撤销保存的更改。"},
   "presentationRedoSaved": {"ko": "저장된 변경을 다시 실행했습니다.", "en": "Redid the saved change.", "ja": "保存した変更をやり直しました。", "zh-CN": "已重做保存的更改。"},
   "presentationSaved": {"ko": "프레젠테이션을 저장했습니다.", "en": "Presentation saved.", "ja": "プレゼンテーションを保存しました。", "zh-CN": "演示文稿已保存。"},
+  "slideCurrentLayout": {"ko": "현재 슬라이드 레이아웃", "en": "Current slide layout", "ja": "現在のスライドレイアウト", "zh-CN": "当前幻灯片版式"},
+  "slideApplyLayout": {"ko": "레이아웃 적용", "en": "Apply layout", "ja": "レイアウトを適用", "zh-CN": "应用版式"},
   "slideAddLayout": {"ko": "새 슬라이드 레이아웃", "en": "New slide layout", "ja": "新規スライドのレイアウト", "zh-CN": "新幻灯片版式"},
   "slideAddLayoutAutomatic": {"ko": "마지막 슬라이드와 동일", "en": "Same as the last slide", "ja": "最後のスライドと同じ", "zh-CN": "与最后一张相同"},
   "slideAddLayoutUnnamed": {"ko": "레이아웃 {number}", "en": "Layout {number}", "ja": "レイアウト {number}", "zh-CN": "版式 {number}"},

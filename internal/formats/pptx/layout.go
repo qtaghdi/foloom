@@ -2,7 +2,9 @@ package pptx
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/xml"
+	"fmt"
 	"path"
 	"strings"
 )
@@ -147,4 +149,137 @@ func loadRegisteredLayouts(parts map[string]*zip.File, main string) []registered
 		}
 	}
 	return layouts
+}
+
+type SlideLayoutChange struct {
+	Slide    int `json:"slide" jsonschema:"1-based slide number from the current revision"`
+	Expected int `json:"expected" jsonschema:"Expected current layout ID on that slide"`
+	Layout   int `json:"layout" jsonschema:"ID of the new layout from the same master"`
+}
+
+func readSlideLayout(parts map[string]*zip.File, layouts []registeredLayout, slide *slidePart, budget *uint64) {
+	part := parts[partRelationshipsName(slide.name)]
+	if part == nil || part.UncompressedSize64 > *budget {
+		return
+	}
+	*budget -= part.UncompressedSize64
+	rels, err := readRelationships(part)
+	if err != nil {
+		return
+	}
+	target, err := uniqueStructureTarget(path.Dir(slide.name), rels, "slideLayout")
+	if err != nil {
+		return
+	}
+	for _, layout := range layouts {
+		if layout.part != target {
+			continue
+		}
+		slide.layoutID = layout.ID
+		for _, next := range layouts {
+			if next.Master == layout.Master && next.ID != layout.ID {
+				slide.canChangeLayout = true
+				break
+			}
+		}
+		return
+	}
+}
+
+func slideLayoutCandidate(data []byte, change SlideLayoutChange) ([]byte, error) {
+	archive, slides, metadata, err := readPackage(data)
+	if err != nil {
+		return nil, err
+	}
+	if metadata.signed || change.Slide < 1 || change.Slide > len(slides) || change.Expected < 1 ||
+		change.Layout < 1 || change.Layout > len(metadata.layouts) {
+		return nil, fmt.Errorf("레이아웃을 변경할 수 있는 슬라이드 및 레이아웃을 선택하세요")
+	}
+	slide := slides[change.Slide-1]
+	if !slide.canChangeLayout || slide.layoutID != change.Expected {
+		return nil, fmt.Errorf("현재 슬라이드 레이아웃을 다시 확인하세요")
+	}
+	if change.Layout == slide.layoutID {
+		return nil, nil
+	}
+	next, old := metadata.layouts[change.Layout-1], metadata.layouts[slide.layoutID-1]
+	if next.Master != old.Master {
+		return nil, fmt.Errorf("같은 마스터의 레이아웃만 선택할 수 있습니다")
+	}
+	relsName := partRelationshipsName(slide.name)
+	parts := make(map[string]*zip.File, len(archive.File))
+	for _, part := range archive.File {
+		parts[part.Name] = part
+	}
+	if err := validateStructureRoot(parts[next.part], "sldLayout"); err != nil {
+		return nil, err
+	}
+	rels, err := readPart(parts[relsName], 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	updated, err := changeSlideLayoutTarget(rels, next.part)
+	if err != nil {
+		return nil, err
+	}
+	return writeStructureParts(archive, structureParts{changes: map[string][]byte{relsName: updated}})
+}
+
+func changeSlideLayoutTarget(xmlBytes []byte, target string) ([]byte, error) {
+	matches, _, err := locateStructureChildren(xmlBytes, xml.Name{Space: packageRelNS, Local: "Relationships"},
+		func(item xml.StartElement) bool {
+			return item.Name == (xml.Name{Space: packageRelNS, Local: "Relationship"}) && unqualifiedAttr(item, "Type") == officeRelNS+"/slideLayout"
+		})
+	if err != nil || len(matches) != 1 {
+		return nil, fmt.Errorf("슬라이드 레이아웃 관계를 확인할 수 없습니다")
+	}
+	current := matches[0]
+	start, end, ok := rawRelationshipTarget(xmlBytes[current.start:current.end])
+	if !ok {
+		return nil, fmt.Errorf("슬라이드 레이아웃 관계 대상을 확인할 수 없습니다")
+	}
+	return replaceStructureRange(xmlBytes, current.start+start, current.start+end, escapedXML("/"+target)), nil
+}
+
+// Preserve the original relationship's lexical form and attributes. The
+// relationship XML has already been validated before inspecting its bytes.
+func rawRelationshipTarget(opening []byte) (int, int, bool) {
+	offset := 1
+	for offset < len(opening) && !attributeDelimiter(opening[offset]) {
+		offset++
+	}
+	start, end := 0, 0
+	for offset < len(opening) {
+		offset = skipXMLSpace(opening, offset)
+		if offset == len(opening) || opening[offset] == '/' || opening[offset] == '>' {
+			break
+		}
+		nameStart := offset
+		for offset < len(opening) && !attributeDelimiter(opening[offset]) {
+			offset++
+		}
+		name := string(opening[nameStart:offset])
+		offset = skipXMLSpace(opening, offset)
+		if offset == len(opening) || opening[offset] != '=' {
+			return 0, 0, false
+		}
+		offset = skipXMLSpace(opening, offset+1)
+		if offset == len(opening) || opening[offset] != '\'' && opening[offset] != '"' {
+			return 0, 0, false
+		}
+		valueStart := offset + 1
+		valueLen := bytes.IndexByte(opening[valueStart:], opening[offset])
+		if valueLen < 0 {
+			return 0, 0, false
+		}
+		valueEnd := valueStart + valueLen
+		if name == "Target" {
+			if start != 0 {
+				return 0, 0, false
+			}
+			start, end = valueStart, valueEnd
+		}
+		offset = valueEnd + 1
+	}
+	return start, end, start > 0 && start < end
 }

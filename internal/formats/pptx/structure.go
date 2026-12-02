@@ -22,9 +22,10 @@ const (
 
 // SlideStructureEdit appends one slide or deletes one existing 1-based position.
 type SlideStructureEdit struct {
-	Append bool `json:"append,omitempty"`
-	Delete int  `json:"delete,omitempty"`
-	Layout int  `json:"layout,omitempty" jsonschema:"Optional layout ID from the existing document revision when appending"`
+	Append       bool               `json:"append,omitempty"`
+	Delete       int                `json:"delete,omitempty"`
+	Layout       int                `json:"layout,omitempty" jsonschema:"Optional layout ID from the existing document revision when appending"`
+	ChangeLayout *SlideLayoutChange `json:"changeLayout,omitempty" jsonschema:"Apply another registered layout from the same master to a supported slide"`
 }
 
 type slideStructure struct {
@@ -74,6 +75,13 @@ type structureReference struct {
 }
 
 func slideStructureCandidate(data []byte, edit SlideStructureEdit) ([]byte, error) {
+	if edit.ChangeLayout != nil {
+		if edit.Append || edit.Delete != 0 || edit.Layout != 0 {
+			return nil, fmt.Errorf("레이아웃 변경을 독립적으로 지정하세요")
+		}
+		return slideLayoutCandidate(data, *edit.ChangeLayout)
+	}
+
 	if edit.Append == (edit.Delete != 0) || edit.Delete < 0 || edit.Layout < 0 || (!edit.Append && edit.Layout != 0) {
 		return nil, fmt.Errorf("슬라이드 한 장 추가 또는 삭제를 지정하세요")
 	}

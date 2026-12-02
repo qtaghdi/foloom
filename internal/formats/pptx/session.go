@@ -169,7 +169,7 @@ func (s *Session) snapshot() Snapshot {
 				objects[j].Authoring = &clone
 			}
 		}
-		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects, Background: slide.background}
+		slides[i] = Slide{Number: i + 1, Runs: runs, Objects: objects, Layout: slide.layoutID, CanChangeLayout: slide.canChangeLayout, Background: slide.background}
 		if len(slide.notes.runs) > 0 {
 			notes := &SpeakerNotes{Runs: make([]string, len(slide.notes.runs)), Editable: slide.notes.editable && !s.signed}
 			for j, run := range slide.notes.runs {
@@ -226,7 +226,7 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 	if len(operations) == 1 && operations[0].Structure != nil {
 		op := operations[0]
 		if op.Slide != 0 || op.Run != 0 || op.ExpectedText != "" || op.Text != "" || op.Object != nil || op.Order != nil || op.Authoring != nil || op.Note != nil {
-			return Snapshot{}, fmt.Errorf("슬라이드 추가·삭제는 독립적으로 저장해야 합니다")
+			return Snapshot{}, fmt.Errorf("슬라이드 구성 변경은 독립적으로 저장해야 합니다")
 		}
 		if err := s.checkSource(); err != nil {
 			return Snapshot{}, err
@@ -234,6 +234,9 @@ func (s *Session) Apply(ctx context.Context, revision int, operations []Operatio
 		candidate, err := slideStructureCandidate(s.data, *op.Structure)
 		if err != nil {
 			return Snapshot{}, err
+		}
+		if candidate == nil {
+			return s.snapshot(), nil
 		}
 		return s.saveCandidate(ctx, candidate)
 	}

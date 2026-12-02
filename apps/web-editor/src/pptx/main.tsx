@@ -24,14 +24,18 @@ const snapshotSchema = z.object({
   layouts: z.array(z.object({ id: z.number().int().positive(), name: z.string().optional(),
     type: z.string().optional(), master: z.number().int().positive() })).max(128).default([]),
   slideSize: z.object({ widthEmu: z.number().int().positive(), heightEmu: z.number().int().positive() }).optional(),
-  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema), background: z.string().regex(/^#[0-9A-F]{6}$/).optional(), notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional() })),
+  slides: z.array(z.object({ number: z.number().int().positive(), runs: z.array(z.string()), objects: z.array(objectSchema),
+    notes: z.object({ runs: z.array(z.string()), editable: z.boolean() }).optional(),
+    background: z.string().regex(/^#[0-9A-F]{6}$/).optional(),
+    layout: z.number().int().positive().optional(), canChangeLayout: z.boolean().optional() })),
 });
 
 type Snapshot = z.infer<typeof snapshotSchema>;
 type TextEdit = { slide: number; run: number; expectedText: string; text: string };
 type ObjectEdit = { slide: number; object: { id: number; expected: Geometry; geometry: Geometry } };
 type OrderEdit = { order: number[] };
-type StructureEdit = { structure: { append: true; layout?: number } | { delete: number } };
+type StructureEdit = { structure: { append: true; layout?: number } | { delete: number } |
+  { changeLayout: { slide: number; expected: number; layout: number } } };
 type AuthoringEdit = { slide: number; authoring: AuthoringAction };
 type NoteEdit = { slide: number; note: Omit<TextEdit, 'slide'> };
 type Edit = TextEdit | ObjectEdit | OrderEdit | NoteEdit;
@@ -234,6 +238,15 @@ function PresentationEditor() {
     }
   };
 
+  const changeCurrentLayout = async (layout: number) => {
+    const base = snapshot(), selected = slide();
+    if (!base || !selected?.canChangeLayout || !selected.layout || !Number.isInteger(layout) ||
+      layout === selected.layout || base.readOnly || busy() || dirty()) return;
+    await commit(base, { operations: [{ structure: {
+      changeLayout: { slide: selected.number, expected: selected.layout, layout },
+    } }] }, selected.number);
+  };
+
   const authorObject = async (authoring: AuthoringAction) => {
     const base = snapshot();
     if (!base || base.readOnly || busy() || dirty()) return;
@@ -354,6 +367,22 @@ function PresentationEditor() {
                   </div>
                 </Show>
               </div>
+              <Show when={slide()?.canChangeLayout ? slide() : undefined} keyed>{eligible => (
+                <form class="mt-3 flex flex-wrap items-end gap-2" onSubmit={event => {
+                  event.preventDefault();
+                  void changeCurrentLayout(Number(new FormData(event.currentTarget).get('layout')));
+                }}>
+                  <label class="grid gap-1 text-sm">{t('slideCurrentLayout')}
+                    <select name="layout" class="min-h-9 max-w-full rounded-md border border-slate-300 bg-white px-2"
+                      disabled={busy() || dirty()} value={eligible.layout}>
+                      <For each={deck().layouts.filter(layout => layout.master === deck().layouts.find(item => item.id === eligible.layout)?.master)}>{layout =>
+                        <option value={layout.id}>{layout.name || layout.type || t('slideAddLayoutUnnamed', { number: layout.id })}</option>
+                      }</For>
+                    </select>
+                  </label>
+                  <button type="submit" class={button} disabled={busy() || dirty()}>{t('slideApplyLayout')}</button>
+                </form>
+              )}</Show>
               <Show when={!deck().readOnly && deck().slideSize}>{size =>
                 <AddSlideObject disabled={busy() || dirty()} geometry={defaultObjectPosition(size())} identity={`${deck().revision}:${currentSlide()}`} onChange={authorObject}/>
               }</Show>
