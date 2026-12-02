@@ -1217,11 +1217,13 @@ Writer가 다시 저장한 단일 열 본문의 전용 사각 감싸기 그림�
 반대편 텍스트 감싸기를 사용합니다. 기존 anchor에서 가로 정렬과 텍스트가 흐르는
 쪽만 함께 바꿉니다. HTTP·MCP는 `update_image`의 `set_placement`에
 `square_left` 또는 `square_right`를 보냅니다. 해당 그림은 `importedAnchor`와
-`squareWrap`으로 표시됩니다. 인라인 전환은 `restoreInline` 조건을 따릅니다.
-다른 감싸기로 바꾸거나 거리를 직접 지정하는 동작은 보호됩니다. 페이지 기준
+`squareWrap`으로 표시됩니다. 지원하는 사각형 자르기도 미리보기에 적용하며
+좌우 배치를 바꾸거나 인라인으로 전환해도 원래 자르기와 그림 데이터를 유지합니다.
+인라인 전환은 `restoreInline` 조건을 따릅니다. 다른 감싸기로 바꾸거나 거리를 직접 지정하는 동작은 보호됩니다. 페이지 기준
 위치, 양쪽·윤곽 감싸기, 여러 단·구역 및 회전이나 효과가 있는 그림도 보호됩니다.
 
-[Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)를 사용합니다.
+[Word DrawingML anchor](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor)와
+[DrawingML 자르기 영역](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.sourcerectangle)을 사용합니다.
 
 번호 캡션이 있는 지원 인라인 그림은 `그림 번호 상호 참조 삽입`에서 선택할 수
 있습니다. 편집 가능한 본문 문단의 끝에 번호를 표시하는 Word REF 필드를

@@ -24,8 +24,8 @@ func (crop ImageCrop) valid() bool {
 	return crop.Left+crop.Right <= cropWhole-1000 && crop.Top+crop.Bottom <= cropWhole-1000
 }
 
-func supportedPictureCrop(inline *node, data []byte) (*ImageCrop, *node, *node) {
-	graphic := childNS(childNS(inline, drawingNS, "graphic"), drawingNS, "graphicData")
+func supportedPictureCrop(frame *node, data []byte) (*ImageCrop, *node, *node) {
+	graphic := childNS(childNS(frame, drawingNS, "graphic"), drawingNS, "graphicData")
 	picture := childNS(graphic, pictureNS, "pic")
 	fill := childNS(picture, pictureNS, "blipFill")
 	blip := childNS(fill, drawingNS, "blip")
@@ -35,9 +35,14 @@ func supportedPictureCrop(inline *node, data []byte) (*ImageCrop, *node, *node) 
 	shape := childNS(picture, pictureNS, "spPr")
 	transform := childNS(shape, drawingNS, "xfrm")
 	geometry := childNS(shape, drawingNS, "prstGeom")
-	if blip == nil || len(blip.children) != 0 || stretchRect == nil || len(stretch.children) != 1 ||
-		len(stretchRect.children) != 0 || !onlyNamespaceAttributes(stretchRect) || transform == nil || basicPictureAngle(transform) < 0 ||
-		len(shape.children) != 2 || attribute(geometry, "", "prst") != "rect" {
+	if blip == nil || len(blip.children) != 0 || stretchRect == nil || singlePayload(stretch) != stretchRect ||
+		!emptyDrawingProperties(stretchRect, nil) || transform == nil || basicPictureAngle(transform) < 0 ||
+		attribute(geometry, "", "prst") != "rect" {
+		return nil, nil, nil
+	}
+	// Writer also emits an explicit noFill after the rectangular geometry.
+	if len(shape.children) != 2 && (len(shape.children) != 3 ||
+		!emptyDrawingProperties(uniqueChildNS(shape, drawingNS, "noFill"), nil)) {
 		return nil, nil, nil
 	}
 	if source == nil {

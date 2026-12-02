@@ -203,6 +203,7 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 	if _, err := apply(inserted, "square_left"); err != nil {
 		t.Fatal(err)
 	}
+	const writerCrop = `<a:srcRect l="25000" t="2500" r="10000" b="5000"/>`
 	writerProperties := `<w:pPr><w:pStyle w:val="Normal"/><w:autoSpaceDE w:val="false"/><w:bidi w:val="0"/><w:rPr/></w:pPr>`
 	writer := strings.NewReplacer(
 		`<w:p>`, `<w:p>`+writerProperties,
@@ -211,6 +212,7 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 		`layoutInCell="1"`, `layoutInCell="0"`,
 		`<wp:wrapSquare`, `<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapSquare`,
 		`</pic:spPr>`, `<a:noFill/></pic:spPr>`,
+		`<a:stretch>`, writerCrop+`<a:stretch>`,
 	).Replace(string(s.pkg.document))
 	rewritePackage(t, filename, func(name string, data []byte) []byte {
 		if name == "word/document.xml" {
@@ -229,7 +231,8 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 		t.Helper()
 		info := snapshot.Blocks[0].Paragraph.Runs[0].Picture
 		if info == nil || !info.Preview || !info.ImportedAnchor || !info.RestoreInline || !info.SquareWrap || info.Placement != placement ||
-			info.OffsetLimitEMU != nil || info.Alt != "Existing square picture" {
+			info.OffsetLimitEMU != nil || info.Alt != "Existing square picture" ||
+			info.Crop == nil || *info.Crop != (ImageCrop{Left: 25000, Top: 2500, Right: 10000, Bottom: 5000}) {
 			t.Fatalf("unexpected imported square picture: %+v", info)
 		}
 	}
@@ -269,6 +272,8 @@ func TestImportedSquarePictureChangesOnlyAlignmentAndWrapText(t *testing.T) {
 	assertImportedPictureRestoresInline(t, s, filename)
 
 	for name, raw := range map[string]string{
+		"invalid crop":       strings.Replace(writer, `l="25000"`, `l="99500"`, 1),
+		"opaque crop":        strings.Replace(writer, `l="25000"`, `custom="1" l="25000"`, 1),
 		"both sides":         strings.Replace(writer, `wrapText="right"`, `wrapText="bothSides"`, 1),
 		"page relative":      strings.Replace(writer, `relativeFrom="column"`, `relativeFrom="page"`, 1),
 		"nonzero distance":   strings.Replace(writer, `distR="0"`, `distR="635"`, 1),
@@ -310,6 +315,9 @@ func assertImportedPictureRestoresInline(t *testing.T, session *Session, filenam
 		t.Fatal(err)
 	}
 	image := saved.Blocks[0].Paragraph.Runs[0].Picture
+	if run.Picture.Crop != nil && (image == nil || image.Crop == nil || *image.Crop != *run.Picture.Crop) {
+		t.Fatalf("conversion lost source crop: %+v", image)
+	}
 	if image == nil || !image.Preview || image.ImportedAnchor || image.RestoreInline ||
 		image.WidthEMU != run.Picture.WidthEMU || image.HeightEMU != run.Picture.HeightEMU || image.Alt != run.Picture.Alt {
 		t.Fatalf("conversion lost image details: %+v", image)
