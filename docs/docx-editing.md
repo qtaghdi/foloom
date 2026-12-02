@@ -1507,6 +1507,11 @@ HTTP·MCP에서는 `update_math`와
 사용하며 `axis`는 `row` 또는 `column`, `mode`는 `insert` 또는 `delete`입니다.
 위치는 1부터 셉니다. `values`에는 삽입할 셀 또는 삭제할 셀의 현재 값을 순서대로
 보냅니다. 대상 이외의 원본 셀 XML은 유지합니다.
+
+Writer가 셀 주소를 내부 계열 번호로 바꿔 저장한 차트는 저장된 계열 값만
+읽기 전용으로 보여 줍니다. 해당 값은 차트 캐시에 남은 표시값이며 내장 통합
+문서의 셀 주소를 나타내지 않습니다. 같은 값을 찾는 방법으로 연결을 추정하지
+않고 원본 통합 문서와 모든 계열을 유지합니다. [#381](https://github.com/qtaghdi/foloom/issues/381)
 [Word OMML 행렬](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.math.matrix)을 사용합니다.
 
 합성 문서에서 Chrome으로 2×2 행렬과 분자가 제곱근인 분수를 만들고, 행렬에

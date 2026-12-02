@@ -183,7 +183,8 @@ func TestEmbeddedChartValueRejectsUnsupportedOrAmbiguousNativeData(t *testing.T)
 			original := fileBytes(t, filename)
 			view := mustSnapshot(t, s)
 			run := view.Blocks[0].Paragraph.Runs[1]
-			if len(run.Object.ChartSeries) != 0 || len(run.Object.ChartValues) != 0 {
+			if len(run.Object.ChartSeries) != 0 || len(run.Object.ChartValues) != 0 || len(run.Object.ChartCachedSeries) != 2 ||
+				run.Object.ChartCachedSeries[0].Name != "North" || !slices.Equal(run.Object.ChartCachedSeries[1].Values, []string{"12", "14"}) {
 				t.Fatal("unsafe chart promoted to editable")
 			}
 			second := 1
