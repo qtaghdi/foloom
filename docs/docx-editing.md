@@ -1971,6 +1971,9 @@ UTF-8 1 KiB까지 지원합니다. 저장한 개체를 같은 도구에서 골�
 `expectedText`와 새 `text`를 보냅니다. 컨트롤 ID와 원본 속성·서식은 유지합니다.
 여러 텍스트 run이 있으면 공통된 앞뒤 문자열은 기존 서식 구간에 남고, 새로 입력한 부분은
 변경 시작 위치의 서식을 따릅니다. 내용 잠금, 자리표시자와 복합 컨트롤은 보호합니다.
+본문과 머리글·바닥글 등 저장된 문서 파트의 콘텐츠 컨트롤 ID가 중복되면
+해당 컨트롤을 읽기 전용으로 표시합니다. 반복 구역에는 구역과 반복 항목의
+ID를 확인합니다. 저장된 ID가 없는 일반 컨트롤의 편집 동작은 유지합니다.
 [Word 콘텐츠 컨트롤 구조](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sdtcontentrun)를
 사용합니다.
 
