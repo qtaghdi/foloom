@@ -403,3 +403,74 @@ func TestStyleDefinitionsEditScriptFontsWithoutFlatteningInheritedOrDirectFormat
 		t.Fatal("undo did not restore imported style package bytes")
 	}
 }
+
+func TestStyleDefinitionsInheritGroupedParagraphLengths(t *testing.T) {
+	const styles = `<w:styles xmlns:w="` + wordNS + `" xmlns:other="urn:other">
+<w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:pPr>
+<w:spacing w:before="120" w:after="180" w:afterAutospacing="1" w:line="360" w:lineRule="auto" other:line="keep"/>
+<w:ind w:start="280" w:startChars="12" w:right="110" w:hanging="80" w:hangingChars="20"/>
+</w:pPr></w:style></w:styles>`
+	data := []byte(styles)
+	root, err := parseXML(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zero, line := 0, 240
+	for _, f := range []ParagraphFormat{{Left: &zero}, {Hanging: &zero}, {Line: &line, LineRule: "exact"}} {
+		if _, err := patchStyle(root, data, StyleDefinition{ID: "Child", Kind: "paragraph",
+			ClearParagraph: []string{"left", "firstLine", "line"}, Paragraph: &f}); err == nil {
+			t.Fatal("the same property cannot be set and inherited", f)
+		}
+	}
+	edited, err := patchStyle(root, data, StyleDefinition{ID: "Child", Kind: "paragraph",
+		ClearParagraph: []string{"left", "firstLine", "after", "line"}, Paragraph: &ParagraphFormat{Before: &zero}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := parseXML(edited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	props := result.child("style").child("pPr")
+	ind, spacing := props.child("ind"), props.child("spacing")
+	if ind.attr("right") != "110" || spacing.attr("before") != "0" || attribute(spacing, "urn:other", "line") != "keep" {
+		t.Fatalf("sibling values, explicit zero or protected namespace were lost: %s", edited)
+	}
+	for _, attr := range []string{"left", "start", "startChars", "firstLine", "hanging", "hangingChars"} {
+		if ind.attr(attr) != "" {
+			t.Fatalf("unexpected indent override %s: %s", attr, edited)
+		}
+	}
+	for _, attr := range []string{"after", "afterAutospacing", "line", "lineRule"} {
+		if spacing.attr(attr) != "" {
+			t.Fatalf("unexpected spacing override %s: %s", attr, edited)
+		}
+	}
+	cleared, err := paragraphProperties(props, edited, nil, "right", "before")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(cleared, ":ind") || !strings.Contains(cleared, `other:line="keep"`) {
+		t.Fatalf("empty ind element was not pruned or opaque attribute was lost: %s", cleared)
+	}
+}
+
+func TestImportedLogicalIndentsFollowFinalParagraphDirection(t *testing.T) {
+	parse := func(raw string) *node {
+		t.Helper()
+		props, err := parseXML([]byte(`<w:pPr xmlns:w="` + wordNS + `">` + raw + `</w:pPr>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return props
+	}
+	base := parse(`<w:ind w:start="720" w:end="360"/>`)
+	rtl := parse(`<w:bidi/>`)
+	layout := ParagraphLayout{}
+	applyParagraphPreview(&layout, base)
+	applyParagraphPreview(&layout, rtl)
+	layout.resolveParagraphIndent()
+	if !layout.Bidi || layout.Left == nil || *layout.Left != 360 || layout.Right == nil || *layout.Right != 720 {
+		t.Fatalf("logical indent did not follow the final direction: %+v", layout)
+	}
+}

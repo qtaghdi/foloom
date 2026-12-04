@@ -139,6 +139,17 @@ MCP에서 한 각주의 내용을 수정했을 때 `word/footnotes.xml`만 변�
 리비전 거절과 실행 취소는 각각 확정본과 원본 바이트를 유지했습니다.
 [구역 번호 회귀 검사](../internal/formats/docx/note_numbering_test.go)
 
+### Writer의 문단 스타일 들여쓰기와 간격
+
+Writer 26.8.3.1이 내보낸 문서에서 기준 스타일 연결을 복구하고 본문 중복
+설정을 제거해 스타일 상속 사례를 만들었습니다. Chrome 1440px·390px와
+MCP에서 자식 스타일의 시작 들여쓰기, 첫 줄, 앞 간격과 줄 간격을 해제했습니다.
+자식의 끝 들여쓰기·뒤 간격과 직접 본문 들여쓰기는 유지됐습니다. Foloom은
+스타일 part만 변경했고, 오래된 리비전과 같은 속성의 동시 지정 요청은 거절했습니다.
+Writer PDF에서 자식 문단의 시작 위치가 기준 문단과 같아졌으며, Writer가 다시
+저장한 뒤에도 PDF의 네 기준 문구 위치가 일치했습니다.
+[스타일 상속 검사](../internal/formats/docx/style_definitions_test.go)
+
 ### DOCX SmartArt 구조 검증
 
 Basic Process와 Hierarchy의 Word 생성 템플릿에서 논리 노드와 연결,
@@ -228,6 +239,13 @@ DrawingML/VML의 텍스트와 앞뒤 일반 문단을 비교합니다. 그룹과
 개체에 다른 형식이나 공유 관계를 거부하고, 허용된 교체에서 대상 부분만 바뀌며
 저장·재열기·실행 취소에 원본과 리비전이 반영되는지 확인합니다.
 [#300](https://github.com/qtaghdi/foloom/issues/300)
+
+Writer 26.8.3.1에서 저장한 네 단계 기본 프로세스에서 Chrome과 MCP로
+인접 단계 순서를 바꿨습니다. 연결 화살표와 단계의 논리·표시 ID, 레이아웃,
+색, 테마, 관계를 유지한 채 데이터와 표시 part를 갱신했습니다. 실행 취소는
+원본 파일을 바이트 단위로 복원했습니다. Writer 재저장과 PDF에서 바뀐 순서를
+확인했습니다.
+[단계 순서 보존 검사](../internal/formats/docx/smartart_process_reorder_test.go)
 
 ### 다음 단 구역 나눔
 

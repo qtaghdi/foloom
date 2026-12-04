@@ -262,6 +262,16 @@ export class StructureDraft {
         prepared.push({group,from:a.p,count:b.p-a.p+1,paragraphs:result});
         continue;
       }
+      if (paragraphBreak && !inline && insertion === '\n' && range.start.runId === range.end.runId &&
+          range.start.offset === range.end.offset && span.start === 0 && a.paragraph.runs.slice(0, a.r).every(run => !run.text) && a.paragraph.runs.some(run => run.text)) {
+        // An empty paragraph inserted before existing text gets a new Word ID.
+        // Keep the original paragraph and its selection targets with its content.
+        const blank: DraftParagraph = {...a.paragraph, id: this.id(), anchor: undefined, newIdentity: true,
+          runs: [{...a.run, id: this.id(), text: ''}]};
+        prepared.push({group, from: a.p, count: 1, paragraphs: [blank, a.paragraph]});
+        focus = {runId: a.run.id, start: 0, end: 0};
+        continue;
+      }
       const left = { ...a.run, text: a.run.text.slice(0, span.start) + pieces[0] };
       const result: DraftParagraph[] = [{ ...a.paragraph, runs: [...a.paragraph.runs.slice(0, a.r), left] }];
       const following = paragraphBreak && !inline && text === '\n' && a.run === b.run && span.start === span.end &&

@@ -334,6 +334,7 @@ func inspectDocument(root *node, sessionID string, revision uint64, styles previ
 		}
 		inheritedPageBreakBefore := out.PageBreakBefore
 		applyParagraph(props)
+		layout.resolveParagraphIndent()
 		if listID >= 0 {
 			out.List = &ParagraphList{ID: listID}
 			if listID != 0 {

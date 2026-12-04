@@ -96,6 +96,7 @@ export function DocumentSmartArtStructureToolbar(props: {
 }) {
   const [selectedID, select] = createSignal('');
   const [error, setError] = createSignal('');
+  const [step, selectStep] = createSignal(1);
   const processes = () => props.snapshot?.blocks.flatMap(block => block.type==='paragraph'
     ? block.paragraph.runs.flatMap(run => {
       const process = run.object?.smartArt;
@@ -113,6 +114,15 @@ export function DocumentSmartArtStructureToolbar(props: {
     }
     if(action==='delete_last'&&!target.actions?.deleteLast) return;
     const accepted=props.onApply({type:'update_smartart_structure',targetId:target.id,smartArtStructure:{action,expectedLast,label}});
+    setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
+  };
+  const moveStep = (delta: number) => {
+    const target=selected(), index=step(), destination=index+delta;
+    if(props.disabled||!target?.actions?.moveStep||index<1||index>target.items.length||destination<1||destination>target.items.length) return;
+    const accepted=props.onApply({type:'update_smartart_structure',targetId:target.id,smartArtStructure:{
+      action:'move_step',step:index,destination,expectedLast:target.items.at(-1)!,
+      expectedStep:target.items[index-1]!,expectedDestination:target.items[destination-1]!,
+    }});
     setError(accepted?'':'다른 초안을 먼저 저장하거나 실행 취소하세요.');
   };
   const resizePlacement = (widthPoints:number) => {
@@ -141,7 +151,7 @@ export function DocumentSmartArtStructureToolbar(props: {
       <div class="flex min-w-0 flex-wrap items-end gap-2 pb-2">
         <label class="flex min-w-0 flex-col gap-1">SmartArt 프로세스
           <select aria-label="SmartArt 프로세스" class="editor-select min-h-11 max-w-56"
-            value={selected()?.id??''} disabled={props.disabled} onChange={event=>{select(event.currentTarget.value);setError('');}}>
+            value={selected()?.id??''} disabled={props.disabled} onChange={event=>{select(event.currentTarget.value);selectStep(1);setError('');}}>
             <option value="">프로세스 선택</option>
             <For each={processes()}>{(process,index)=><option value={process.id}>{index()+1}. {process.items[0]} · {process.items.length}단계</option>}</For>
           </select>
@@ -163,6 +173,18 @@ export function DocumentSmartArtStructureToolbar(props: {
             </Show>
             <button type="button" class={buttonClass} disabled={props.disabled||!process.actions?.deleteLast}
               onClick={()=>submit('delete_last')}>마지막 단계 삭제</button>
+            <Show when={process.actions?.moveStep}>
+              <div class="flex min-w-0 flex-wrap items-end gap-2">
+                <label class="flex min-w-0 flex-col gap-1">옮길 SmartArt 단계
+                  <select aria-label="옮길 SmartArt 단계" class="editor-select min-h-11 max-w-56" disabled={props.disabled} value={step()}
+                    onChange={event=>selectStep(Number(event.currentTarget.value))}>
+                    <For each={process.items}>{(label,index)=><option value={index()+1}>{index()+1}. {label}</option>}</For>
+                  </select>
+                </label>
+                <button type="button" class={buttonClass} disabled={props.disabled||step()<=1} onClick={()=>moveStep(-1)}>단계를 앞쪽으로 이동</button>
+                <button type="button" class={buttonClass} disabled={props.disabled||step()>=process.items.length} onClick={()=>moveStep(1)}>단계를 뒤쪽으로 이동</button>
+              </div>
+            </Show>
             <Show when={process.moveUp || process.moveDown}>
               <button type="button" class={buttonClass} disabled={props.disabled||!process.moveUp} onClick={()=>movePlacement('up')}>SmartArt 위로 이동</button>
               <button type="button" class={buttonClass} disabled={props.disabled||!process.moveDown} onClick={()=>movePlacement('down')}>SmartArt 아래로 이동</button>

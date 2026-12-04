@@ -136,6 +136,7 @@ func (s previewStyles) followingParagraphStyle(style *node) *FollowingParagraphS
 		}
 		styleRun(&run, chain[i].child("rPr"))
 	}
+	layout.resolveParagraphIndent()
 	if hasParagraphLayout(layout) {
 		result.Layout = &layout
 	}

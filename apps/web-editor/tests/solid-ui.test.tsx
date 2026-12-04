@@ -468,7 +468,7 @@ it('removes only requested paragraph style overrides and allows a later explicit
  const close=vi.spyOn(HTMLDialogElement.prototype,'close').mockImplementation(function(this:HTMLDialogElement){this.open=false;});
  try{
   const f=docxFixture({...snapshot,styles:[{id:'Child',name:'Child',kind:'paragraph',editable:true,
-   paragraph:{align:'center',bidi:false,textDirection:'lrTb',after:100}}]});
+   paragraph:{align:'center',bidi:false,textDirection:'lrTb',left:240,hanging:120,after:100,line:288,lineRule:'auto'}}]});
   const root=mount(()=><DocumentApp/>);await settle();button(root,'스타일 정의 편집').click();await settle();
   const dialog=root.querySelector('dialog[aria-label="스타일 정의 편집"]')!;
   const change=async(label:string,value:string)=>{
@@ -481,10 +481,21 @@ it('removes only requested paragraph style overrides and allows a later explicit
   await change('문단 읽기 방향','inherit');
   await change('문단 정렬','end');
   await change('문단 텍스트 방향','inherit');
+  const setLength=async(label:string,value:string)=>{
+   const input=dialog.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+   input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));await settle();
+   expect(input.value).toBe(value);
+  };
+  await setLength('왼쪽 들여쓰기','');
+  await setLength('첫 줄 들여쓰기','');
+  await setLength('첫 줄 들여쓰기','-3');
+  await setLength('문단 뒤 간격','0');
+  await change('줄 간격 방식','inherit');
+  expect(dialog.querySelector<HTMLInputElement>('input[aria-label="줄 간격"]')?.value).toBe('');
   button(root,'닫기').click();await settle();button(root,'저장').click();await settle();
   const body=JSON.parse(f.fetcher.mock.calls.find(([,init])=>init?.method==='POST')![1]!.body as string);
   expect(body.operations).toEqual([{type:'define_style',styleDefinition:{id:'Child',kind:'paragraph',
-   clearParagraph:['bidi','textDirection'],paragraph:{align:'end'},
+   clearParagraph:['bidi','textDirection','left','line'],paragraph:{align:'end',hanging:60,after:0},
   }}]);
  }finally{show.mockRestore();close.mockRestore();}
 });

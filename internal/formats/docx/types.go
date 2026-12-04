@@ -107,6 +107,9 @@ type ParagraphLayout struct {
 	Align         string    `json:"align,omitempty"`
 	Before        *int      `json:"before,omitempty"`
 	After         *int      `json:"after,omitempty"`
+
+	logicalStartIndent bool
+	logicalEndIndent   bool
 }
 
 type ListInfo struct {
@@ -292,7 +295,7 @@ type StyleDefinition struct {
 	NextStyleID    *string          `json:"nextStyleId,omitempty" jsonschema:"Following paragraph style ID. Omit to preserve; set to an empty string to remove the explicit link."`
 	Run            *InlineStyle     `json:"run,omitempty"`
 	Paragraph      *ParagraphFormat `json:"paragraph,omitempty"`
-	ClearParagraph []string         `json:"clearParagraph,omitempty" jsonschema:"Paragraph properties to inherit again: align, bidi, or textDirection."`
+	ClearParagraph []string         `json:"clearParagraph,omitempty" jsonschema:"Paragraph properties to inherit again: align, bidi, textDirection, left, right, firstLine, before, after, or line."`
 }
 type StyleInfo struct {
 	OutlineLevel       *int                     `json:"outlineLevel,omitempty"`

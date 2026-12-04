@@ -12,12 +12,20 @@ import { StructureDraft } from './structure-draft';
 import { compareParagraphs, compareParagraphStructure, mergeTabStops, restoreSplitSelection, type DocumentChangePreview } from './paragraphs';
 import { validateDrafts,validateRunText } from './validation';
 import type { ActivityEntry } from '../ui/activity';
-import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ProtectedParagraphMerge, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
+import { eventSchema, snapshotSchema, sectionFormatSchema, type SectionFormat, type BoundaryOperation, type ParagraphMoveOperation, type ProtectedParagraphSplit, type ProtectedParagraphMerge, type ImageOperation, type ReferenceOperation, type RevisionReviewOperation, type CommentOperation, type ObjectTextOperation, type EmbeddedPackageOperation, type RepeatSectionInsertOperation, type RepeatSectionOperation, type ShapeOperation, type TrackTextOperation, type MathOperation, type TableOperation, type Snapshot, type Paragraph, type Run, type ListDefinition, type CompoundListRestartOperation, type ListSetup, type ParagraphList, type Operation, type TextOperation, type StyleInfo, type StyleDefinition, type StyleParagraphProperty, type ParagraphFormat, type InlineStyle, type DraftFocus, type StructureAction, type DocumentEvent, type DefaultTabStopOperation } from './contracts';
 
 export type HistoryControls = { undo: boolean; redo: boolean; undoLabel: string; redoLabel: string };
 const historyTitle = {undo: '실행 취소', redo: '다시 실행'} as const;
 const commentOperations = new Set(['add_comment', 'reply_comment', 'resolve_comment', 'reopen_comment']);
 const trackedOperations = new Set(['track_run_text', 'track_run_bold', 'track_run_format', 'track_paragraph_alignment', 'track_paragraph_break', 'track_paragraph_merge']);
+
+function styleParagraphFields(property:StyleParagraphProperty): Array<keyof ParagraphFormat> {
+  switch(property) {
+    case 'firstLine': return ['firstLine','hanging'];
+    case 'line': return ['line','lineRule'];
+    default: return [property];
+  }
+}
 
 type StandaloneOperation = RepeatSectionInsertOperation | RepeatSectionOperation| EmbeddedPackageOperation| ReferenceOperation|CommentOperation|MathOperation|TableOperation|ParagraphMoveOperation|RevisionReviewOperation|ObjectTextOperation|ShapeOperation|TrackTextOperation|ProtectedParagraphSplit|ProtectedParagraphMerge|CompoundListRestartOperation|DefaultTabStopOperation;
 type DraftCheckpoint = { lists:Array<[string,ListDefinition]>; standalone?:StandaloneOperation; image?:ImageOperation; boundary?: BoundaryOperation; headerParity?: boolean; sections:Array<[string,SectionFormat]>; styles: Array<[string,StyleDefinition]>; structure: string; drafts: Array<[string, TextOperation]>; selection?: TextSelection };
@@ -397,7 +405,9 @@ export class DocumentController {
     const styles=new Map((this.snapshot?.styles??[]).map(style=>[style.id,style]));
     for(const definition of this.styleDrafts.values()) {
       const original=styles.get(definition.id),paragraph={...original?.paragraph,...definition.paragraph};
-      for(const property of definition.clearParagraph??[]) delete paragraph[property];
+      for(const property of definition.clearParagraph??[]) {
+        for(const field of styleParagraphFields(property))delete paragraph[field];
+      }
       if(definition.paragraph?.tabs)paragraph.tabs=mergeTabStops(original?.paragraph?.tabs,definition.paragraph.tabs);
       if(definition.paragraph?.firstLine!==undefined)delete paragraph.hanging;
       if(definition.paragraph?.hanging!==undefined)delete paragraph.firstLine;
@@ -415,11 +425,11 @@ export class DocumentController {
     const paragraph=definition.paragraph||definition.clearParagraph?.length?{...previous?.paragraph,...definition.paragraph}:previous?.paragraph;
     const clearParagraph=new Set(previous?.clearParagraph);
     for(const property of clearParagraph) {
-      if(definition.paragraph?.[property]!==undefined)clearParagraph.delete(property);
+      if(styleParagraphFields(property).some(field=>definition.paragraph?.[field]!==undefined))clearParagraph.delete(property);
     }
     for(const property of definition.clearParagraph??[]) {
       clearParagraph.add(property);
-      if(paragraph)delete paragraph[property];
+      if(paragraph)for(const field of styleParagraphFields(property))delete paragraph[field];
     }
     if(definition.paragraph?.tabs&&paragraph)paragraph.tabs=mergeTabStops(previous?.paragraph?.tabs,definition.paragraph.tabs);
     if(definition.paragraph?.firstLine!==undefined&&paragraph)delete paragraph.hanging;

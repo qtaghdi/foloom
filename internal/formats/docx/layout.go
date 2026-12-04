@@ -93,14 +93,22 @@ func applyParagraphPreview(layout *ParagraphLayout, props *node) {
 		}
 	}
 	ind := props.child("ind")
-	for _, pair := range []struct {
-		name string
-		dest **int
-		min  int
-	}{{"left", &layout.Left, -14400}, {"right", &layout.Right, -14400}, {"firstLine", &layout.FirstLine, 0}, {"hanging", &layout.Hanging, 0}} {
-		if n := previewNumber(ind.attr(pair.name), pair.min, 14400); n != nil {
-			*pair.dest = n
+	applyIndent := func(dest **int, logical *bool, from, alias string) {
+		if value := ind.attr(from); value != "" {
+			if indent := previewNumber(value, -14400, 14400); indent != nil {
+				*dest, *logical = indent, true
+			}
+		} else if indent := previewNumber(ind.attr(alias), -14400, 14400); indent != nil {
+			*dest, *logical = indent, false
 		}
+	}
+	applyIndent(&layout.Left, &layout.logicalStartIndent, "start", "left")
+	applyIndent(&layout.Right, &layout.logicalEndIndent, "end", "right")
+	if indent := previewNumber(ind.attr("firstLine"), 0, 14400); indent != nil {
+		layout.FirstLine = indent
+	}
+	if indent := previewNumber(ind.attr("hanging"), 0, 14400); indent != nil {
+		layout.Hanging = indent
 	}
 	if ind.attr("firstLine") != "" {
 		layout.Hanging = nil
@@ -210,6 +218,22 @@ func trailingLayoutBreak(paragraph *node) *node {
 		return last
 	}
 	return nil
+}
+
+// Keep logical indents in style order until all inherited and direct writing
+// directions are known. The browser layout receives physical margins.
+func (layout *ParagraphLayout) resolveParagraphIndent() {
+	if !layout.Bidi {
+		return
+	}
+	switch {
+	case layout.logicalStartIndent && layout.logicalEndIndent:
+		layout.Left, layout.Right = layout.Right, layout.Left
+	case layout.logicalStartIndent:
+		layout.Left, layout.Right = nil, layout.Left
+	case layout.logicalEndIndent:
+		layout.Left, layout.Right = layout.Right, nil
+	}
 }
 
 func hasParagraphLayout(l ParagraphLayout) bool {

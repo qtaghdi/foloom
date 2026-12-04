@@ -20,6 +20,7 @@ const (
 type SmartArtProcessPreview struct {
 	Append     bool `json:"append"`
 	DeleteLast bool `json:"deleteLast"`
+	MoveStep   bool `json:"moveStep,omitempty"`
 }
 
 type SmartArtPreview struct {
@@ -320,9 +321,7 @@ func (p *documentPackage) projectSmartArt(blocks []Block, targets map[string]tar
 					}
 					count := len(process.steps)
 					appendStep, deleteLast := process.canResize(count+1), process.canResize(count-1)
-					if appendStep || deleteLast {
-						copy.ProcessEdit = &SmartArtProcessPreview{Append: appendStep, DeleteLast: deleteLast}
-					}
+					copy.ProcessEdit = &SmartArtProcessPreview{Append: appendStep, DeleteLast: deleteLast, MoveStep: true}
 				}
 				run.Object.SmartArt = &copy
 				count++

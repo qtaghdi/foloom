@@ -11,7 +11,7 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
+func TestCalcResavesDateStopRulesInBothDateSystems(t *testing.T) {
 	executable := requireLibreOffice(t)
 	for _, calendar := range []struct {
 		name     string
@@ -32,6 +32,10 @@ func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
 				file.SetWorkbookProps(&excelize.WorkbookPropsOptions{Date1904: &calendar.date1904}),
 				file.SetCellInt(sheet, "B2", int64(calendar.january)),
 				file.SetCellStyle(sheet, "B2", "B3", style),
+				file.SetCellInt(sheet, "H2", int64(calendar.january)),
+				file.SetCellInt(sheet, "I2", int64(calendar.january+59)),
+				file.SetCellStyle(sheet, "F2", "F3", style),
+				file.SetCellStyle(sheet, "H2", "I2", style),
 			} {
 				if err != nil {
 					t.Fatal(err)
@@ -44,6 +48,9 @@ func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
 				{Sqref: "C2", Type: "date", Operator: "notBetween", Formula1: start, Formula2: end, AllowBlank: true, ShowErrorMessage: true, ErrorStyle: &stop},
 				{Sqref: "D2", Type: "date", Operator: "notEqual", Formula1: start, ShowErrorMessage: true, ErrorStyle: &stop},
 				{Sqref: "E2:E3", Type: "list", Formula1: `"North,South"`, AllowBlank: true},
+				{Sqref: "F2:F3", Type: "date", Operator: "between", Formula1: "$H$2", Formula2: "$I$2", ShowErrorMessage: true, ErrorStyle: &stop},
+				{Sqref: "G2", Type: "date", Operator: "lessThan", Formula1: "$I$2", ShowErrorMessage: true, ErrorStyle: &stop},
+				{Sqref: "G3", Type: "date", Operator: "between", Formula1: start, Formula2: "$I$2", ShowErrorMessage: true, ErrorStyle: &stop},
 			} {
 				if err := file.AddDataValidation(sheet, &validation); err != nil {
 					t.Fatal(err)
@@ -62,7 +69,7 @@ func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
 				if session.Snapshot().Date1904 != calendar.date1904 {
 					t.Fatal("changed workbook date system")
 				}
-				cells, err := session.ReadRange(sheet, "B2:E3")
+				cells, err := session.ReadRange(sheet, "B2:G3")
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -71,11 +78,18 @@ func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
 					rules[rule.Range] = rule
 				}
 				between := rules["B2:B3"]
-				if len(rules) != 4 || between.Type != "date" || between.Operator != "between" ||
+				if len(rules) != 7 || between.Type != "date" || between.Operator != "between" ||
 					!between.ShowErrorMessage || between.Formula1 != start || between.Formula2 != end ||
 					between.Date1904 != calendar.date1904 || rules["C2"].Operator != "notBetween" ||
 					rules["D2"].Operator != "notEqual" || rules["E2:E3"].Formula1 != `"North,South"` {
 					t.Fatalf("Calc changed DATE validation or neighboring list: %+v", rules)
+				}
+				referenced, single, mixed := rules["F2:F3"], rules["G2"], rules["G3"]
+				if referenced.Type != "date" || referenced.Operator != "between" || !referenced.ShowErrorMessage ||
+					referenced.Formula1 != "$H$2" || referenced.Formula2 != "$I$2" ||
+					single.Type != "date" || single.Operator != "lessThan" || single.Formula1 != "$I$2" ||
+					mixed.Type != "date" || mixed.Formula1 != start || mixed.Formula2 != "$I$2" {
+					t.Fatalf("Calc changed the referenced date rules: %+v", rules)
 				}
 			}
 			assertRules(book)
@@ -100,6 +114,18 @@ func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
 			reject(book, native, set("C2", calendar.january+1))
 			reject(book, native, set("D2", calendar.january))
 			reject(book, native, xlsx.Operation{Type: "delete_data_validation", Sheet: sheet, Range: "B2:B3"})
+			reject(book, native, set("F2", leap+1))
+			reject(book, native, set("G2", leap))
+			reject(book, native, set("G3", leap+1))
+			reject(book, native, set("F2", leap), set("H2", "2024-01-01"))
+			reject(book, native, set("I2", nil), set("F2", leap))
+			reject(book, native, set("H2", leap+2), set("F2", leap))
+			reject(book, native, xlsx.Operation{Type: "set_formula", Sheet: sheet, Cell: "H2", Formula: "1+1"}, set("F2", leap))
+			if _, err := book.Apply(book.Snapshot().Revision, "office-qa", []xlsx.Operation{set("F2", leap+1), set("I2", leap+1)}); err != nil {
+				t.Fatalf("target must use the final referenced date regardless of batch order: %v", err)
+			}
+			applyWorkbook(t, book, set("G2", leap))
+			applyWorkbook(t, book, set("G3", leap+1))
 			applyWorkbook(t, book, set("C2", calendar.january-1))
 			applyWorkbook(t, book, set("C2", nil))
 			applyWorkbook(t, book, set("D2", calendar.january+1))
@@ -111,6 +137,8 @@ func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
 			assertRules(reopened)
 			checkCell(t, reopened, sheet, "B2", "2024-02-29")
 			checkCell(t, reopened, sheet, "B3", "2024-02-29")
+			checkCell(t, reopened, sheet, "F2", "2024-03-01")
+			checkCell(t, reopened, sheet, "I2", "2024-03-01")
 			witness, err := excelize.OpenFile(resaved)
 			if err != nil {
 				t.Fatal(err)
@@ -124,6 +152,7 @@ func TestCalcResavesLiteralDateStopRulesInBothDateSystems(t *testing.T) {
 				}
 			}
 			reject(reopened, resaved, set("B2", calendar.january-1))
+			reject(reopened, resaved, set("F2", leap+2))
 		})
 	}
 }
